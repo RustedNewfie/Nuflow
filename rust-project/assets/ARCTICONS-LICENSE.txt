@@ -1,0 +1,21 @@
+Arcticons Icon Pack Attribution & License Notice
+================================================
+
+The monochrome E-Ink GUI icons bundled under `assets/icons/` are sourced from:
+
+  Arcticons
+  https://github.com/Arcticons-Team/Arcticons
+  Copyright (c) Arcticons Team & Contributors
+
+License:
+  All Arcticons icon artwork is licensed under the Creative Commons
+  Attribution-ShareAlike 4.0 International License (CC BY-SA 4.0):
+  https://creativecommons.org/licenses/by-sa/4.0/
+
+Modifications:
+  Selected SVG icons (`book`, `ebook_converter`, `settings`, `applicationsinfo`,
+  `file_folder`, `trashcan`, `image_converter`, `image_resizer`, `fonts`,
+  `layout`, `cleaner`, `folder`, `preview`, `image_compressor`, `translate`)
+  were rasterized to 64x64 white-on-transparent PNG32 assets with uniform 2.5 px
+  stroke weight (48x48 reference grid) for crisp macOS Retina rendering and
+  dynamic Light/Dark theme tinting inside egui.

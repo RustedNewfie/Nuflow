@@ -1,0 +1,122 @@
+use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, Rgba, RgbaImage};
+use nuflow_epub_optimizer::{
+    imaging::{apply_eink_grayscale, convert_entries, encode_image},
+    types::{Entry, OutputFormat, Settings, Stats},
+};
+use std::collections::HashSet;
+
+fn sample_rgba(r: u8, g: u8, b: u8, a: u8) -> DynamicImage {
+    let mut img = RgbaImage::new(16, 8);
+    for px in img.pixels_mut() {
+        *px = Rgba([r, g, b, a]);
+    }
+    DynamicImage::ImageRgba8(img)
+}
+
+fn png_bytes(w: u32, h: u32) -> Vec<u8> {
+    let img = RgbaImage::from_pixel(w, h, Rgba([40, 120, 200, 255]));
+    let mut out = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut out)
+        .write_image(img.as_raw(), w, h, ExtendedColorType::Rgba8)
+        .unwrap();
+    out
+}
+
+#[test]
+fn encodes_all_output_formats_with_expected_magic_headers() {
+    let img = sample_rgba(120, 60, 200, 128);
+
+    let webp_bytes = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Webp,
+            lossless: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(image::guess_format(&webp_bytes).unwrap(), ImageFormat::WebP);
+
+    let jpg_bytes = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Jpeg,
+            quality: 85.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(image::guess_format(&jpg_bytes).unwrap(), ImageFormat::Jpeg);
+    // Transparent pixel over white should be lightened rather than black
+    let decoded_jpg = image::load_from_memory(&jpg_bytes).unwrap().to_rgb8();
+    let px = decoded_jpg.get_pixel(0, 0);
+    assert!(px[0] > 150 && px[1] > 120 && px[2] > 200);
+
+    let png_bytes = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Png,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(image::guess_format(&png_bytes).unwrap(), ImageFormat::Png);
+}
+
+#[test]
+fn eink_grayscale_quantizes_to_exact_four_levels() {
+    let mut img = RgbaImage::new(4, 1);
+    img.put_pixel(0, 0, Rgba([10, 10, 10, 255]));
+    img.put_pixel(1, 0, Rgba([90, 90, 90, 200]));
+    img.put_pixel(2, 0, Rgba([170, 170, 170, 150]));
+    img.put_pixel(3, 0, Rgba([250, 250, 250, 100]));
+
+    let out = apply_eink_grayscale(DynamicImage::ImageRgba8(img)).to_rgba8();
+    assert_eq!(out.get_pixel(0, 0).0, [0, 0, 0, 255]);
+    assert_eq!(out.get_pixel(1, 0).0, [85, 85, 85, 200]);
+    assert_eq!(out.get_pixel(2, 0).0, [170, 170, 170, 150]);
+    assert_eq!(out.get_pixel(3, 0).0, [255, 255, 255, 100]);
+}
+
+#[test]
+fn convert_entries_resizes_oversized_proportionally_and_leaves_smaller_untouched() {
+    let mut entries: Vec<Entry> = vec![
+        ("OEBPS/img/large.png".into(), png_bytes(1600, 800), false),
+        ("OEBPS/img/small.png".into(), png_bytes(400, 300), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        limits: Some((800, 1280)),
+        ..Default::default()
+    };
+
+    let refs = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap();
+    assert!(refs.is_empty());
+    assert_eq!(stats.images, 2);
+    assert_eq!(stats.resized, 1);
+
+    let large_out = image::load_from_memory(&entries[0].1).unwrap();
+    assert_eq!((large_out.width(), large_out.height()), (800, 400));
+
+    let small_out = image::load_from_memory(&entries[1].1).unwrap();
+    assert_eq!((small_out.width(), small_out.height()), (400, 300));
+}
+
+#[test]
+fn convert_entries_rejects_case_insensitive_target_collision() {
+    let mut entries: Vec<Entry> = vec![
+        ("OEBPS/img/pic.png".into(), png_bytes(8, 8), false),
+        ("OEBPS/img/PIC.WEBP".into(), png_bytes(8, 8), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let settings = Settings {
+        format: OutputFormat::Webp,
+        ..Default::default()
+    };
+
+    let err = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap_err();
+    assert!(err.to_string().contains("Target image already exists"));
+}

@@ -1,0 +1,155 @@
+use nuflow_epub_optimizer::i18n::{parse_macos_apple_languages, Language};
+
+#[test]
+fn all_forty_four_languages_have_native_names_flags_and_non_empty_strings() {
+    assert_eq!(Language::ALL.len(), 44);
+    for lang in Language::ALL {
+        assert!(!lang.native_name().is_empty());
+        assert!(!lang.flag_emoji().is_empty());
+        assert_eq!(Language::from_locale(lang.code()), Some(lang));
+        let t = lang.tr();
+        let all_fields: [(&str, &str); 106] = [
+            ("menu_about", t.menu_about),
+            ("menu_settings", t.menu_settings),
+            ("menu_hide", t.menu_hide),
+            ("menu_quit", t.menu_quit),
+            ("menu_edit", t.menu_edit),
+            ("menu_window", t.menu_window),
+            ("btn_settings", t.btn_settings),
+            ("tooltip_settings", t.tooltip_settings),
+            ("btn_about", t.btn_about),
+            ("tooltip_about", t.tooltip_about),
+            ("subtitle", t.subtitle),
+            ("btn_add_files", t.btn_add_files),
+            ("tooltip_add_files", t.tooltip_add_files),
+            ("btn_clear_all", t.btn_clear_all),
+            ("tooltip_clear_all", t.tooltip_clear_all),
+            ("queued_suffix", t.queued_suffix),
+            ("tooltip_remove_queue", t.tooltip_remove_queue),
+            ("label_output_format", t.label_output_format),
+            ("tooltip_format_webp", t.tooltip_format_webp),
+            ("tooltip_format_jpeg", t.tooltip_format_jpeg),
+            ("tooltip_format_png", t.tooltip_format_png),
+            ("chk_lossless_webp", t.chk_lossless_webp),
+            ("tooltip_lossless_webp", t.tooltip_lossless_webp),
+            ("label_quality_webp", t.label_quality_webp),
+            ("label_quality_jpeg", t.label_quality_jpeg),
+            ("label_quality_png", t.label_quality_png),
+            ("tooltip_quality", t.tooltip_quality),
+            ("chk_resize", t.chk_resize),
+            ("tooltip_resize", t.tooltip_resize),
+            ("label_max_width", t.label_max_width),
+            ("label_max_height", t.label_max_height),
+            ("unit_px", t.unit_px),
+            ("tooltip_dimensions", t.tooltip_dimensions),
+            ("btn_use_default", t.btn_use_default),
+            ("tooltip_use_default", t.tooltip_use_default),
+            ("chk_remove_fonts", t.chk_remove_fonts),
+            ("tooltip_remove_fonts", t.tooltip_remove_fonts),
+            ("note_standard_cleanup", t.note_standard_cleanup),
+            ("heading_experimental", t.heading_experimental),
+            ("chk_drop_layout", t.chk_drop_layout),
+            ("tooltip_drop_layout", t.tooltip_drop_layout),
+            ("chk_repair_html", t.chk_repair_html),
+            ("tooltip_repair_html", t.tooltip_repair_html),
+            ("chk_clean_text", t.chk_clean_text),
+            ("tooltip_clean_text", t.tooltip_clean_text),
+            ("cat_zero_width", t.cat_zero_width),
+            ("cat_soft_hyphen", t.cat_soft_hyphen),
+            ("cat_ligatures", t.cat_ligatures),
+            ("cat_spaces", t.cat_spaces),
+            ("cat_nbsp", t.cat_nbsp),
+            ("chk_duplicates", t.chk_duplicates),
+            ("tooltip_duplicates", t.tooltip_duplicates),
+            ("chk_unused", t.chk_unused),
+            ("tooltip_unused", t.tooltip_unused),
+            ("chk_grayscale", t.chk_grayscale),
+            ("tooltip_grayscale", t.tooltip_grayscale),
+            ("note_experimental_warning", t.note_experimental_warning),
+            ("btn_select_output", t.btn_select_output),
+            ("tooltip_select_output", t.tooltip_select_output),
+            ("label_no_output_folder", t.label_no_output_folder),
+            ("btn_preview", t.btn_preview),
+            ("tooltip_preview", t.tooltip_preview),
+            ("btn_convert", t.btn_convert),
+            ("tooltip_convert", t.tooltip_convert),
+            ("label_processing", t.label_processing),
+            ("dim_range_info", t.dim_range_info),
+            ("err_width_range", t.err_width_range),
+            ("err_height_range", t.err_height_range),
+            ("err_both_range", t.err_both_range),
+            ("about_title", t.about_title),
+            ("label_version", t.label_version),
+            ("label_website", t.label_website),
+            ("label_email", t.label_email),
+            ("label_made_with", t.label_made_with),
+            ("btn_close", t.btn_close),
+            ("settings_title", t.settings_title),
+            ("settings_dims_heading", t.settings_dims_heading),
+            ("settings_dims_desc", t.settings_dims_desc),
+            ("label_default_width", t.label_default_width),
+            ("label_default_height", t.label_default_height),
+            ("settings_lang_heading", t.settings_lang_heading),
+            ("settings_lang_desc", t.settings_lang_desc),
+            ("label_app_language", t.label_app_language),
+            ("tooltip_app_language", t.tooltip_app_language),
+            ("btn_save_default", t.btn_save_default),
+            ("tooltip_save_default", t.tooltip_save_default),
+            ("btn_reset_defaults", t.btn_reset_defaults),
+            ("tooltip_reset_defaults", t.tooltip_reset_defaults),
+            ("msg_saved_defaults", t.msg_saved_defaults),
+            ("msg_save_failed", t.msg_save_failed),
+            ("log_saved_pct", t.log_saved_pct),
+            ("log_images", t.log_images),
+            ("log_resized", t.log_resized),
+            ("log_alt_removed", t.log_alt_removed),
+            ("log_fonts_removed", t.log_fonts_removed),
+            ("log_layout_removed", t.log_layout_removed),
+            ("log_repair", t.log_repair),
+            ("log_cleanup", t.log_cleanup),
+            ("log_image_report", t.log_image_report),
+            ("log_duplicates_removed", t.log_duplicates_removed),
+            ("log_unused_removed", t.log_unused_removed),
+            ("log_grayscale", t.log_grayscale),
+            ("log_no_text_issues", t.log_no_text_issues),
+            ("log_preview_failed", t.log_preview_failed),
+            ("log_validated", t.log_validated),
+            ("log_failed", t.log_failed),
+        ];
+        for (field, value) in all_fields {
+            assert!(
+                !value.trim().is_empty(),
+                "Language {:?} has empty field `{}`",
+                lang.code(),
+                field
+            );
+        }
+        assert!(t.dim_range_info.contains("240"));
+        assert!(t.dim_range_info.contains("4,320"));
+        assert!(t.dim_range_info.contains("320"));
+        assert!(t.dim_range_info.contains("7,680"));
+        assert!(t.err_width_range.contains("240"));
+        assert!(t.err_height_range.contains("7,680"));
+        assert!(t.err_both_range.contains("4,320"));
+    }
+}
+
+#[test]
+fn locale_and_macos_apple_languages_parsing() {
+    assert_eq!(Language::from_locale("pl_PL.UTF-8"), Some(Language::Pl));
+    assert_eq!(Language::from_locale("en-US"), Some(Language::En));
+    assert_eq!(Language::from_locale("pt-BR"), Some(Language::Pt));
+    assert_eq!(Language::from_locale("no_NO"), Some(Language::Nb));
+    assert_eq!(Language::from_locale("nn-NO"), Some(Language::Nb));
+    assert_eq!(Language::from_locale("uk-UA"), Some(Language::Uk));
+    assert_eq!(Language::from_locale("vi-VN"), Some(Language::Vi));
+    assert_eq!(Language::from_locale("tl-PH"), Some(Language::Fil));
+    assert_eq!(Language::from_locale("fil-PH"), Some(Language::Fil));
+    assert_eq!(Language::from_locale("hy-AM"), Some(Language::Hy));
+    assert_eq!(Language::from_locale("ka-GE"), Some(Language::Ka));
+    assert_eq!(Language::from_locale("el-GR"), Some(Language::El));
+    assert_eq!(Language::from_locale("ja-JP"), None);
+
+    let apple_plist = "(\n    \"ja-JP\",\n    \"uk-UA\",\n    \"en-US\"\n)\n";
+    assert_eq!(parse_macos_apple_languages(apple_plist), Some(Language::Uk));
+}

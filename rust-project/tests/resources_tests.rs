@@ -1,0 +1,293 @@
+use nuflow_epub_optimizer::{
+    resources::{optimize, reconcile_manifest, relative, resolve, rewrite},
+    types::OutputFormat,
+};
+use std::collections::HashMap;
+
+#[test]
+fn unicode_and_percent_encoded_paths() {
+    assert_eq!(
+        resolve(
+            "OPS/text/a.xhtml",
+            "../images/Za%C5%BC%C3%B3%C5%82%C4%87.jpg"
+        ),
+        Some("OPS/images/Zażółć.jpg".into())
+    );
+}
+
+#[test]
+fn polish_filenames_and_directories_resolution_and_roundtrip() {
+    let dir_and_file = "OEBPS/Obrazy żółć/okładka_ąćęłńóśźż_ĄĆĘŁŃÓŚŹŻ.png";
+    let rel = relative("OEBPS/Rozdziały ąż/tekst.xhtml", dir_and_file);
+    assert_eq!(
+        resolve("OEBPS/Rozdziały ąż/tekst.xhtml", &rel),
+        Some(dir_and_file.into())
+    );
+    assert_eq!(
+        resolve(
+            "OEBPS/Rozdziały ąż/tekst.xhtml",
+            "../Obrazy żółć/okładka_ąćęłńóśźż_ĄĆĘŁŃÓŚŹŻ.png"
+        ),
+        Some(dir_and_file.into())
+    );
+
+    for (base, raw_rel, target) in [
+        (
+            "OEBPS/Глава 1/текст.xhtml",
+            "../Картинки/обложка.png",
+            "OEBPS/Картинки/обложка.png",
+        ),
+        (
+            "OEBPS/章/本文.xhtml",
+            "../画像/表紙_日本語.png",
+            "OEBPS/画像/表紙_日本語.png",
+        ),
+        ("OEBPS/فصل/نص.xhtml", "../صور/غلاف.png", "OEBPS/صور/غلاف.png"),
+        (
+            "OEBPS/Κεφάλαιο/κείμενο.xhtml",
+            "../Εικόνες/εξώφυλλο.png",
+            "OEBPS/Εικόνες/εξώφυλλο.png",
+        ),
+    ] {
+        let rel_uri = relative(base, target);
+        assert_eq!(resolve(base, &rel_uri), Some(target.into()));
+        assert_eq!(resolve(base, raw_rel), Some(target.into()));
+    }
+}
+
+#[test]
+fn relative_and_fragments() {
+    let m = HashMap::from([("OPS/images/a.jpg".into(), "OPS/pictures/b.webp".into())]);
+    assert_eq!(
+        rewrite(
+            "OPS/text/ch.xhtml",
+            r#"<img src="../images/a.jpg#frag"/>"#,
+            &m
+        ),
+        r#"<img src="../pictures/b.webp#frag"/>"#
+    );
+}
+
+#[test]
+fn identical_basename_different_directories() {
+    let m = HashMap::from([("OPS/images/a.jpg".into(), "OPS/images/a.webp".into())]);
+    assert_eq!(
+        rewrite(
+            "OPS/ch.xhtml",
+            r#"<img src="images/a.jpg"/><img src="other/a.jpg"/>"#,
+            &m
+        ),
+        r#"<img src="images/a.webp"/><img src="other/a.jpg"/>"#
+    );
+}
+
+#[test]
+fn css_url() {
+    let m = HashMap::from([("OPS/images/a.jpg".into(), "OPS/images/a.webp".into())]);
+    assert_eq!(
+        rewrite(
+            "OPS/styles/main.css",
+            "x{background:url('../images/a.jpg')}",
+            &m
+        ),
+        "x{background:url('../images/a.webp')}"
+    );
+}
+
+#[test]
+fn duplicate_rewrites_and_removes_exact_manifest_item_and_all_refs() {
+    let mut e = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="i1" href="images/a.webp" media-type="image/webp"/><item id="i2" href="other/b.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<img src="other/b.webp"/>"#.to_vec(),
+            false,
+        ),
+        (
+            "OPS/styles/book.css".into(),
+            br#".bg { background: url('../other/b.webp'); }"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/a.webp".into(), vec![1, 2], false),
+        ("OPS/other/b.webp".into(), vec![1, 2], false),
+    ];
+    let (d, u) = optimize(&mut e, OutputFormat::Webp, true, false).unwrap();
+    assert_eq!((d, u), (1, 0));
+    assert!(e.iter().any(|x| x.0 == "OPS/images/a.webp"));
+    assert!(!e.iter().any(|x| x.0 == "OPS/other/b.webp"));
+    let ch = String::from_utf8_lossy(&e[1].1);
+    assert!(ch.contains("images/a.webp"));
+    assert!(!ch.contains("other/b.webp"));
+    let css = String::from_utf8_lossy(&e[2].1);
+    assert!(css.contains("../images/a.webp"));
+    assert!(!css.contains("other/b.webp"));
+    let opf = String::from_utf8_lossy(&e[0].1);
+    assert!(!opf.contains("other/b.webp"));
+}
+
+#[test]
+fn unused_preserves_epub3_cover_epub2_meta_cover_and_guide_cover() {
+    let mut e = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package>
+  <metadata><meta name="cover" content="legacy_cov"/></metadata>
+  <manifest>
+    <item id="u1" href="images/used.webp"/>
+    <item id="u2" href="images/unused.webp"/>
+    <item id="cov" href="images/front.webp" properties="cover-image"/>
+    <item id="legacy_cov" href="images/title_art.webp"/>
+    <item id="guide_cov" href="images/jacket.webp"/>
+  </manifest>
+  <guide><reference type="cover" href="images/jacket.webp"/></guide>
+</package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<img src="images/used.webp"/>"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/used.webp".into(), vec![1], false),
+        ("OPS/images/unused.webp".into(), vec![2], false),
+        ("OPS/images/front.webp".into(), vec![3], false),
+        ("OPS/images/title_art.webp".into(), vec![4], false),
+        ("OPS/images/jacket.webp".into(), vec![5], false),
+    ];
+    let (_, u) = optimize(&mut e, OutputFormat::Webp, false, true).unwrap();
+    assert_eq!(u, 1);
+    assert!(!e.iter().any(|x| x.0 == "OPS/images/unused.webp"));
+    assert!(e.iter().any(|x| x.0 == "OPS/images/used.webp"));
+    assert!(e.iter().any(|x| x.0 == "OPS/images/front.webp"));
+    assert!(e.iter().any(|x| x.0 == "OPS/images/title_art.webp"));
+    assert!(e.iter().any(|x| x.0 == "OPS/images/jacket.webp"));
+}
+
+#[test]
+fn missing_and_duplicate_webp_manifest_items() {
+    let mut e = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="a" href="images/a.webp" media-type="image/jpeg"/><item id="b" href="images/a.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/a.webp".into(), vec![1], false),
+        ("OPS/images/b.webp".into(), vec![2], false),
+    ];
+    reconcile_manifest(&mut e, OutputFormat::Webp).unwrap();
+    let text = String::from_utf8(e[0].1.clone()).unwrap();
+    assert_eq!(text.matches("href=\"images/a.webp\"").count(), 1);
+    assert!(text.contains("href=\"images/b.webp\""));
+    assert!(text.contains("media-type=\"image/webp\""));
+    assert!(!text.contains("image/jpeg"));
+}
+
+#[test]
+fn reconcile_manifest_jpeg_and_png_mime_types_and_polish_paths() {
+    for (fmt, ext, mime) in [
+        (OutputFormat::Jpeg, "jpg", "image/jpeg"),
+        (OutputFormat::Png, "png", "image/png"),
+    ] {
+        let mut e = vec![
+            (
+                "OPS/package.opf".into(),
+                format!(
+                    r#"<package><manifest><item id="a" href="Obrazy/ok%C5%82adka.{ext}" media-type="image/gif"/><item id="dup" href="Obrazy/ok%C5%82adka.{ext}" media-type="{mime}"/><item id="stale" href="Obrazy/deleted.{ext}" media-type="{mime}"/></manifest></package>"#
+                )
+                .into_bytes(),
+                false,
+            ),
+            (format!("OPS/Obrazy/okładka.{ext}"), vec![1, 2], false),
+            (format!("OPS/Obrazy/żółć.{ext}"), vec![3, 4], false),
+        ];
+        reconcile_manifest(&mut e, fmt).unwrap();
+        let text = String::from_utf8(e[0].1.clone()).unwrap();
+        assert_eq!(
+            text.matches("ok%C5%82adka").count(),
+            1,
+            "duplicate OPF item should be removed"
+        );
+        assert!(
+            !text.contains("deleted"),
+            "missing disk image item should be removed"
+        );
+        assert!(text.contains("%C5%BC%C3%B3%C5%82%C4%87"));
+        assert!(text.contains(&format!("media-type=\"{mime}\"")));
+        assert!(!text.contains("image/gif"));
+    }
+}
+
+#[test]
+fn rewrites_and_protects_unquoted_css_url_import_srcset_and_svg_xlink() {
+    let map = HashMap::from([
+        ("OPS/images/bg.png".into(), "OPS/images/bg.webp".into()),
+        ("OPS/images/hero.png".into(), "OPS/images/hero.webp".into()),
+        ("OPS/styles/base.css".into(), "OPS/styles/theme.css".into()),
+    ]);
+
+    let css_out = rewrite(
+        "OPS/styles/main.css",
+        "@import '../styles/base.css'; .card { background: url(../images/bg.png); }",
+        &map,
+    );
+    assert_eq!(
+        css_out,
+        "@import 'theme.css'; .card { background: url(../images/bg.webp); }"
+    );
+
+    let xhtml_out = rewrite(
+        "OPS/text/ch1.xhtml",
+        r#"<img srcset="../images/hero.png 1x, ../images/hero.png 2x"/><svg><image xlink:href="../images/bg.png"/></svg>"#,
+        &map,
+    );
+    assert_eq!(
+        xhtml_out,
+        r#"<img srcset="../images/hero.webp 1x, ../images/hero.webp 2x"/><svg><image xlink:href="../images/bg.webp"/></svg>"#
+    );
+
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="styles/main.css" media-type="text/css"/><item id="i1" href="images/bg.webp" media-type="image/webp"/><item id="i2" href="images/dead.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OPS/styles/main.css".into(),
+            br#".card { background: url(../images/bg.webp); }"#.to_vec(),
+            false,
+        ),
+        (
+            "OPS/text/ch1.xhtml".into(),
+            br#"<html><body><p>Hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/bg.webp".into(), vec![1, 2], false),
+        ("OPS/images/dead.webp".into(), vec![3, 4], false),
+    ];
+    let (_, unused) = optimize(&mut entries, OutputFormat::Webp, false, true).unwrap();
+    assert_eq!(unused, 1);
+    assert!(entries.iter().any(|e| e.0 == "OPS/images/bg.webp"));
+    assert!(!entries.iter().any(|e| e.0 == "OPS/images/dead.webp"));
+}
+
+#[test]
+fn reconcile_manifest_keeps_cover_referenced_duplicate_id() {
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><meta name="cover" content="cov_2"/></metadata><manifest><item id="cov_1" href="images/cover.webp" media-type="image/jpeg"/><item id="cov_2" href="images/cover.webp" media-type="image/jpeg"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/cover.webp".into(), vec![7, 8], false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!opf.contains("id=\"cov_1\""));
+    assert!(opf.contains("id=\"cov_2\""));
+    assert!(opf.contains("media-type=\"image/webp\""));
+}

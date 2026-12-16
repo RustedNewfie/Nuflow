@@ -1,0 +1,6 @@
+{
+  "name": "EPUB Optimizer",
+  "description": "Batch-convert EPUB images to WebP, JPEG, or PNG, strip stale img alt attributes, reconcile OPF manifests, and inspect updated Rust macOS source files.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

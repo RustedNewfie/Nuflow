@@ -1,0 +1,15 @@
+[package]
+name = "epub-webp-macos"
+version = "0.8.1"
+edition = "2021"
+[dependencies]
+eframe = "0.29"
+rfd = "0.15"
+zip = { version = "2.2", features = ["deflate"] }
+image = "0.25"
+webp = "0.3"
+quick-xml = "0.37"
+anyhow = "1"
+tempfile = "3"
+regex = "1"
+html-escape = "0.2"
