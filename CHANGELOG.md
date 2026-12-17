@@ -1,0 +1,194 @@
+# Changelog
+
+All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
+
+## [0.9.12] - 2026-12-17
+
+### Changed
+- **E-Ink Bitter slab-serif typography (`assets/BitterPro-Regular.ttf`, `src/app.rs`, `assets/FONT-LICENSE.txt`, `assets/dmg_background.png`):** replaced `DejaVuSerif.ttf` with bundled static `BitterPro-Regular.ttf` (`SIL Open Font License 1.1`, 231 KB, weight 400, Extended Latin + Cyrillic) as the primary `FontFamily::Proportional` E-Ink UI font while retaining `assets/DejaVuSans.ttf` as the silent glyph fallback and monospace font across all 44 languages; regenerated the `660×440` E-Ink `.dmg` installer background (`assets/dmg_background.png`) using Bitter Pro typography.
+- **Redesigned drop-zone & queue card (`src/app.rs`):** framed the top instructions, **Add EPUB files…**, **Clear all**, and right-aligned queue counter inside a unified E-Ink card with active drag-over border/tint feedback and numbered, truncatable book rows (`1. <book>.epub`) with full-path hover tooltips.
+- **Image options promoted to Left Column (`src/app.rs`):** moved **Remove duplicate images**, **Remove unreferenced images**, and **Convert images to 4-level E-Ink grayscale** out of the right-hand **Experimental Features** column into the left **Image & Standard Optimizations** column (remaining unchecked by default) to balance both columns cleanly.
+
+### Fixed
+- **Missing scrollbar / hidden books beyond 4 queued EPUBs (`src/app.rs`):** enabled solid non-floating scrollbars globally (`style.spacing.scroll.floating = false`, `bar_width = 10.0`), raised the queue scroll area height to `108 px` with `ScrollBarVisibility::AlwaysVisible` whenever more than 4 books are queued, and anchored per-row `×` remove buttons cleanly inside `right_to_left` layout bounds so queued books `5+` are always scrollable and reachable; increased initial viewport height to `960 × 800`.
+- **Faint double-dimmed disabled button icons (`src/app.rs`):** removed the redundant `gamma_multiply(0.45)` inside `icon_tint` so `ui.add_enabled(false, ...)` dims icons evenly alongside disabled button labels (**Clear all**, **Preview**, etc.).
+- **Expanded tests & synced `.md`/`.preview` (`tests/app_tests.rs`, `.preview/`):** verified `BitterPro-Regular.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), and queuing `> 4` EPUBs cleanly in `app_tests.rs`; bumped version to `0.9.12` (`CFBundleVersion` `21` in `scripts/build-universal.sh`) and updated `Cargo.toml`, `package.json`, `README.md`, `USER_GUIDE.md`, `SKILL.md`, and `.preview/` (`nuflow-epub-optimizer-v0.9.12-src.zip`).
+
+---
+
+## [0.9.11] - 2026-12-17
+
+### Fixed
+- **Invisible hover text & missing bold `heading_experimental` heading (`src/app.rs`):** kept `widgets.hovered.fg_stroke` and `widgets.active.fg_stroke` set to high-contrast `ink` (`#000000` Light / `#FFFFFF` Dark) with subtle monochrome hover fill (`#E8E8E8` / `#262626`) and `2px` `ink` hover stroke in `eink_visuals`, resolving both invisible white-on-white widget labels on hover and the invisible `ui.strong(tr.heading_experimental)` heading above the right column.
+- **Invisible quality slider rail track (`src/app.rs`):** set `widgets.inactive.bg_fill` to high-contrast E-Ink track gray (`#D8D8D8` Light / `#484848` Dark) while keeping `inactive.weak_bg_fill` on `bg`, restoring a clearly visible horizontal slider bar beside the quality input.
+- **Nearly invisible disabled primary CTA button (`src/app.rs`):** removed the redundant `.gamma_multiply(0.45)` in `primary_icon_button` so `ui.add_enabled(false, ...)` dims **Convert, validate & save** cleanly once to match **Preview**.
+- **Misaligned right-column options, clipped text & stretched `Use default` button (`src/app.rs`):** added a matching Arcticons icon (`book`) to **Repair unclosed HTML entities**, aligned all checkboxes and inputs in both columns on a consistent `15px` icon gutter, wrapped **Use default** in `ui.horizontal` so `ui.columns(2, ...)` no longer stretches it across the entire card, enabled `egui::TextWrapMode::Wrap` inside option rows, matched card heights (`355.0`), and widened the initial window to `960 × 760`.
+
+### Changed
+- **Expanded contrast regression tests (`tests/app_tests.rs`):** added Light and Dark assertions verifying `widgets.hovered.fg_stroke.color != panel_fill`, `widgets.active.fg_stroke.color != panel_fill`, and `widgets.inactive.bg_fill != panel_fill`.
+- Bumped version to `0.9.11` (`CFBundleVersion` `20` in `scripts/build-universal.sh`) and synchronized `Cargo.toml`, `package.json`, `README.md`, `USER_GUIDE.md`, `SKILL.md`, and `.preview/` (`nuflow-epub-optimizer-v0.9.11-src.zip`).
+
+---
+
+## [0.9.10] - 2026-12-17
+
+### Fixed
+- **Active & selected control contrast in E-Ink themes (`src/app.rs`):** fixed black-on-black selected `selectable_label` buttons in Settings and main format selectors by setting `visuals.override_text_color = None`, configuring `weak_bg_fill` across all five `WidgetVisuals` states (`noninteractive`, `inactive`, `hovered`, `active`, `open`), zeroing widget expansion and window/popup shadows, converting `primary_icon_button`'s `RichText` to `WidgetText` via `.into()` for `egui::Button::opt_image_and_text`, and framing Settings icon thumbnails with `ImageButton::new(img).frame(false)` inside crisp bordered cards so no gray border artifacts appear.
+
+### Changed
+- **Authentic E-Ink desktop mockup layout (`src/app.rs`):** aligned the Rust GUI with the E-Ink mockup using a `2-column` `eink_card_frame` layout (Standard Optimizations on the left, Experimental Features on the right), solid inverted primary CTA buttons (`primary_icon_button` for **Add EPUB files…**, **Convert, validate & save**, and **Save as default**), an active framed app icon in the header, uniform 3-column icon cards in Settings, and an `880 × 760` initial viewport.
+- **E-Ink serif UI typography (`assets/DejaVuSerif.ttf`, `src/app.rs`, `assets/FONT-LICENSE.txt`):** bundled `assets/DejaVuSerif.ttf` (372 KB) as the primary `FontFamily::Proportional` E-Ink font, retaining `assets/DejaVuSans.ttf` as fallback and monospace glyph coverage across all 44 languages.
+- **Default App Icon switched to Option 1 (`src/types.rs`, `assets/icon.png`):** set `AppIconChoice::LineArtSquircle` (**Option 1: Modern Line-Art Squircle**) as `#[default]` and copied `assets/icon_lineart_squircle.png` to `assets/icon.png` for `Nuflow.app` packaging.
+- **Tests & packaging (`tests/app_tests.rs`, `tests/types_tests.rs`, `scripts/build-universal.sh`, `assets/dmg_background.png`):** added a crisp monochrome `660×440` E-Ink `.dmg` Finder background (`assets/dmg_background.png`), updated `scripts/build-universal.sh` to generate native macOS `.icns` app/volume icons via `sips`/`iconutil`, position `Nuflow.app` and `Applications` inside bordered E-Ink drop zones (`osascript`), apply `.VolumeIcon.icns`, and updated integration tests to assert `DejaVuSerif.ttf`, `dmg_background.png`, Option 1 default icon parity, and `eink_visuals` Light/Dark active-contrast invariants.
+- Bumped version to `0.9.10` (`CFBundleVersion` `19` in `scripts/build-universal.sh`) and synchronized `README.md`, `USER_GUIDE.md`, `SKILL.md`, and `.preview/` (`nuflow-epub-optimizer-v0.9.10-src.zip`).
+
+---
+
+## [0.9.9] - 2026-12-17
+
+### Added
+- **Selectable 3-style E-Ink App Icon (`types::AppIconChoice`, `src/app.rs`, `assets/`):** bundled all three custom 512×512 monochrome Newfoundland dog compressing books icons (`assets/icon_lineart_squircle.png`, `assets/icon_woodcut_halftone.png`, and `assets/icon_minimal_silhouette.png`) and added an **App Icon Style** picker in **Settings** with clickable 52×52 visual previews, live window/About icon switching (`ViewportCommand::Icon`), and `settings.cfg` persistence (`app_icon=...`).
+- **Default Option 2 Woodcut icon (`assets/icon.png`):** set **Option 2 (`WoodcutHalftone`)** as the `AppIconChoice` default and updated `assets/icon.png` to `icon_woodcut_halftone.png` for `Nuflow.app` packaging.
+
+- **132-book 44-language open-source EPUB test corpus (`tests/corpus/`, `tests/corpus_tests.rs`, `scripts/generate-corpus.py`):** added 3 Public Domain / CC0 EPUB test fixtures per supported language (132 books total) with `CORPUS.md`, `LICENSE-CORPUS.md`, and 5 end-to-end corpus integration tests (**51 tests total**).
+
+### Changed
+- **Clean Rust repository layout at project root:** moved `Cargo.toml`, `src/`, `tests/`, `assets/`, `scripts/`, `LICENSE`, and documentation `.md` files directly to the repository root, keeping the optional AI Studio web preview isolated in `.preview/`.
+- **Expanded app & preference tests (`tests/app_tests.rs`, `tests/types_tests.rs`):** verified all 3 bundled 512×512 app icon styles, Option 2 default parity with `assets/icon.png`, and `AppIconChoice` save/load fallback behavior.
+- Bumped version to `0.9.9` (`CFBundleVersion` `18` in `scripts/build-universal.sh`) and updated `README.md`, `USER_GUIDE.md`, and `SKILL.md`.
+
+### Fixed
+- **Corpus EPUB embedded font completeness (`scripts/generate-corpus.py`, `tests/corpus/`, `tests/corpus_tests.rs`):** generated and bundled a minimal valid CC0 TrueType font (`OEBPS/fonts/dummy.ttf` + OPF manifest `<item id="font-dummy" .../>`) matching `@font-face` in `OEBPS/styles/style.css` across all 132 corpus EPUBs, and verified `stats.fonts_removed == 1` during 44-language `pipeline::process()` + `pipeline::validate()` corpus tests.
+- **Clippy & `rustfmt` compliance (`src/app.rs`, `src/types.rs`, `tests/corpus_tests.rs`):** explicitly typed `egui::Stroke::new(1.0_f32, ...)` in `eink_visuals` (`float_literal_f32_fallback`), renamed `AppTheme::from_str` and `AppIconChoice::from_str` to `from_key` (`clippy::should_implement_trait`), and applied exact `cargo fmt` formatting across all modules and integration tests.
+
+---
+
+## [0.9.8] - 2026-12-16
+
+### Added
+- **E-Ink reader GUI redesign & dual themes (`app.rs` & `types.rs`):** designed an authentic high-contrast E-Ink desktop aesthetic with crisp 1px borders, zero rounding, and two selectable themes:
+  - **Paper (Light)** *(default)*: pure `#FFFFFF` background, solid black (`#000000`) typography, borders, and buttons.
+  - **Inverted (Dark)**: pure `#000000` background, pure white (`#FFFFFF`) typography, borders, and buttons.
+  Includes instant live theme preview upon clicking, localized theme names (`AppTheme::label`), dynamic high-contrast worker log colors, and persistent storage in `settings.cfg` (`theme=light` / `theme=dark`).
+- **E-Ink Newfoundland dog app icon (`assets/icon.png` & `build-universal.sh`):** created a custom 512×512 monochrome icon depicting a Newfoundland dog compressing a stack of books, embedded in binary tests and packaged into macOS `Nuflow.app/Contents/Resources/icon.png` with `CFBundleIconFile` configured in `Info.plist`.
+- **Arcticons E-Ink monochrome GUI icons (`assets/icons/` & `app.rs`):** bundled 15 crisp 64×64 white-on-transparent PNG icons from **Arcticons** (`CC BY-SA 4.0`, attribution in `assets/ARCTICONS-LICENSE.txt` and About dialog) with theme-adaptive Light/Dark tinting across header, toolbar buttons, queued book items, format/resize/font/layout/cleanup rows, and Settings headings.
+- **25 localized hover tooltips across all controls (`i18n` & `app.rs`):** added `tooltip_*` fields to `Translations` and wired `.on_hover_text` / `.on_disabled_hover_text` across queue actions, output formats (`WebP`, `JPEG`, `PNG`), Lossless WebP, quality slider, resize toggles/bounds, **Use default**, embedded font removal, every experimental cleanup toggle, output folder selection, **Preview**, **Convert**, and Settings language/persistence buttons.
+
+### Changed
+- **Self-explanatory UI, dialogs, and log wording across all 44 languages:** refined field labels, helper notes, Settings/About descriptions, and preview/conversion log wording across all 44 `src/i18n/<lang>.rs` modules for clarity without reading external docs.
+- **Expanded i18n & asset tests (`tests/i18n_tests.rs`, `tests/app_tests.rs`, `tests/types_tests.rs`):** verified all 106 `Translations` fields across all 44 languages, verified all 15 bundled Arcticons PNG icons + `CC BY-SA 4.0` license, added 512×512 E-Ink app icon verification, and verified `AppTheme` persistence round-trip (**46 tests total**).
+- **3-variant macOS `.dmg` packaging (`scripts/build-universal.sh`):** updated the build script to produce three compressed `.dmg` disk images in `dist/` (`Nuflow-0.9.8-universal.dmg`, `Nuflow-0.9.8-apple-silicon.dmg`, and `Nuflow-0.9.8-intel.dmg`), each bundling signed `Nuflow.app` (`CFBundleName` / `CFBundleDisplayName` = `Nuflow`) with app icon and an `Applications` shortcut.
+- Bumped version to `0.9.8` (`CFBundleVersion` `17` in `scripts/build-universal.sh`, source archive `nuflow-epub-optimizer-v0.9.8-src.zip`) and updated `README.md`, `USER_GUIDE.md`, `SKILL.md`, and Web Source Explorer.
+
+---
+
+## [0.9.7] - 2026-12-16
+
+### Fixed
+- **Unquoted CSS `url(...)` and `@import` rewriting (`resources.rs`):** aligned `resources::rewrite` with `pipeline::validate` so unquoted CSS `url(...)` paths and `@import "..."` references are rewritten cleanly on image conversion and deduplication.
+- **EPUB2 duplicate cover ID retention (`resources.rs`):** updated OPF manifest duplicate-`href` reconciliation to prioritize retaining `<item>` IDs referenced by `<meta name="cover" content="...">` or `<spine toc="...">`.
+- **Nested protected tag depth (`html_cleanup.rs`):** replaced the boolean `protected` state in `transform_html` with depth tracking (`protected_depth`) that ignores self-closing `<script .../>` tags and keeps outer `<pre>` protection active when an inner `<code>...</code>` closes.
+- **Order-independent fixed viewport removal (`css_cleanup.rs`):** fixed `<meta name="viewport" content="width=...">` stripping so attribute order (`content` before `name`, etc.) no longer bypasses reflow cleanup.
+- **Case-insensitive image target collision check (`imaging.rs`):** prevents silent overwrites on macOS case-insensitive APFS filesystems when converting two distinct images to colliding lowercase targets, while preserving case-only extension normalization (`.JPG` → `.jpg`).
+
+### Changed
+- **Performance & architecture:** cached compiled regexes across `html_cleanup.rs`, `css_cleanup.rs`, `resources.rs`, and `pipeline.rs` using `std::sync::OnceLock`; shared `css_cleanup::is_css_file` with `pipeline.rs`; and grouped OPF validation tracking into `OpfValidationState`.
+- **Expanded standalone test suite (32 → 44 tests):** added 12 new tests covering oversized proportional resizing, APFS target collisions, nested `<pre><code>`/self-closing `<script/>` protection, per-category experimental toggles, reversed-attribute viewport cleanup, unquoted CSS `url()`/`@import`/`srcset`/SVG `xlink:href` rewrites, duplicate EPUB2 cover ID preservation, bad `mimetype`/container/traversal/`<guide>` rejections, non-recursive folder drops, and invalid Settings rejection.
+- Bumped version to `0.9.7` (`CFBundleVersion` `16` in `scripts/build-universal.sh`, source archive `nuflow-epub-optimizer-v0.9.7-src.zip`).
+
+---
+
+## [0.9.6] - 2026-12-16
+
+### Added
+- **Detailed User Guide (`USER_GUIDE.md`):** added complete end-user documentation covering installation, queue management, output format trade-offs (WebP/JPEG/PNG), dimension limits, standard and experimental cleanup options, dry-run previews, 44-language Settings persistence, built-in validation vs. EPUBCheck, reader presets, and troubleshooting.
+
+### Changed
+- Bumped version to `0.9.6` (`CFBundleVersion` `15` in `scripts/build-universal.sh`, source archive `nuflow-epub-optimizer-v0.9.6-src.zip`).
+
+---
+
+## [0.9.5] - 2026-12-16
+
+### Added
+- **28 additional UI & macOS menu languages (44 languages total):** added standalone translation files (`src/i18n/<lang>.rs`), system locale matching, and painted 18×12 vector flags for **Dutch** (`nl`), **Hungarian** (`hu`), **Romanian** (`ro`), **Lithuanian** (`lt`), **Latvian** (`lv`), **Estonian** (`et`), **Icelandic** (`is`), **Catalan** (`ca`), **Basque** (`eu`), **Galician** (`gl`), **Welsh** (`cy`), **Irish** (`ga`), **Maltese** (`mt`), **Albanian** (`sq`), **Vietnamese** (`vi`), **Indonesian** (`id`), **Malay** (`ms`), **Filipino / Tagalog** (`fil` / `tl`), **Swahili** (`sw`), **Ukrainian** (`uk`), **Bulgarian** (`bg`), **Serbian** (`sr`), **Russian** (`ru`), **Belarusian** (`be`), **Macedonian** (`mk`), **Greek** (`el`), **Armenian** (`hy`), and **Georgian** (`ka`).
+- **Scrollable language selector:** widened and added scrollable height (`260 px`) to the Settings language dropdown for smooth navigation across all 44 native language names and flags.
+- **Sigil-inspired EPUB validation (`pipeline::validate`):**
+  - **XML / XHTML well-formedness & UTF-8 pass:** validates UTF-8 encoding and balanced tag/root structure (`quick_xml`) across `META-INF/container.xml`, `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, and `.xml`, plus void-tag-tolerant checking for legacy `.html`/`.htm`.
+  - **OPF cross-reference integrity:** enforces unique manifest `<item id="...">` values, a non-empty `<spine>` whose `<itemref idref="...">` values all resolve, and valid manifest/file targets for `<spine toc="...">`, `<meta name="cover" content="...">`, and `<guide><reference href="...">`.
+  - **Post-optimization broken-link & asset verification:** scans `<img src>`, `<link href>`, `<a href>`, `<script src>`, `<video poster>`, `<source src>`, `<object data>`, `srcset`, inline/stylesheet CSS `url(...)` and `@import`, SVG `<image>`/`<use>`, and NCX `<content src>` (while skipping comments, `<script>` bodies, and external/`#anchor` URIs) to ensure every internal target file exists in the output ZIP.
+  - **Tests:** added 3 validation tests in `tests/pipeline_tests.rs` (bringing the suite to **32 tests** across 8 standalone test files).
+- **MIT License:** added `LICENSE` at the repository root and `license = "MIT"` metadata in `Cargo.toml`.
+
+### Changed
+- **Standalone test architecture:** added `[lib]` (`src/lib.rs`), extracted the desktop `App` from `src/main.rs` into `src/app.rs` (leaving `src/main.rs` as a thin binary launcher), and moved all **32 tests** out of inline `#[cfg(test)]` blocks into 8 per-module integration test files under `tests/` (`app_tests.rs`, `css_cleanup_tests.rs`, `html_cleanup_tests.rs`, `i18n_tests.rs`, `imaging_tests.rs`, `pipeline_tests.rs`, `resources_tests.rs`, `types_tests.rs`).
+- Bumped version to `0.9.5` (`CFBundleVersion` `14` in `scripts/build-universal.sh`, source archive `nuflow-epub-optimizer-v0.9.5-src.zip`).
+
+---
+
+## [0.9.4] - 2026-12-16
+
+### Added
+- **16-language UI & macOS native menu localization:** full translation support across menus, buttons, prompts, Settings/About dialogs, dimension restriction errors, and worker/preview logs in **English**, **Español**, **Français**, **Português**, **Deutsch**, **Türkçe**, **Polski**, **Čeština**, **Svenska**, **Suomi**, **Norsk**, **Dansk**, **Slovenčina**, **Slovenščina**, **Hrvatski**, and **Italiano**, with each language stored in its own `src/i18n/<lang>.rs` file.
+- **System language auto-detection:** detects macOS (`AppleLanguages` / `AppleLocale`) and POSIX (`LC_ALL` / `LC_MESSAGES` / `LANG`) locale preferences on launch when no saved language override exists, falling back to English.
+- **Settings dialog & persistent preferences (`Settings…`):** added a macOS menu action and header button opening Settings where users can:
+  - Set and save custom default resize limits (`default_width`, `default_height`), or reset to `800 × 1280 px`.
+  - Choose and save the app language from a dropdown showing each language's native name prefixed by a crisp painted 18×12 country flag.
+- **Strict resize dimension validation:** enforces `240–4,320 px` max width and `320–7,680 px` max height with inline localized restriction prompts in both the main window and Settings.
+- **Tests:** expanded the test suite to **29 tests** across 8 modules (`types.rs`, `i18n/mod.rs`, `main.rs`, and expanded multi-script UTF-8 URI/CSS tests in `resources.rs`).
+- **Documentation:** added `CHANGELOG.md`.
+
+### Fixed
+- **CSS inline font cleanup (`css_cleanup::apply_to_html_style_blocks_and_attrs`):** fixed the `style` attribute parser so nested quotes (e.g., `style="font-family: 'BookFont';"`) are handled properly without false-matching `data-style="..."`.
+- **Multi-script CSS layout cleanup (`css_cleanup::strip_unsupported_layout_css`):** eliminated a UTF-8 char-boundary panic when CSS comments or selectors contain multi-byte characters across Polish, Cyrillic, Japanese, Arabic, Greek, and other scripts; updated UI wording to state all Unicode filenames and scripts are preserved.
+- **Clippy & formatting:** switched `resources::reconcile_manifest` to `&mut [Entry]`, removed redundant `.into()` on `egui::FontData::from_static(...)` in `src/main.rs`, and formatted all Rust files to pass `cargo fmt --check`.
+
+### Changed
+- Bumped version to `0.9.4` (`CFBundleVersion` `13` in `scripts/build-universal.sh`).
+
+---
+
+## [0.9.3] - 2026-12-15
+
+### Added
+- Bundled `assets/DejaVuSans.ttf` directly alongside `assets/FONT-LICENSE.txt` inside the repository and source ZIP archive so no manual font copying is required before building.
+
+### Fixed
+- **egui 0.29 compatibility:** replaced `egui::SmallButton::new("×")` in `src/main.rs` with `egui::Button::new("×").small()`.
+- **Unused dependency cleanup:** removed unused `html-escape` dependency from `Cargo.toml` for a clean `cargo clippy --all-targets -- -D warnings` build.
+
+### Changed
+- Bumped version to `0.9.3` (`CFBundleVersion` `12`).
+
+---
+
+## [0.9.2] - 2026-12-15
+
+### Added
+- Synchronized `scripts/build-universal.sh` Universal macOS `.app` bundle builder (`aarch64-apple-darwin` + `x86_64-apple-darwin`, `lipo`, `Info.plist`, ad-hoc `codesign`).
+
+### Fixed
+- Fixed `Cargo.toml` binary target name (`[[bin]] name = "nuflow-epub-optimizer"`) to comply with Cargo crate naming rules while keeping `"Nuflow - EPUB Optimizer"` as the display/bundle name.
+- Replaced non-ASCII raw byte literals (`br#"..."#`) in `src/css_cleanup.rs` tests with UTF-8 string byte slices so tests compile cleanly.
+
+### Changed
+- Bumped version to `0.9.2` (`CFBundleVersion` `11`).
+
+---
+
+## [0.9.1] - 2026-12-15
+
+### Changed
+- Rebranded the application across all UI labels, Cargo metadata, macOS menu items, `README.md`, `SKILL.md`, and archive packaging to **Nuflow - EPUB Optimizer** (`0.9.1`).
+
+---
+
+## [0.9.0] - 2026-12-14
+
+### Added
+- Modularized codebase from monolithic `main.rs` into `types.rs`, `menu.rs`, `imaging.rs`, `html_cleanup.rs`, `css_cleanup.rs`, `resources.rs`, and `pipeline.rs`.
+- Native macOS menu bar (`muda`) and About dialog (`RustedNewfie.github.io`, `RustedNewfie@iCloud.com`, `Made with ❤️ by RustedNewfie`).
+- Automatic standard `<img>` `alt` attribute cleanup (`html_cleanup::strip_img_alt`) across `.html`, `.xhtml`, and `.htm` files.
+- Selectable output image format (**WebP**, **JPEG** with white alpha compositing, **PNG**) above the quality slider.
+- **Remove embedded fonts** option (enabled by default) and experimental **Drop layout the reader can't do** (fixed/flex/grid CSS removal, disabled by default).
+- Expanded synthetic EPUB and unit test suite to 24 tests.

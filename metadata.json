@@ -1,6 +1,8 @@
 {
-  "name": "EPUB Optimizer",
-  "description": "Batch-convert EPUB images to WebP, JPEG, or PNG, strip stale img alt attributes, reconcile OPF manifests, and inspect updated Rust macOS source files.",
-  "requestFramePermissions": [],
-  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+  "name": "E-Ink Reader & Desktop GUI",
+  "description": "A high-fidelity E-Ink themed e-reader and desktop workspace featuring customizable e-ink themes, app icon selection, and a 132-book multilingual open-source corpus.",
+  "permissions": [],
+  "capabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
 }

@@ -1,0 +1,410 @@
+import JSZip from 'jszip';
+import cargoTomlRaw from '../../../Cargo.toml?raw';
+import libRsRaw from '../../../src/lib.rs?raw';
+import mainRsRaw from '../../../src/main.rs?raw';
+import appRsRaw from '../../../src/app.rs?raw';
+import typesRsRaw from '../../../src/types.rs?raw';
+import menuRsRaw from '../../../src/menu.rs?raw';
+import imagingRsRaw from '../../../src/imaging.rs?raw';
+import htmlCleanupRsRaw from '../../../src/html_cleanup.rs?raw';
+import cssCleanupRsRaw from '../../../src/css_cleanup.rs?raw';
+import resourcesRsRaw from '../../../src/resources.rs?raw';
+import pipelineRsRaw from '../../../src/pipeline.rs?raw';
+import i18nModRsRaw from '../../../src/i18n/mod.rs?raw';
+import appTestsRsRaw from '../../../tests/app_tests.rs?raw';
+import corpusTestsRsRaw from '../../../tests/corpus_tests.rs?raw';
+import cssCleanupTestsRsRaw from '../../../tests/css_cleanup_tests.rs?raw';
+import htmlCleanupTestsRsRaw from '../../../tests/html_cleanup_tests.rs?raw';
+import i18nTestsRsRaw from '../../../tests/i18n_tests.rs?raw';
+import imagingTestsRsRaw from '../../../tests/imaging_tests.rs?raw';
+import pipelineTestsRsRaw from '../../../tests/pipeline_tests.rs?raw';
+import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
+import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
+import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
+import i18nEsRsRaw from '../../../src/i18n/es.rs?raw';
+import i18nFrRsRaw from '../../../src/i18n/fr.rs?raw';
+import i18nPtRsRaw from '../../../src/i18n/pt.rs?raw';
+import i18nDeRsRaw from '../../../src/i18n/de.rs?raw';
+import i18nTrRsRaw from '../../../src/i18n/tr.rs?raw';
+import i18nPlRsRaw from '../../../src/i18n/pl.rs?raw';
+import i18nCsRsRaw from '../../../src/i18n/cs.rs?raw';
+import i18nSvRsRaw from '../../../src/i18n/sv.rs?raw';
+import i18nFiRsRaw from '../../../src/i18n/fi.rs?raw';
+import i18nNbRsRaw from '../../../src/i18n/nb.rs?raw';
+import i18nDaRsRaw from '../../../src/i18n/da.rs?raw';
+import i18nSkRsRaw from '../../../src/i18n/sk.rs?raw';
+import i18nSlRsRaw from '../../../src/i18n/sl.rs?raw';
+import i18nHrRsRaw from '../../../src/i18n/hr.rs?raw';
+import i18nItRsRaw from '../../../src/i18n/it.rs?raw';
+import i18nNlRsRaw from '../../../src/i18n/nl.rs?raw';
+import i18nHuRsRaw from '../../../src/i18n/hu.rs?raw';
+import i18nRoRsRaw from '../../../src/i18n/ro.rs?raw';
+import i18nLtRsRaw from '../../../src/i18n/lt.rs?raw';
+import i18nLvRsRaw from '../../../src/i18n/lv.rs?raw';
+import i18nEtRsRaw from '../../../src/i18n/et.rs?raw';
+import i18nIsRsRaw from '../../../src/i18n/is.rs?raw';
+import i18nCaRsRaw from '../../../src/i18n/ca.rs?raw';
+import i18nEuRsRaw from '../../../src/i18n/eu.rs?raw';
+import i18nGlRsRaw from '../../../src/i18n/gl.rs?raw';
+import i18nCyRsRaw from '../../../src/i18n/cy.rs?raw';
+import i18nGaRsRaw from '../../../src/i18n/ga.rs?raw';
+import i18nMtRsRaw from '../../../src/i18n/mt.rs?raw';
+import i18nSqRsRaw from '../../../src/i18n/sq.rs?raw';
+import i18nViRsRaw from '../../../src/i18n/vi.rs?raw';
+import i18nIdRsRaw from '../../../src/i18n/id.rs?raw';
+import i18nMsRsRaw from '../../../src/i18n/ms.rs?raw';
+import i18nFilRsRaw from '../../../src/i18n/fil.rs?raw';
+import i18nSwRsRaw from '../../../src/i18n/sw.rs?raw';
+import i18nUkRsRaw from '../../../src/i18n/uk.rs?raw';
+import i18nBgRsRaw from '../../../src/i18n/bg.rs?raw';
+import i18nSrRsRaw from '../../../src/i18n/sr.rs?raw';
+import i18nRuRsRaw from '../../../src/i18n/ru.rs?raw';
+import i18nBeRsRaw from '../../../src/i18n/be.rs?raw';
+import i18nMkRsRaw from '../../../src/i18n/mk.rs?raw';
+import i18nElRsRaw from '../../../src/i18n/el.rs?raw';
+import i18nHyRsRaw from '../../../src/i18n/hy.rs?raw';
+import i18nKaRsRaw from '../../../src/i18n/ka.rs?raw';
+import readmeMdRaw from '../../../README.md?raw';
+import userGuideMdRaw from '../../../USER_GUIDE.md?raw';
+import changelogMdRaw from '../../../CHANGELOG.md?raw';
+import licenseRaw from '../../../LICENSE?raw';
+import skillMdRaw from '../../../SKILL.md?raw';
+import fontLicenseRaw from '../../../assets/FONT-LICENSE.txt?raw';
+import arcticonsLicenseRaw from '../../../assets/ARCTICONS-LICENSE.txt?raw';
+import bitterProRegularUrl from '../../../assets/BitterPro-Regular.ttf?url';
+import dejaVuSansUrl from '../../../assets/DejaVuSans.ttf?url';
+import iconEbookConverterUrl from '../../../assets/icons/ebook_converter.png?url';
+import iconBookUrl from '../../../assets/icons/book.png?url';
+import iconSettingsUrl from '../../../assets/icons/settings.png?url';
+import iconAboutUrl from '../../../assets/icons/about.png?url';
+import iconAddFilesUrl from '../../../assets/icons/add_files.png?url';
+import iconClearUrl from '../../../assets/icons/clear.png?url';
+import iconImageConverterUrl from '../../../assets/icons/image_converter.png?url';
+import iconImageResizerUrl from '../../../assets/icons/image_resizer.png?url';
+import iconFontsUrl from '../../../assets/icons/fonts.png?url';
+import iconLayoutUrl from '../../../assets/icons/layout.png?url';
+import iconCleanUrl from '../../../assets/icons/clean.png?url';
+import iconFolderUrl from '../../../assets/icons/folder.png?url';
+import iconPreviewUrl from '../../../assets/icons/preview.png?url';
+import iconCompressUrl from '../../../assets/icons/compress.png?url';
+import iconTranslateUrl from '../../../assets/icons/translate.png?url';
+import iconPngUrl from '../../../assets/icon.png?url';
+import iconLineartSquircleUrl from '../../../assets/icon_lineart_squircle.png?url';
+import iconWoodcutHalftoneUrl from '../../../assets/icon_woodcut_halftone.png?url';
+import iconMinimalSilhouetteUrl from '../../../assets/icon_minimal_silhouette.png?url';
+import dmgBackgroundUrl from '../../../assets/dmg_background.png?url';
+import buildUniversalShRaw from '../../../scripts/build-universal.sh?raw';
+import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
+import corpusMdRaw from '../../../tests/corpus/CORPUS.md?raw';
+import licenseCorpusMdRaw from '../../../tests/corpus/LICENSE-CORPUS.md?raw';
+
+const corpusEpubGlob = import.meta.glob<string>('../../../tests/corpus/*/*.epub', {
+  query: '?url',
+  import: 'default',
+  eager: true,
+});
+
+export interface RustFileEntry {
+  path: string;
+  group: 'Manifest & Docs' | 'Rust Modules' | 'Standalone Tests';
+  content: string;
+  summary: string;
+}
+
+export const RUST_FILES: RustFileEntry[] = [
+  {
+    path: 'Cargo.toml',
+    group: 'Manifest & Docs',
+    content: cargoTomlRaw,
+    summary: 'Nuflow - EPUB Optimizer v0.9.12 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+  },
+  {
+    path: 'src/lib.rs',
+    group: 'Rust Modules',
+    content: libRsRaw,
+    summary: 'Library crate root exporting all modules for both the binary entrypoint and standalone tests/.',
+  },
+  {
+    path: 'src/main.rs',
+    group: 'Rust Modules',
+    content: mainRsRaw,
+    summary: 'Thin binary launcher delegating to nuflow_epub_optimizer::app::run().',
+  },
+  {
+    path: 'src/app.rs',
+    group: 'Rust Modules',
+    content: appRsRaw,
+    summary: 'egui GUI shell (v0.9.12): BitterPro-Regular E-Ink font, framed drop-zone/queue card with solid scrollbar for >4 EPUBs, deduplication/unused/grayscale moved to left column, 44 languages, 15 Arcticons.',
+  },
+  {
+    path: 'src/types.rs',
+    group: 'Rust Modules',
+    content: typesRsRaw,
+    summary: 'AppTheme, AppIconChoice (Option 1 default), OutputFormat, Settings, Stats, dimension bounds, and settings.cfg persistence.',
+  },
+  {
+    path: 'src/menu.rs',
+    group: 'Rust Modules',
+    content: menuRsRaw,
+    summary: 'Localized macOS native application menu (About/Settings/Hide/Quit Nuflow - EPUB Optimizer, Edit, Window).',
+  },
+  {
+    path: 'src/imaging.rs',
+    group: 'Rust Modules',
+    content: imagingRsRaw,
+    summary: 'WebP/JPEG/PNG encoding, alpha-over-white JPEG compositing, resizing, and 4-level grayscale.',
+  },
+  {
+    path: 'src/html_cleanup.rs',
+    group: 'Rust Modules',
+    content: htmlCleanupRsRaw,
+    summary: 'Standard automatic <img> alt cleanup plus experimental HTML/OCR text-node cleanup.',
+  },
+  {
+    path: 'src/css_cleanup.rs',
+    group: 'Rust Modules',
+    content: cssCleanupRsRaw,
+    summary: 'Remove embedded fonts (default ON) and drop fixed/flex/grid layout CSS that breaks reflow.',
+  },
+  {
+    path: 'src/resources.rs',
+    group: 'Rust Modules',
+    content: resourcesRsRaw,
+    summary: 'Path-aware URI rewriting, EPUB2/3 cover & guide protection, and OPF manifest reconciliation.',
+  },
+  {
+    path: 'src/pipeline.rs',
+    group: 'Rust Modules',
+    content: pipelineRsRaw,
+    summary: 'ZIP processing and Sigil-inspired EPUB validator (XML/OPF/spine/cover/broken links).',
+  },
+  {
+    path: 'src/i18n/mod.rs',
+    group: 'Rust Modules',
+    content: i18nModRsRaw,
+    summary: '44-language registry, macOS/POSIX system locale detector, and 106-field Translations schema with tooltips.',
+  },
+  { path: 'src/i18n/en.rs', group: 'Rust Modules', content: i18nEnRsRaw, summary: 'English localization strings.' },
+  { path: 'src/i18n/es.rs', group: 'Rust Modules', content: i18nEsRsRaw, summary: 'Español localization strings.' },
+  { path: 'src/i18n/fr.rs', group: 'Rust Modules', content: i18nFrRsRaw, summary: 'Français localization strings.' },
+  { path: 'src/i18n/pt.rs', group: 'Rust Modules', content: i18nPtRsRaw, summary: 'Português localization strings.' },
+  { path: 'src/i18n/de.rs', group: 'Rust Modules', content: i18nDeRsRaw, summary: 'Deutsch localization strings.' },
+  { path: 'src/i18n/tr.rs', group: 'Rust Modules', content: i18nTrRsRaw, summary: 'Türkçe localization strings.' },
+  { path: 'src/i18n/pl.rs', group: 'Rust Modules', content: i18nPlRsRaw, summary: 'Polski localization strings.' },
+  { path: 'src/i18n/cs.rs', group: 'Rust Modules', content: i18nCsRsRaw, summary: 'Čeština localization strings.' },
+  { path: 'src/i18n/sv.rs', group: 'Rust Modules', content: i18nSvRsRaw, summary: 'Svenska localization strings.' },
+  { path: 'src/i18n/fi.rs', group: 'Rust Modules', content: i18nFiRsRaw, summary: 'Suomi localization strings.' },
+  { path: 'src/i18n/nb.rs', group: 'Rust Modules', content: i18nNbRsRaw, summary: 'Norsk localization strings.' },
+  { path: 'src/i18n/da.rs', group: 'Rust Modules', content: i18nDaRsRaw, summary: 'Dansk localization strings.' },
+  { path: 'src/i18n/sk.rs', group: 'Rust Modules', content: i18nSkRsRaw, summary: 'Slovenčina localization strings.' },
+  { path: 'src/i18n/sl.rs', group: 'Rust Modules', content: i18nSlRsRaw, summary: 'Slovenščina localization strings.' },
+  { path: 'src/i18n/hr.rs', group: 'Rust Modules', content: i18nHrRsRaw, summary: 'Hrvatski localization strings.' },
+  { path: 'src/i18n/it.rs', group: 'Rust Modules', content: i18nItRsRaw, summary: 'Italiano localization strings.' },
+  { path: 'src/i18n/nl.rs', group: 'Rust Modules', content: i18nNlRsRaw, summary: 'Nederlands localization strings.' },
+  { path: 'src/i18n/hu.rs', group: 'Rust Modules', content: i18nHuRsRaw, summary: 'Magyar localization strings.' },
+  { path: 'src/i18n/ro.rs', group: 'Rust Modules', content: i18nRoRsRaw, summary: 'Română localization strings.' },
+  { path: 'src/i18n/lt.rs', group: 'Rust Modules', content: i18nLtRsRaw, summary: 'Lietuvių localization strings.' },
+  { path: 'src/i18n/lv.rs', group: 'Rust Modules', content: i18nLvRsRaw, summary: 'Latviešu localization strings.' },
+  { path: 'src/i18n/et.rs', group: 'Rust Modules', content: i18nEtRsRaw, summary: 'Eesti localization strings.' },
+  { path: 'src/i18n/is.rs', group: 'Rust Modules', content: i18nIsRsRaw, summary: 'Íslenska localization strings.' },
+  { path: 'src/i18n/ca.rs', group: 'Rust Modules', content: i18nCaRsRaw, summary: 'Català localization strings.' },
+  { path: 'src/i18n/eu.rs', group: 'Rust Modules', content: i18nEuRsRaw, summary: 'Euskara localization strings.' },
+  { path: 'src/i18n/gl.rs', group: 'Rust Modules', content: i18nGlRsRaw, summary: 'Galego localization strings.' },
+  { path: 'src/i18n/cy.rs', group: 'Rust Modules', content: i18nCyRsRaw, summary: 'Cymraeg localization strings.' },
+  { path: 'src/i18n/ga.rs', group: 'Rust Modules', content: i18nGaRsRaw, summary: 'Gaeilge localization strings.' },
+  { path: 'src/i18n/mt.rs', group: 'Rust Modules', content: i18nMtRsRaw, summary: 'Malti localization strings.' },
+  { path: 'src/i18n/sq.rs', group: 'Rust Modules', content: i18nSqRsRaw, summary: 'Shqip localization strings.' },
+  { path: 'src/i18n/vi.rs', group: 'Rust Modules', content: i18nViRsRaw, summary: 'Tiếng Việt localization strings.' },
+  { path: 'src/i18n/id.rs', group: 'Rust Modules', content: i18nIdRsRaw, summary: 'Bahasa Indonesia localization strings.' },
+  { path: 'src/i18n/ms.rs', group: 'Rust Modules', content: i18nMsRsRaw, summary: 'Bahasa Melayu localization strings.' },
+  { path: 'src/i18n/fil.rs', group: 'Rust Modules', content: i18nFilRsRaw, summary: 'Filipino / Tagalog localization strings.' },
+  { path: 'src/i18n/sw.rs', group: 'Rust Modules', content: i18nSwRsRaw, summary: 'Kiswahili localization strings.' },
+  { path: 'src/i18n/uk.rs', group: 'Rust Modules', content: i18nUkRsRaw, summary: 'Українська localization strings.' },
+  { path: 'src/i18n/bg.rs', group: 'Rust Modules', content: i18nBgRsRaw, summary: 'Български localization strings.' },
+  { path: 'src/i18n/sr.rs', group: 'Rust Modules', content: i18nSrRsRaw, summary: 'Српски localization strings.' },
+  { path: 'src/i18n/ru.rs', group: 'Rust Modules', content: i18nRuRsRaw, summary: 'Русский localization strings.' },
+  { path: 'src/i18n/be.rs', group: 'Rust Modules', content: i18nBeRsRaw, summary: 'Беларуская localization strings.' },
+  { path: 'src/i18n/mk.rs', group: 'Rust Modules', content: i18nMkRsRaw, summary: 'Македонски localization strings.' },
+  { path: 'src/i18n/el.rs', group: 'Rust Modules', content: i18nElRsRaw, summary: 'Ελληνικά localization strings.' },
+  { path: 'src/i18n/hy.rs', group: 'Rust Modules', content: i18nHyRsRaw, summary: 'Հայերեն localization strings.' },
+  { path: 'src/i18n/ka.rs', group: 'Rust Modules', content: i18nKaRsRaw, summary: 'ქართული localization strings.' },
+  {
+    path: 'tests/app_tests.rs',
+    group: 'Standalone Tests',
+    content: appTestsRsRaw,
+    summary: '6 tests: BitterPro-Regular + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 15 Arcticons, 3 icons + Option 1 default, contrast invariants, >4-book queue, Settings.',
+  },
+  {
+    path: 'tests/corpus_tests.rs',
+    group: 'Standalone Tests',
+    content: corpusTestsRsRaw,
+    summary: '5 tests: 132-book 44-language open-source EPUB corpus inventory, OCF/mimetype checks, pipeline conversion, JPEG/PNG & E-Ink grayscale.',
+  },
+  {
+    path: 'tests/css_cleanup_tests.rs',
+    group: 'Standalone Tests',
+    content: cssCleanupTestsRsRaw,
+    summary: '3 tests: embedded font removal, non-ASCII reflow CSS cleanup, and order-independent viewport removal.',
+  },
+  {
+    path: 'tests/html_cleanup_tests.rs',
+    group: 'Standalone Tests',
+    content: htmlCleanupTestsRsRaw,
+    summary: '9 tests: standard <img> alt cleanup, nested <pre><code>/<script/> protection, and category toggles.',
+  },
+  {
+    path: 'tests/i18n_tests.rs',
+    group: 'Standalone Tests',
+    content: i18nTestsRsRaw,
+    summary: '2 tests: 106-field 44-language translation/tooltip completeness and AppleLanguages/POSIX locale parsing.',
+  },
+  {
+    path: 'tests/imaging_tests.rs',
+    group: 'Standalone Tests',
+    content: imagingTestsRsRaw,
+    summary: '4 tests: WebP/JPEG/PNG encoding, 4-level grayscale, proportional resize, and APFS target collisions.',
+  },
+  {
+    path: 'tests/pipeline_tests.rs',
+    group: 'Standalone Tests',
+    content: pipelineTestsRsRaw,
+    summary: '9 tests: end-to-end EPUB optimization, unquoted CSS/SVG rewrites, cover ID protection, and validation.',
+  },
+  {
+    path: 'tests/resources_tests.rs',
+    group: 'Standalone Tests',
+    content: resourcesTestsRsRaw,
+    summary: '11 tests: multi-script URI resolution, quoted/unquoted CSS url()/@import, cover protection, and OPF sync.',
+  },
+  {
+    path: 'tests/types_tests.rs',
+    group: 'Standalone Tests',
+    content: typesTestsRsRaw,
+    summary: '2 tests: 240-4320x320-7680 dimension bounds and persistent AppTheme/AppIconChoice/dimension/language prefs.',
+  },
+  {
+    path: 'README.md',
+    group: 'Manifest & Docs',
+    content: readmeMdRaw,
+    summary: 'GitHub documentation for Nuflow v0.9.12 (E-Ink 2-column layout, BitterPro-Regular, Option 1 default icon, 51 tests, MIT).',
+  },
+  {
+    path: 'USER_GUIDE.md',
+    group: 'Manifest & Docs',
+    content: userGuideMdRaw,
+    summary: 'Detailed end-user guide: installation, scrollable queue, image formats, cleanups, tooltips, App Icon Style, Settings, and validation.',
+  },
+  {
+    path: 'CHANGELOG.md',
+    group: 'Manifest & Docs',
+    content: changelogMdRaw,
+    summary: 'Release changelog covering v0.9.0 through v0.9.12.',
+  },
+  {
+    path: 'LICENSE',
+    group: 'Manifest & Docs',
+    content: licenseRaw,
+    summary: 'MIT License for Nuflow - EPUB Optimizer.',
+  },
+  {
+    path: 'SKILL.md',
+    group: 'Manifest & Docs',
+    content: skillMdRaw,
+    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro-Regular, Option 1 default icon, dual E-Ink themes, and 51 tests.',
+  },
+  {
+    path: 'scripts/build-universal.sh',
+    group: 'Manifest & Docs',
+    content: buildUniversalShRaw,
+    summary: 'macOS E-Ink .dmg builder (custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.12.',
+  },
+  {
+    path: 'scripts/generate-corpus.py',
+    group: 'Manifest & Docs',
+    content: generateCorpusPyRaw,
+    summary: 'Python generator script creating the 132 public-domain multilingual EPUB test fixtures across 44 languages.',
+  },
+  {
+    path: 'tests/corpus/CORPUS.md',
+    group: 'Manifest & Docs',
+    content: corpusMdRaw,
+    summary: 'Catalog of all 132 open-source/public-domain EPUB test books across 44 languages.',
+  },
+  {
+    path: 'tests/corpus/LICENSE-CORPUS.md',
+    group: 'Manifest & Docs',
+    content: licenseCorpusMdRaw,
+    summary: 'Public Domain / CC0 license declaration for the 132-book EPUB test corpus.',
+  },
+  {
+    path: 'assets/FONT-LICENSE.txt',
+    group: 'Manifest & Docs',
+    content: fontLicenseRaw,
+    summary: 'Bitter Pro (SIL OFL 1.1) & DejaVu Sans font licenses (both TTFs are included automatically in the ZIP).',
+  },
+  {
+    path: 'assets/ARCTICONS-LICENSE.txt',
+    group: 'Manifest & Docs',
+    content: arcticonsLicenseRaw,
+    summary: 'Arcticons CC BY-SA 4.0 license & attribution (15 assets/icons/*.png files are included in the ZIP).',
+  },
+];
+
+const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
+  { path: 'assets/BitterPro-Regular.ttf', url: bitterProRegularUrl },
+  { path: 'assets/DejaVuSans.ttf', url: dejaVuSansUrl },
+  { path: 'assets/icons/ebook_converter.png', url: iconEbookConverterUrl },
+  { path: 'assets/icons/book.png', url: iconBookUrl },
+  { path: 'assets/icons/settings.png', url: iconSettingsUrl },
+  { path: 'assets/icons/about.png', url: iconAboutUrl },
+  { path: 'assets/icons/add_files.png', url: iconAddFilesUrl },
+  { path: 'assets/icons/clear.png', url: iconClearUrl },
+  { path: 'assets/icons/image_converter.png', url: iconImageConverterUrl },
+  { path: 'assets/icons/image_resizer.png', url: iconImageResizerUrl },
+  { path: 'assets/icons/fonts.png', url: iconFontsUrl },
+  { path: 'assets/icons/layout.png', url: iconLayoutUrl },
+  { path: 'assets/icons/clean.png', url: iconCleanUrl },
+  { path: 'assets/icons/folder.png', url: iconFolderUrl },
+  { path: 'assets/icons/preview.png', url: iconPreviewUrl },
+  { path: 'assets/icons/compress.png', url: iconCompressUrl },
+  { path: 'assets/icons/translate.png', url: iconTranslateUrl },
+  { path: 'assets/icon.png', url: iconPngUrl },
+  { path: 'assets/icon_lineart_squircle.png', url: iconLineartSquircleUrl },
+  { path: 'assets/icon_woodcut_halftone.png', url: iconWoodcutHalftoneUrl },
+  { path: 'assets/icon_minimal_silhouette.png', url: iconMinimalSilhouetteUrl },
+  { path: 'assets/dmg_background.png', url: dmgBackgroundUrl },
+  ...Object.entries(corpusEpubGlob).map(([rawPath, url]) => ({
+    path: rawPath.replace(/^\.\.\/\.\.\/\.\.\//, ''),
+    url,
+  })),
+];
+
+export async function downloadRustSourceArchive(): Promise<void> {
+  const zip = new JSZip();
+  for (const f of RUST_FILES) {
+    zip.file(
+      f.path,
+      f.content,
+      f.path.endsWith('.sh') ? { unixPermissions: '755' } : undefined,
+    );
+  }
+  await Promise.all(
+    BINARY_ASSETS.map(async (asset) => {
+      const res = await fetch(asset.url);
+      if (!res.ok) {
+        throw new Error(`Could not load bundled ${asset.path}`);
+      }
+      zip.file(asset.path, new Uint8Array(await res.arrayBuffer()));
+    }),
+  );
+
+  const blob = await zip.generateAsync({ type: 'blob', platform: 'UNIX' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = 'nuflow-epub-optimizer-v0.9.12-src.zip';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}

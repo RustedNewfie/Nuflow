@@ -1,3 +1,0 @@
-DejaVu Sans font is distributed under a permissive license based on the Bitstream Vera Fonts copyright and license.
-Copyright (c) 2003 by Bitstream, Inc. All Rights Reserved. Bitstream Vera is a trademark of Bitstream, Inc.
-DejaVu changes are in the public domain where applicable. See https://dejavu-fonts.github.io/License.html for the full license and conditions.
