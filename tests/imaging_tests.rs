@@ -1,6 +1,6 @@
 use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, Rgba, RgbaImage};
 use nuflow_epub_optimizer::{
-    imaging::{apply_eink_grayscale, convert_entries, encode_image},
+    imaging::{apply_eink_grayscale, convert_entries, encode_image, is_convertible_image},
     types::{Entry, OutputFormat, Settings, Stats},
 };
 use std::collections::HashSet;
@@ -119,4 +119,124 @@ fn convert_entries_rejects_case_insensitive_target_collision() {
 
     let err = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap_err();
     assert!(err.to_string().contains("Target image already exists"));
+}
+
+#[test]
+fn is_convertible_image_and_case_only_extension_normalization() {
+    for path in [
+        "OEBPS/IMG/COVER.JPG",
+        "photo.jpeg",
+        "scan.PNG",
+        "anim.gif",
+        "raw.BMP",
+        "page.tif",
+        "page.TIFF",
+        "pic.webp",
+    ] {
+        assert!(is_convertible_image(path), "expected convertible: {path}");
+    }
+    for path in ["OEBPS/cover.svg", "styles.css", "ch1.xhtml", "images/"] {
+        assert!(
+            !is_convertible_image(path),
+            "expected non-convertible: {path}"
+        );
+    }
+
+    let mut entries: Vec<Entry> = vec![
+        ("OEBPS/IMG/COVER.JPG".into(), png_bytes(10, 10), false),
+        ("OEBPS/IMG/FIG.PNG".into(), png_bytes(10, 10), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        ..Default::default()
+    };
+
+    let refs = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap();
+    assert_eq!(stats.images, 2);
+    assert_eq!(entries[0].0, "OEBPS/IMG/COVER.png");
+    assert_eq!(entries[1].0, "OEBPS/IMG/FIG.png");
+    assert_eq!(
+        refs.get("OEBPS/IMG/COVER.JPG").map(String::as_str),
+        Some("OEBPS/IMG/COVER.png")
+    );
+    assert_eq!(
+        refs.get("OEBPS/IMG/FIG.PNG").map(String::as_str),
+        Some("OEBPS/IMG/FIG.png")
+    );
+    assert!(names.contains("OEBPS/IMG/FIG.png"));
+}
+
+#[test]
+fn convert_entries_limits_none_grayscale_and_skips_directories_and_svg() {
+    let mut entries: Vec<Entry> = vec![
+        ("OEBPS/img/".into(), Vec::new(), true),
+        (
+            "OEBPS/img/icon.svg".into(),
+            b"<svg xmlns='http://www.w3.org/2000/svg'/>".to_vec(),
+            false,
+        ),
+        ("OEBPS/img/banner.png".into(), png_bytes(1600, 800), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        limits: None,
+        grayscale: true,
+        ..Default::default()
+    };
+
+    let refs = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap();
+    assert!(refs.is_empty());
+    assert_eq!(stats.images, 1);
+    assert_eq!(stats.resized, 0);
+    assert_eq!(stats.grayscale, 1);
+
+    let out = image::load_from_memory(&entries[2].1).unwrap();
+    assert_eq!((out.width(), out.height()), (1600, 800));
+    let px = out.to_rgba8().get_pixel(0, 0).0;
+    assert_eq!(px[0], px[1]);
+    assert_eq!(px[1], px[2]);
+    assert_eq!(px[0] % 85, 0);
+}
+
+#[test]
+fn convert_entries_rejects_corrupt_bytes_and_encodes_lossy_webp_with_clamped_jpeg_quality() {
+    let img = sample_rgba(50, 100, 150, 255);
+    let lossy_webp = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Webp,
+            lossless: false,
+            quality: 75.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(image::guess_format(&lossy_webp).unwrap(), ImageFormat::WebP);
+
+    for q in [0.0, 150.0] {
+        let clamped_jpg = encode_image(
+            &img,
+            Settings {
+                format: OutputFormat::Jpeg,
+                quality: q,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(
+            image::guess_format(&clamped_jpg).unwrap(),
+            ImageFormat::Jpeg
+        );
+    }
+
+    let mut bad_entries: Vec<Entry> = vec![("OEBPS/broken.png".into(), b"not-a-png".to_vec(), false)];
+    let mut names: HashSet<String> = HashSet::from(["OEBPS/broken.png".into()]);
+    let mut stats = Stats::default();
+    let err = convert_entries(&mut bad_entries, &mut names, Settings::default(), &mut stats)
+        .unwrap_err();
+    assert!(err.to_string().contains("Decode OEBPS/broken.png"));
 }

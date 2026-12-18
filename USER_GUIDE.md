@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.9.13`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.9.14`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
@@ -33,19 +33,19 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.13`), a native macOS desktop appli
 ## 2. Installation & Launching on macOS
 
 ### Option A: Using a Pre-Built `.dmg` Installer
-1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.13-universal.dmg`, `Nuflow-0.9.13-apple-silicon.dmg`, or `Nuflow-0.9.13-intel.dmg` for macOS 11.0+).
-2. Open the E-Ink styled `.dmg` window and drag `Nuflow.app` across the arrow into the `Applications` box.
+1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.14-universal.dmg`, `Nuflow-0.9.14-apple-silicon.dmg`, or `Nuflow-0.9.14-intel.dmg` for macOS 11.0+).
+2. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.14`) and drag `Nuflow.app` across the arrow into the `Applications` box.
 3. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust** ([https://rustup.rs](https://rustup.rs)).
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.13-universal.dmg`, `Nuflow-0.9.13-apple-silicon.dmg`, `Nuflow-0.9.13-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.14-universal.dmg`, `Nuflow-0.9.14-apple-silicon.dmg`, `Nuflow-0.9.14-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/nuflow-epub-optimizer.git
    cd nuflow-epub-optimizer
    cargo run --release
    ```
-   Or package all three `Nuflow.app` DMGs into `dist/`:
+   Or package all three `Nuflow.app` DMGs into `dist/` (uses non-deprecated `diskutil image` on modern macOS with `hdiutil` fallback on older versions):
    ```sh
    chmod +x scripts/build-universal.sh
    ./scripts/build-universal.sh
@@ -165,21 +165,19 @@ When enabled, you can toggle any combination of 5 text cleanup categories (conte
 
 - **Preview savings & issues (dry run)**
   - Requires at least one queued EPUB and valid dimensions (does **not** require an output folder).
-  - Runs the full optimization pipeline into temporary storage and logs:
-    - Original vs. new size in MB and percentage saved (`+XX.X% saved`).
-    - Counts for `images`, `resized`, `img alt removed`, `fonts removed`, `layout rules removed`, `entities repaired`, and `text cleanups`.
-    - Second line **Image & text report** showing `duplicates removed`, `unused removed`, `grayscale`, plus a per-category breakdown of repaired/cleaned text issues.
+  - Runs the full optimization pipeline into temporary storage and logs a compact filename-only summary (`✓ book.epub:` **`10.08→2.59 MB (+74.3%)`** `· 23 images (WebP), 19 resized, 23 img alt removed`) showing only non-zero cleanup counts, plus an indented details line when experimental text repairs/cleanups find items.
   - Nothing is written to your output folder during Preview.
 - **Convert, validate & save**
   - Enabled once an output folder is selected.
-  - Saves `<filename>_<format>.epub` (e.g., `MyBook_webp.epub`) into the chosen folder **only after** `validate()` passes.
+  - Saves `<filename>_<format>.epub` (e.g., `MyBook_webp.epub`) into the chosen folder **only after** `validate()` passes, and logs the same compact filename-only summary (`MyBook_webp.epub`).
   - If `<filename>_<format>.epub` already exists in the output folder (or matches the input file path), Nuflow refuses to overwrite it and logs an error for that book while continuing the rest of the batch.
+- **Copying from the console:** You can drag-select text (or press `Cmd+A` / `Cmd+C`) directly inside the console output area, or click the **Copy** button in the top-right corner of the console box to copy the full log at once.
 
 ---
 
 ## 10. Settings, Appearance, Languages & Persistent Defaults
 
-Open **Settings** from the **Settings** button in the top-right corner of the main window or via the macOS application menu (**Nuflow - EPUB Optimizer → Settings…**).
+Open **Settings** from the **Settings** button in the top-right corner of the main window or via the macOS application menu (**Nuflow - EPUB Optimizer → Settings…**), or open **About** to view the app version, Lucide Icons license attribution, clickable author links, and red heart signature across all 44 languages.
 
 ### E-Ink Appearance & Themes
 Nuflow features a dedicated monochrome E-Ink aesthetic with crisp 1px borders, zero rounding, and high contrast. You can choose between two themes in the **Appearance & Theme** section:
@@ -226,7 +224,7 @@ Before saving any output file, Nuflow runs `pipeline::validate()`:
 - Verifies **UTF-8** validity and **XML/XHTML well-formedness** across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, `.xml`, and legacy `.html`/`.htm` (tolerating HTML void tags like `<br>`, `<img>`, `<meta>`).
 - Verifies OPF `<manifest>` ID uniqueness, a non-empty `<spine>`, valid `<itemref idref="...">` and `toc` references, valid `<meta name="cover">` and `<guide><reference>` targets, and matching image `media-type` values.
 - Scans HTML/XHTML, CSS (`url(...)`, `@import`), SVG, and NCX references (ignoring comments, `<script>` bodies, external URLs, and `#fragments`) to ensure no broken internal file links exist.
-- Nuflow's automated regression suite (`tests/corpus_tests.rs`) also verifies packaging, font stripping, layout cleanup, image conversion, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
+- Nuflow's automated regression suite (**77 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, font stripping, layout cleanup, image conversion, fail-closed safety guards, UI/settings state, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
 
 > **Important:** Nuflow's built-in validator catches packaging, XML, OPF, and broken-link errors quickly, but it is **not** a substitute for full W3C/IDPF conformance testing. For publishing workflows, double-check final files with **EPUBCheck**, **Sigil**, **Calibre**, and **Apple Books**.
 

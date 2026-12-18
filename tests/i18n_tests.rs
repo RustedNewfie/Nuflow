@@ -1,4 +1,5 @@
 use nuflow_epub_optimizer::i18n::{parse_macos_apple_languages, Language};
+use std::collections::HashSet;
 
 #[test]
 fn all_forty_four_languages_have_native_names_flags_and_non_empty_strings() {
@@ -152,4 +153,43 @@ fn locale_and_macos_apple_languages_parsing() {
 
     let apple_plist = "(\n    \"ja-JP\",\n    \"uk-UA\",\n    \"en-US\"\n)\n";
     assert_eq!(parse_macos_apple_languages(apple_plist), Some(Language::Uk));
+}
+
+#[test]
+fn all_language_codes_and_native_names_are_unique_and_have_heart_credits() {
+    let codes: HashSet<&str> = Language::ALL.iter().map(|l| l.code()).collect();
+    let names: HashSet<&str> = Language::ALL.iter().map(|l| l.native_name()).collect();
+    assert_eq!(codes.len(), 44);
+    assert_eq!(names.len(), 44);
+
+    for lang in Language::ALL {
+        let made_with = lang.tr().label_made_with;
+        assert!(
+            made_with.contains('\u{2764}') || made_with.contains('♥'),
+            "Language {:?} label_made_with is missing a heart glyph",
+            lang.code()
+        );
+    }
+}
+
+#[test]
+fn locale_aliases_whitespace_and_empty_apple_languages_edge_cases() {
+    assert_eq!(Language::from_locale("cz"), Some(Language::Cs));
+    assert_eq!(Language::from_locale("se-SE"), Some(Language::Sv));
+    assert_eq!(Language::from_locale("no"), Some(Language::Nb));
+    assert_eq!(Language::from_locale("  \"PL_pl.UTF-8\", "), Some(Language::Pl));
+    assert_eq!(Language::from_locale(""), None);
+    assert_eq!(Language::from_locale("   "), None);
+    assert_eq!(Language::from_locale("()"), None);
+    assert_eq!(Language::from_locale("123"), None);
+
+    assert_eq!(parse_macos_apple_languages("(\n)\n"), None);
+    assert_eq!(
+        parse_macos_apple_languages("(\n  \"ja-JP\",\n  \"zh-Hans\"\n)\n"),
+        None
+    );
+    assert_eq!(
+        parse_macos_apple_languages("(\n  'ko-KR',\n  'ka_GE'\n)\n"),
+        Some(Language::Ka)
+    );
 }

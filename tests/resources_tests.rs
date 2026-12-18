@@ -291,3 +291,149 @@ fn reconcile_manifest_keeps_cover_referenced_duplicate_id() {
     assert!(opf.contains("id=\"cov_2\""));
     assert!(opf.contains("media-type=\"image/webp\""));
 }
+
+#[test]
+fn resolve_rejects_external_escaping_and_malformed_uris() {
+    for bad in [
+        "",
+        "https://example.com/a.png",
+        "mailto:test@example.com",
+        "data:image/png;base64,AAA",
+        "//cdn.example.com/a.png",
+        "/root/a.png",
+        "#section1",
+        "images\\a.png",
+        "../../outside.png",
+        "images/broken%2",
+        "images/bad%ZZ.png",
+    ] {
+        assert_eq!(resolve("OPS/text/ch1.xhtml", bad), None, "uri={bad}");
+    }
+    assert_eq!(
+        resolve("OPS/text/ch1.xhtml", "../img/pic.png?size=2#top"),
+        Some("OPS/img/pic.png".into())
+    );
+}
+
+#[test]
+fn rewrite_preserves_query_plus_fragment_and_additional_attribute_types() {
+    let map = HashMap::from([
+        ("OPS/images/a.jpg".into(), "OPS/images/a.webp".into()),
+        ("OPS/styles/base.css".into(), "OPS/styles/new.css".into()),
+        ("OPS/art/fig.png".into(), "OPS/art/fig.webp".into()),
+    ]);
+
+    let css = rewrite(
+        "OPS/styles/main.css",
+        "@import \"base.css\"; .hero { background: url(\"../images/a.jpg?v=2#crop\"); }",
+        &map,
+    );
+    assert_eq!(
+        css,
+        "@import \"new.css\"; .hero { background: url(\"../images/a.webp?v=2#crop\"); }"
+    );
+
+    let xhtml = rewrite(
+        "OPS/text/ch1.xhtml",
+        r#"<video poster="../images/a.jpg?t=1#f"/><object data="../art/fig.png"/><svg><image href="../art/fig.png"/></svg>"#,
+        &map,
+    );
+    assert_eq!(
+        xhtml,
+        r#"<video poster="../images/a.webp?t=1#f"/><object data="../art/fig.webp"/><svg><image href="../art/fig.webp"/></svg>"#
+    );
+}
+
+#[test]
+fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undeclared() {
+    // 1. Dynamic .js entry sets uncertain = true -> keeps both duplicates and unused images
+    let mut with_script = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/><item id="u1" href="img/unused.webp"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/ch.xhtml".into(), br#"<html><img src="img/a.webp"/></html>"#.to_vec(), false),
+        ("OPS/app.js".into(), b"console.log('img/unused.webp');".to_vec(), false),
+        ("OPS/img/a.webp".into(), vec![1, 2], false),
+        ("OPS/img/b.webp".into(), vec![1, 2], false),
+        ("OPS/img/unused.webp".into(), vec![9, 9], false),
+    ];
+    assert_eq!(
+        optimize(&mut with_script, OutputFormat::Webp, true, true).unwrap(),
+        (0, 0)
+    );
+    assert!(with_script.iter().any(|e| e.0 == "OPS/img/b.webp"));
+    assert!(with_script.iter().any(|e| e.0 == "OPS/img/unused.webp"));
+
+    // 2. Unresolved EPUB2 <meta name="cover" content="missing"/> fails closed
+    let mut bad_cover_meta = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><meta name="cover" content="missing"/></metadata><manifest><item id="u1" href="img/orphan.webp"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/img/orphan.webp".into(), vec![3, 4], false),
+    ];
+    assert_eq!(
+        optimize(&mut bad_cover_meta, OutputFormat::Webp, false, true).unwrap(),
+        (0, 0)
+    );
+    assert!(bad_cover_meta.iter().any(|e| e.0 == "OPS/img/orphan.webp"));
+
+    // 3. `nav` item, `cover`-named asset, and undeclared file are never pruned; genuine declared orphan IS pruned
+    let mut protected_book = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest>
+  <item id="nav" href="images/nav_icon.webp" properties="nav"/>
+  <item id="cov_name" href="images/my_cover_alt.webp"/>
+  <item id="dead" href="images/orphan.webp"/>
+</manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/ch.xhtml".into(), br#"<html><p>Text</p></html>"#.to_vec(), false),
+        ("OPS/images/nav_icon.webp".into(), vec![1], false),
+        ("OPS/images/my_cover_alt.webp".into(), vec![2], false),
+        ("OPS/images/undeclared.webp".into(), vec![3], false),
+        ("OPS/images/orphan.webp".into(), vec![4], false),
+    ];
+    assert_eq!(
+        optimize(&mut protected_book, OutputFormat::Webp, false, true).unwrap(),
+        (0, 1)
+    );
+    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/nav_icon.webp"));
+    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/my_cover_alt.webp"));
+    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/undeclared.webp"));
+    assert!(!protected_book.iter().any(|e| e.0 == "OPS/images/orphan.webp"));
+}
+
+#[test]
+fn reconcile_manifest_multi_rendition_toc_preference_and_id_collision_avoidance() {
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="img_added_0" href="images/existing.webp" media-type="image/webp"></item><item id="ncx_1" href="images/toc.webp" media-type="image/png"/><item id="ncx_2" href="images/toc.webp" media-type="image/png"/></manifest><spine toc="ncx_2"/></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OPS/alt.opf".into(),
+            br#"<package><manifest><item id="a_cov" href="images/existing.webp" media-type="image/webp"/></manifest><spine/></package>"#.to_vec(),
+            false,
+        ),
+        ("OPS/images/existing.webp".into(), vec![1], false),
+        ("OPS/images/toc.webp".into(), vec![2], false),
+        ("OPS/images/extra.webp".into(), vec![3], false),
+    ];
+
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+
+    let first_opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!first_opf.contains("id=\"ncx_1\""));
+    assert!(first_opf.contains("id=\"ncx_2\""));
+    assert!(first_opf.contains("id=\"img_added_1\" href=\"images/extra.webp\""));
+    assert!(first_opf.contains("media-type=\"image/webp\"></item>"));
+
+    let second_opf = String::from_utf8(entries[1].1.clone()).unwrap();
+    assert!(!second_opf.contains("images/extra.webp"));
+}

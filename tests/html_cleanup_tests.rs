@@ -1,5 +1,5 @@
 use nuflow_epub_optimizer::{
-    html_cleanup::{strip_img_alt, transform_html},
+    html_cleanup::{is_html_file, strip_img_alt, transform_html},
     types::Settings,
 };
 
@@ -136,4 +136,103 @@ fn transform_html_respects_individual_category_toggles() {
     assert_eq!(out, "<p>softhyphen  ﬁle\u{200B}a\u{00A0}b&nbsp end</p>");
     assert_eq!(counts.len(), 1);
     assert_eq!(counts.get("U+00AD soft hyphen"), Some(&1));
+}
+
+#[test]
+fn is_html_file_and_strip_img_alt_edge_cases() {
+    for p in ["ch1.xhtml", "index.HTML", "note.htm", "OEBPS/sec.XHtml"] {
+        assert!(is_html_file(p), "expected HTML: {p}");
+    }
+    for p in ["package.opf", "styles.css", "diagram.svg", "data.xml"] {
+        assert!(!is_html_file(p), "expected non-HTML: {p}");
+    }
+
+    let input = concat!(
+        "<![CDATA[<img src=\"cdata.webp\" alt=\"keep-cdata\"/>]]>",
+        "<style>/* <img src=\"css.webp\" alt=\"keep-css\"/> */</style>",
+        "<svg><image href=\"vector.png\" alt=\"keep-image-tag\"/></svg>",
+        "<img alt=\"only\">",
+        "<img src=\"a.webp\" alt=unquoted alt class=\"hero\"/>"
+    );
+    let expected = concat!(
+        "<![CDATA[<img src=\"cdata.webp\" alt=\"keep-cdata\"/>]]>",
+        "<style>/* <img src=\"css.webp\" alt=\"keep-css\"/> */</style>",
+        "<svg><image href=\"vector.png\" alt=\"keep-image-tag\"/></svg>",
+        "<img>",
+        "<img src=\"a.webp\" class=\"hero\"/>"
+    );
+    let (out, count) = strip_img_alt(input);
+    assert_eq!(count, 3);
+    assert_eq!(out, expected);
+}
+
+#[test]
+fn transform_html_repairs_all_six_entities_and_preserves_tag_attributes() {
+    let input = "<a href=\"ch2.xhtml?x=1&amp=2&nbsp=3\">A &amp B &lt C &gt D &quot \" &apos ' &nbsp</a>&copy &amp;";
+    let settings = Settings {
+        repair: true,
+        clean: false,
+        ..Default::default()
+    };
+    let (out, counts) = transform_html(input, settings);
+    assert_eq!(
+        out,
+        "<a href=\"ch2.xhtml?x=1&amp=2&nbsp=3\">A &amp; B &lt; C &gt; D &quot; \" &apos; ' &nbsp;</a>&copy &amp;"
+    );
+    assert_eq!(counts.get("HTML: missing entity semicolon"), Some(&6));
+}
+
+#[test]
+fn transform_html_preserves_script_and_style_blocks_without_tag_prefix_confusion() {
+    let input = concat!(
+        "<style>p::before { content: \"ﬁle  &nbsp\"; }</style>",
+        "<script>var x = \"ﬁx  &amp\u{200B}\";</script>",
+        "<preface>ﬁx  test</preface>",
+        "<scripted>a\t\tb</scripted>"
+    );
+    let settings = Settings {
+        repair: true,
+        clean: true,
+        categories: [true; 5],
+        ..Default::default()
+    };
+    let (out, counts) = transform_html(input, settings);
+    assert_eq!(
+        out,
+        concat!(
+            "<style>p::before { content: \"ﬁle  &nbsp\"; }</style>",
+            "<script>var x = \"ﬁx  &amp\u{200B}\";</script>",
+            "<preface>fix test</preface>",
+            "<scripted>a b</scripted>"
+        )
+    );
+    assert_eq!(counts.get("Ligature ﬁ → fi"), Some(&1));
+    assert_eq!(counts.get("Repeated spaces/tabs"), Some(&2));
+}
+
+#[test]
+fn transform_html_cleans_all_invisibles_ligatures_tabs_and_nbsp() {
+    let input = "<p>\u{200B}\u{200C}\u{200D}\u{2060}\u{FEFF}ﬁ ﬂ ﬀ ﬃ ﬄ ﬅ ﬆ  \t \u{00A0}ok</p>";
+    let settings = Settings {
+        repair: false,
+        clean: true,
+        categories: [true; 5],
+        ..Default::default()
+    };
+    let (out, counts) = transform_html(input, settings);
+    assert_eq!(out, "<p>fi fl ff ffi ffl st st  ok</p>");
+    assert_eq!(counts.get("U+200B zero-width space"), Some(&1));
+    assert_eq!(counts.get("U+200C zero-width non-joiner"), Some(&1));
+    assert_eq!(counts.get("U+200D zero-width joiner"), Some(&1));
+    assert_eq!(counts.get("U+2060 word joiner"), Some(&1));
+    assert_eq!(counts.get("U+FEFF BOM"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬁ → fi"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬂ → fl"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬀ → ff"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬃ → ffi"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬄ → ffl"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬅ → st"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬆ → st"), Some(&1));
+    assert_eq!(counts.get("Repeated spaces/tabs"), Some(&1));
+    assert_eq!(counts.get("U+00A0 non-breaking space"), Some(&1));
 }

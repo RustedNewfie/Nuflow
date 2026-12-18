@@ -1,4 +1,7 @@
-use nuflow_epub_optimizer::css_cleanup::{drop_unsupported_layout, remove_embedded_fonts};
+use nuflow_epub_optimizer::css_cleanup::{
+    drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts,
+    strip_unsupported_layout_css,
+};
 
 #[test]
 fn remove_embedded_fonts_strips_files_opf_encryption_and_font_face() {
@@ -127,4 +130,106 @@ fn drop_unsupported_layout_removes_reversed_attribute_order_viewport_meta() {
     assert!(!html.contains("width=1024"));
     assert!(html.contains(r#"<meta charset="utf-8"/>"#));
     assert!(html.contains(r#"<meta name="viewport" content="initial-scale=1.0"/>"#));
+}
+
+#[test]
+fn font_and_css_extension_checks_plus_noop_and_partial_encryption_and_svg() {
+    for path in [
+        "Fonts/a.ttf",
+        "Fonts/b.OTF",
+        "Fonts/c.woff",
+        "Fonts/d.WOFF2",
+        "Fonts/e.eot",
+        "Fonts/f.ttc",
+        "Fonts/g.dfont",
+    ] {
+        assert!(is_font_file(path), "expected font file: {path}");
+    }
+    assert!(!is_font_file("Styles/main.css"));
+    assert!(is_css_file("Styles/MAIN.CSS"));
+    assert!(!is_css_file("Text/ch1.xhtml"));
+
+    // No font files present -> no-op must preserve @font-face
+    let mut no_fonts = vec![(
+        "OPS/main.css".into(),
+        br#"@font-face { font-family: "Keep"; src: local("Georgia"); }"#.to_vec(),
+        false,
+    )];
+    assert_eq!(remove_embedded_fonts(&mut no_fonts).unwrap(), 0);
+    assert!(String::from_utf8_lossy(&no_fonts[0].1).contains("@font-face"));
+
+    // Mixed encryption.xml (font + encrypted chapter) and SVG <style> font-family cleanup
+    let mut mixed = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="f1" href="Fonts/A.woff2" media-type="font/woff2"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "META-INF/encryption.xml".into(),
+            br#"<encryption><EncryptedData><CipherData><CipherReference URI="OPS/Fonts/A.woff2"/></CipherData></EncryptedData><EncryptedData><CipherData><CipherReference URI="OPS/ch1.xhtml"/></CipherData></EncryptedData></encryption>"#.to_vec(),
+            false,
+        ),
+        ("OPS/Fonts/A.woff2".into(), vec![1, 2, 3], false),
+        (
+            "OPS/cover.svg".into(),
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><style>@font-face { font-family: 'SvgFont'; src: url('Fonts/A.woff2'); } text { font-family: 'SvgFont', sans-serif; }</style></svg>"#.to_vec(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut mixed).unwrap(), 1);
+    let enc = mixed
+        .iter()
+        .find(|e| e.0 == "META-INF/encryption.xml")
+        .expect("non-font EncryptedData must keep encryption.xml alive");
+    let enc_str = String::from_utf8_lossy(&enc.1);
+    assert!(!enc_str.contains("Fonts/A.woff2"));
+    assert!(enc_str.contains("OPS/ch1.xhtml"));
+
+    let svg = mixed.iter().find(|e| e.0 == "OPS/cover.svg").unwrap();
+    let svg_str = String::from_utf8_lossy(&svg.1);
+    assert!(!svg_str.contains("@font-face"));
+    assert!(!svg_str.contains("SvgFont"));
+    assert!(svg_str.contains("font-family: sans-serif;"));
+}
+
+#[test]
+fn drop_unsupported_layout_handles_media_queries_sticky_absolute_and_keeps_relative() {
+    let mut entries = vec![(
+        "OPS/book.css".into(),
+        br#"@media (min-width: 600px) {
+  .sticky-nav { position: sticky; inset: 0; color: #000; }
+  p { margin: 1em; }
+}
+@media (max-width: 400px) {
+  .grid-only { display: -ms-flexbox; place-items: center; order: 2; }
+}
+.callout { position: relative; top: 4px; left: 6px; z-index: 2; border: 1px solid #000; }
+.overlay { position: absolute !important; bottom: 0; right: 0; }"#
+            .to_vec(),
+        false,
+    )];
+
+    let removed = drop_unsupported_layout(&mut entries);
+    assert_eq!(removed, 8);
+
+    let css = String::from_utf8_lossy(&entries[0].1);
+    assert!(css.contains("@media (min-width: 600px)"));
+    assert!(css.contains("p { margin: 1em; }"));
+    assert!(css.contains("color: #000;"));
+    assert!(!css.contains("position: sticky"));
+    assert!(!css.contains("inset:"));
+    assert!(!css.contains("max-width: 400px"));
+    assert!(!css.contains(".grid-only"));
+    assert!(!css.contains("position: absolute"));
+    assert!(css.contains(".callout { position: relative; top: 4px; left: 6px; z-index: 2; border: 1px solid #000; }"));
+}
+
+#[test]
+fn strip_unsupported_layout_css_preserves_braces_in_quoted_content_strings() {
+    let css = r#".quote::before { content: "{flex}"; color: #222; } .bad { display: inline-grid; grid-gap: 4px; }"#;
+    let (cleaned, removed) = strip_unsupported_layout_css(css, false);
+    assert_eq!(removed, 2);
+    assert!(cleaned.contains(r#".quote::before { content: "{flex}"; color: #222; }"#));
+    assert!(!cleaned.contains(".bad"));
 }

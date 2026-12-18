@@ -12,15 +12,183 @@ use std::{
     thread,
 };
 
-enum LogKind {
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LogKind {
     Info,
     Success,
     Error,
 }
 
-struct LogLine {
-    kind: LogKind,
-    text: String,
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogLine {
+    pub kind: LogKind,
+    pub text: String,
+    pub bold_range: Option<std::ops::Range<usize>>,
+}
+
+pub fn display_file_name(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+pub fn format_compact_log_lines(
+    display_path: &std::path::Path,
+    orig_bytes: Option<u64>,
+    new_bytes: Option<u64>,
+    s: &Stats,
+    format: OutputFormat,
+    tr: &i18n::Translations,
+) -> Vec<LogLine> {
+    let name = display_file_name(display_path);
+    let mut text = format!("✓ {name}: ");
+    let bold_range = match (orig_bytes, new_bytes) {
+        (Some(a), Some(b)) => {
+            let pct = if a > 0 {
+                100.0 * (a as f64 - b as f64) / a as f64
+            } else {
+                0.0
+            };
+            let size_span = format!("{:.2}→{:.2} MB ({pct:+.1}%)", a as f64 / 1e6, b as f64 / 1e6);
+            let start = text.len();
+            text.push_str(&size_span);
+            let end = text.len();
+            text.push_str(" · ");
+            Some(start..end)
+        }
+        _ => None,
+    };
+
+    let mut parts = vec![format!("{} {} ({})", s.images, tr.log_images, format.label())];
+    if s.resized > 0 {
+        parts.push(format!("{} {}", s.resized, tr.log_resized));
+    }
+    if s.alt_stripped > 0 {
+        parts.push(format!("{} {}", s.alt_stripped, tr.log_alt_removed));
+    }
+    if s.fonts_removed > 0 {
+        parts.push(format!("{} {}", s.fonts_removed, tr.log_fonts_removed));
+    }
+    if s.layout_rules_removed > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.layout_rules_removed, tr.log_layout_removed
+        ));
+    }
+    if s.duplicates > 0 {
+        parts.push(format!("{} {}", s.duplicates, tr.log_duplicates_removed));
+    }
+    if s.unused > 0 {
+        parts.push(format!("{} {}", s.unused, tr.log_unused_removed));
+    }
+    if s.grayscale > 0 {
+        parts.push(format!("{} {}", s.grayscale, tr.log_grayscale));
+    }
+    if s.repair_issues > 0 {
+        parts.push(format!("{} {}", s.repair_issues, tr.log_repair));
+    }
+    if s.clean_issues > 0 {
+        parts.push(format!("{} {}", s.clean_issues, tr.log_cleanup));
+    }
+    text.push_str(&parts.join(", "));
+
+    let mut lines = vec![LogLine {
+        kind: LogKind::Success,
+        text,
+        bold_range,
+    }];
+
+    if !s.details.is_empty() {
+        let details = s
+            .details
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        lines.push(LogLine {
+            kind: LogKind::Info,
+            text: format!("  {details}"),
+            bold_range: None,
+        });
+    }
+
+    lines
+}
+
+pub fn format_full_log(lines: &[LogLine]) -> String {
+    lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
+    match (kind, is_dark) {
+        (LogKind::Success, true) => egui::Color32::from_rgb(74, 222, 128),
+        (LogKind::Success, false) => egui::Color32::from_rgb(22, 163, 74),
+        (LogKind::Error, true) => egui::Color32::from_rgb(248, 113, 113),
+        (LogKind::Error, false) => egui::Color32::from_rgb(220, 38, 38),
+        (LogKind::Info, true) => egui::Color32::WHITE,
+        (LogKind::Info, false) => egui::Color32::BLACK,
+    }
+}
+
+pub fn build_log_layout_job(
+    lines: &[LogLine],
+    font_id: egui::FontId,
+    wrap_width: f32,
+    is_dark: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = wrap_width;
+    let bold_font_id = egui::FontId::new(font_id.size, egui::FontFamily::Name("BitterBold".into()));
+    for (idx, line) in lines.iter().enumerate() {
+        if idx > 0 {
+            job.append(
+                "\n",
+                0.0_f32,
+                egui::TextFormat {
+                    font_id: font_id.clone(),
+                    color: log_line_color(LogKind::Info, is_dark),
+                    ..Default::default()
+                },
+            );
+        }
+        let color = log_line_color(line.kind, is_dark);
+        let normal_fmt = egui::TextFormat {
+            font_id: font_id.clone(),
+            color,
+            ..Default::default()
+        };
+        if let Some(range) = &line.bold_range {
+            if range.start < range.end
+                && range.end <= line.text.len()
+                && line.text.is_char_boundary(range.start)
+                && line.text.is_char_boundary(range.end)
+            {
+                if range.start > 0 {
+                    job.append(&line.text[..range.start], 0.0_f32, normal_fmt.clone());
+                }
+                job.append(
+                    &line.text[range.start..range.end],
+                    0.0_f32,
+                    egui::TextFormat {
+                        font_id: bold_font_id.clone(),
+                        color,
+                        ..Default::default()
+                    },
+                );
+                if range.end < line.text.len() {
+                    job.append(&line.text[range.end..], 0.0_f32, normal_fmt);
+                }
+                continue;
+            }
+        }
+        job.append(&line.text, 0.0_f32, normal_fmt);
+    }
+    job
 }
 
 enum WorkerEvent {
@@ -117,6 +285,52 @@ impl AppIcons {
 
 fn icon_tint(ui: &egui::Ui) -> egui::Color32 {
     ui.visuals().text_color()
+}
+
+pub const ABOUT_HEART_COLOR: egui::Color32 = egui::Color32::from_rgb(220, 38, 38);
+
+pub fn made_with_layout_job(
+    label: &str,
+    font_id: egui::FontId,
+    text_color: egui::Color32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let normal_fmt = egui::TextFormat {
+        font_id: font_id.clone(),
+        color: text_color,
+        ..Default::default()
+    };
+    let heart_fmt = egui::TextFormat {
+        font_id,
+        color: ABOUT_HEART_COLOR,
+        ..Default::default()
+    };
+
+    let (token, found_idx) = if let Some(idx) = label.find("\u{2764}\u{FE0F}") {
+        ("\u{2764}\u{FE0F}", Some(idx))
+    } else if let Some(idx) = label.find('\u{2764}') {
+        ("\u{2764}", Some(idx))
+    } else if let Some(idx) = label.find('♥') {
+        ("♥", Some(idx))
+    } else {
+        ("", None)
+    };
+
+    if let Some(idx) = found_idx {
+        let before = &label[..idx];
+        let after = &label[idx + token.len()..];
+        if !before.is_empty() {
+            job.append(before, 0.0_f32, normal_fmt.clone());
+        }
+        job.append(token, 0.0_f32, heart_fmt);
+        if !after.is_empty() {
+            job.append(after, 0.0_f32, normal_fmt);
+        }
+    } else {
+        job.append(label, 0.0_f32, normal_fmt);
+    }
+
+    job
 }
 
 fn icon_widget(
@@ -385,6 +599,7 @@ pub struct App {
     pub files: Vec<PathBuf>,
     output: Option<PathBuf>,
     log: Vec<LogLine>,
+    log_copied_at: Option<std::time::Instant>,
     rx: Option<Receiver<WorkerEvent>>,
     busy: bool,
     format: OutputFormat,
@@ -430,6 +645,7 @@ impl Default for App {
             files: vec![],
             output: None,
             log: vec![],
+            log_copied_at: None,
             rx: None,
             busy: false,
             format: OutputFormat::Webp,
@@ -1019,6 +1235,7 @@ impl App {
     fn start_preview(&mut self, settings: Settings) {
         self.busy = true;
         self.log.clear();
+        self.log_copied_at = None;
         let files = self.files.clone();
         let tr = self.lang.tr();
         let (tx, rx) = mpsc::channel();
@@ -1032,57 +1249,22 @@ impl App {
                 })();
                 match result {
                     Ok((a, b, s)) => {
-                        let pct = if a > 0 {
-                            100. * (a as f64 - b as f64) / a as f64
-                        } else {
-                            0.
-                        };
-                        let _ = tx.send(WorkerEvent::Log(LogLine {
-                            kind: LogKind::Success,
-                            text: format!(
-                                "✓ {}: {:.2} → {:.2} MB ({:+.1}% {}); {} {} ({}), \
-                                 {} {}, {} {}, {} {}, {} {}; {} {}, {} {}",
-                                p.display(),
-                                a as f64 / 1e6,
-                                b as f64 / 1e6,
-                                pct,
-                                tr.log_saved_pct,
-                                s.images,
-                                tr.log_images,
-                                settings.format.label(),
-                                s.resized,
-                                tr.log_resized,
-                                s.alt_stripped,
-                                tr.log_alt_removed,
-                                s.fonts_removed,
-                                tr.log_fonts_removed,
-                                s.layout_rules_removed,
-                                tr.log_layout_removed,
-                                tr.log_repair,
-                                s.repair_issues,
-                                tr.log_cleanup,
-                                s.clean_issues,
-                            ),
-                        }));
-                        let _ = tx.send(WorkerEvent::Log(LogLine {
-                            kind: LogKind::Info,
-                            text: format!(
-                                "  {}: {} {}, {} {}, {} {}\n{}",
-                                tr.log_image_report,
-                                s.duplicates,
-                                tr.log_duplicates_removed,
-                                s.unused,
-                                tr.log_unused_removed,
-                                s.grayscale,
-                                tr.log_grayscale,
-                                s.report_with_empty(tr.log_no_text_issues)
-                            ),
-                        }));
+                        for line in format_compact_log_lines(
+                            &p,
+                            Some(a),
+                            Some(b),
+                            &s,
+                            settings.format,
+                            tr,
+                        ) {
+                            let _ = tx.send(WorkerEvent::Log(line));
+                        }
                     }
                     Err(e) => {
                         let _ = tx.send(WorkerEvent::Log(LogLine {
                             kind: LogKind::Error,
-                            text: format!("✗ {} {}: {e:#}", tr.log_preview_failed, p.display()),
+                            text: format!("✗ {} {}: {e:#}", tr.log_preview_failed, display_file_name(&p)),
+                            bold_range: None,
                         }));
                     }
                 }
@@ -1094,56 +1276,33 @@ impl App {
     fn start_convert(&mut self, settings: Settings, dir: PathBuf) {
         self.busy = true;
         self.log.clear();
+        self.log_copied_at = None;
         let files = self.files.clone();
         let tr = self.lang.tr();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
         thread::spawn(move || {
             for p in files {
+                let orig_bytes = p.metadata().ok().map(|m| m.len());
                 match pipeline::process(&p, settings, &dir) {
                     Ok((out, s)) => {
-                        let _ = tx.send(WorkerEvent::Log(LogLine {
-                            kind: LogKind::Success,
-                            text: format!(
-                                "✓ {}: {} ({} {} [{}], {} {}, {} {}, {} {}, {} {}, {} {}, {} {})",
-                                tr.log_validated,
-                                out.display(),
-                                s.images,
-                                tr.log_images,
-                                settings.format.label(),
-                                s.resized,
-                                tr.log_resized,
-                                s.alt_stripped,
-                                tr.log_alt_removed,
-                                s.fonts_removed,
-                                tr.log_fonts_removed,
-                                s.layout_rules_removed,
-                                tr.log_layout_removed,
-                                tr.log_repair,
-                                s.repair_issues,
-                                tr.log_cleanup,
-                                s.clean_issues,
-                            ),
-                        }));
-                        let _ = tx.send(WorkerEvent::Log(LogLine {
-                            kind: LogKind::Info,
-                            text: format!(
-                                "  {}: {} {}, {} {}, {} {}\n{}",
-                                tr.log_image_report,
-                                s.duplicates,
-                                tr.log_duplicates_removed,
-                                s.unused,
-                                tr.log_unused_removed,
-                                s.grayscale,
-                                tr.log_grayscale,
-                                s.report_with_empty(tr.log_no_text_issues)
-                            ),
-                        }));
+                        let new_bytes = out.metadata().ok().map(|m| m.len());
+                        for line in format_compact_log_lines(
+                            &out,
+                            orig_bytes,
+                            new_bytes,
+                            &s,
+                            settings.format,
+                            tr,
+                        ) {
+                            let _ = tx.send(WorkerEvent::Log(line));
+                        }
                     }
                     Err(e) => {
                         let _ = tx.send(WorkerEvent::Log(LogLine {
                             kind: LogKind::Error,
-                            text: format!("✗ {} {}: {e:#}", tr.log_failed, p.display()),
+                            text: format!("✗ {} {}: {e:#}", tr.log_failed, display_file_name(&p)),
+                            bold_range: None,
                         }));
                     }
                 }
@@ -1274,7 +1433,17 @@ impl App {
                     );
                 });
                 ui.add_space(4.0);
-                ui.label(tr.label_made_with);
+                let body_font = ui
+                    .style()
+                    .text_styles
+                    .get(&egui::TextStyle::Body)
+                    .cloned()
+                    .unwrap_or_else(|| egui::FontId::new(13.0, egui::FontFamily::Proportional));
+                ui.label(made_with_layout_job(
+                    tr.label_made_with,
+                    body_font,
+                    ui.visuals().text_color(),
+                ));
                 ui.add_space(8.0);
                 if ui.button(tr.btn_close).clicked() {
                     close_clicked = true;
@@ -1724,6 +1893,7 @@ impl eframe::App for App {
                         {
                             self.files.clear();
                             self.log.clear();
+                            self.log_copied_at = None;
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.add(
@@ -2106,35 +2276,66 @@ impl eframe::App for App {
                 });
             });
 
+            let full_log = format_full_log(&self.log);
+            let just_copied = self
+                .log_copied_at
+                .is_some_and(|t| t.elapsed() < std::time::Duration::from_secs(2));
+            if just_copied {
+                ctx.request_repaint_after(std::time::Duration::from_millis(250));
+            } else if self.log_copied_at.is_some() {
+                self.log_copied_at = None;
+            }
+
             ui.add_space(6.0);
             eink_card_frame(ui).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
+                if !self.log.is_empty() {
+                    ui.horizontal(|ui| {
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            let copy_label = if just_copied {
+                                self.lang.copied_log_label()
+                            } else {
+                                self.lang.copy_log_label()
+                            };
+                            if ui
+                                .add(secondary_icon_button(None, copy_label, ui, true))
+                                .clicked()
+                            {
+                                ctx.copy_text(full_log.clone());
+                                self.log_copied_at = Some(std::time::Instant::now());
+                            }
+                        });
+                    });
+                    ui.add_space(2.0);
+                }
+
+                let is_dark = self.theme.is_dark();
+                let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);
+                let log_lines = &self.log;
+
                 egui::ScrollArea::vertical()
+                    .id_salt("console_log_scroll")
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
-                        for line in &self.log {
-                            match line.kind {
-                                LogKind::Success => {
-                                    let c = if self.theme.is_dark() {
-                                        egui::Color32::from_rgb(74, 222, 128)
-                                    } else {
-                                        egui::Color32::from_rgb(22, 163, 74)
-                                    };
-                                    ui.colored_label(c, &line.text);
-                                }
-                                LogKind::Error => {
-                                    let c = if self.theme.is_dark() {
-                                        egui::Color32::from_rgb(248, 113, 113)
-                                    } else {
-                                        egui::Color32::from_rgb(220, 38, 38)
-                                    };
-                                    ui.colored_label(c, &line.text);
-                                }
-                                LogKind::Info => {
-                                    ui.label(&line.text);
-                                }
-                            }
-                        }
+                        let mut log_slice: &str = &full_log;
+                        let mut layouter =
+                            |ui: &egui::Ui, _buf: &dyn egui::TextBuffer, wrap_width: f32| {
+                                let job = build_log_layout_job(
+                                    log_lines,
+                                    font_id.clone(),
+                                    wrap_width,
+                                    is_dark,
+                                );
+                                ui.fonts(|f| f.layout_job(job))
+                            };
+                        ui.add(
+                            egui::TextEdit::multiline(&mut log_slice)
+                                .id(egui::Id::new("console_log_text"))
+                                .frame(false)
+                                .desired_width(f32::INFINITY)
+                                .desired_rows(5)
+                                .layouter(&mut layouter),
+                        );
                     });
             });
         });

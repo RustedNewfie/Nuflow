@@ -120,7 +120,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.9.13 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.9.14 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
   },
   {
     path: 'src/lib.rs',
@@ -138,7 +138,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/app.rs',
     group: 'Rust Modules',
     content: appRsRaw,
-    summary: 'egui GUI shell (v0.9.13): Bitter Pro typography (Bold headings & titles, Regular body), Lucide icon pack, high-contrast E-Ink layout matching mockup, 44 languages.',
+    summary: 'egui GUI shell (v0.9.14): Bitter Pro typography (Bold headings & titles, Regular body), Lucide icon pack, high-contrast E-Ink layout, red About heart, 44 languages.',
   },
   {
     path: 'src/types.rs',
@@ -236,7 +236,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '6 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, >4-book queue, Settings.',
+    summary: '10 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, made_with_layout_job, compact copyable console log, uppercase .EPUB queue, Settings reset.',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -248,49 +248,49 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '3 tests: embedded font removal, non-ASCII reflow CSS cleanup, and order-independent viewport removal.',
+    summary: '6 tests: embedded font removal, partial encryption.xml, SVG <style>, @media/sticky/relative reflow CSS cleanup, quoted braces, viewport removal.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: htmlCleanupTestsRsRaw,
-    summary: '9 tests: standard <img> alt cleanup, nested <pre><code>/<script/> protection, and category toggles.',
+    summary: '13 tests: standard <img> alt cleanup, CDATA/<style>/<script> protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
   },
   {
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '2 tests: 106-field 44-language translation/tooltip completeness and AppleLanguages/POSIX locale parsing.',
+    summary: '4 tests: 106-field 44-language translation/tooltip completeness, unique codes/hearts, and AppleLanguages/POSIX locale alias edge cases.',
   },
   {
     path: 'tests/imaging_tests.rs',
     group: 'Standalone Tests',
     content: imagingTestsRsRaw,
-    summary: '4 tests: WebP/JPEG/PNG encoding, 4-level grayscale, proportional resize, and APFS target collisions.',
+    summary: '7 tests: WebP/JPEG/PNG encoding, 4-level grayscale, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
     path: 'tests/pipeline_tests.rs',
     group: 'Standalone Tests',
     content: pipelineTestsRsRaw,
-    summary: '9 tests: end-to-end EPUB optimization, unquoted CSS/SVG rewrites, cover ID protection, and validation.',
+    summary: '12 tests: end-to-end EPUB optimization, experimental stats, BOM/SVG/SMIL/script validation, cover ID protection, and ZIP/OPF/MIME rejections.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '11 tests: multi-script URI resolution, quoted/unquoted CSS url()/@import, cover protection, and OPF sync.',
+    summary: '15 tests: multi-script URI resolution, external/escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '2 tests: 240-4320x320-7680 dimension bounds and persistent AppTheme/AppIconChoice/dimension/language prefs.',
+    summary: '5 tests: OutputFormat, AppTheme/AppIconChoice keys & labels, Stats/Settings defaults, dimension bounds, and partial/corrupt prefs persistence.',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.13 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 51 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.9.14 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 77 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -302,7 +302,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.9.13.',
+    summary: 'Release changelog covering v0.9.0 through v0.9.14.',
   },
   {
     path: 'LICENSE',
@@ -314,13 +314,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 51 tests.',
+    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 77 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
     group: 'Manifest & Docs',
     content: buildUniversalShRaw,
-    summary: 'macOS E-Ink .dmg builder (custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.13.',
+    summary: 'macOS E-Ink .dmg builder (non-deprecated diskutil image workflow, custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.14.',
   },
   {
     path: 'scripts/generate-corpus.py',
@@ -415,7 +415,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.9.13-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.9.14-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

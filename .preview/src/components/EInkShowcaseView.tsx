@@ -23,6 +23,27 @@ export function EInkShowcaseView() {
   const [activeTab, setActiveTab] = useState<'gui' | 'icons'>('gui');
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [selectedIconIndex, setSelectedIconIndex] = useState<number>(0);
+  const [copiedLog, setCopiedLog] = useState<boolean>(false);
+
+  const sampleConsoleEntries = [
+    {
+      prefix: '✓ Lewis C. S. - Opowieści z Narnii 06 - Siostrzeniec Czarodzieja.epub: ',
+      size: '10.08→2.59 MB (+74.3%)',
+      suffix: ' · 23 images (WebP), 19 resized, 23 img alt removed',
+    },
+    {
+      prefix: '✓ Lewis C. S. - Opowieści z Narnii 07 - Ostatnia bitwa.epub: ',
+      size: '7.52→2.38 MB (+68.4%)',
+      suffix: ' · 23 images (WebP), 18 resized, 22 img alt removed',
+    },
+  ];
+
+  const handleCopyConsole = () => {
+    const full = sampleConsoleEntries.map((e) => `${e.prefix}${e.size}${e.suffix}`).join('\n');
+    navigator.clipboard?.writeText(full).catch(() => {});
+    setCopiedLog(true);
+    window.setTimeout(() => setCopiedLog(false), 2000);
+  };
 
   const iconOptions = [
     {
@@ -148,7 +169,7 @@ export function EInkShowcaseView() {
                   }`}
                 />
                 <span className="font-bold text-base tracking-tight">
-                  Nuflow - EPUB Optimizer v0.9.13
+                  Nuflow - EPUB Optimizer v0.9.14
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -325,6 +346,35 @@ export function EInkShowcaseView() {
                   <Zap className="w-3.5 h-3.5" />
                   <span>Convert, validate &amp; save</span>
                 </button>
+              </div>
+            </div>
+
+            <div className={`mt-3 border p-3 ${isLight ? 'border-[#000000]' : 'border-[#FFFFFF]'}`}>
+              <div className="flex justify-end mb-1.5">
+                <button
+                  type="button"
+                  onClick={handleCopyConsole}
+                  className={`px-2 py-0.5 text-[11px] border transition-colors cursor-pointer ${
+                    isLight
+                      ? 'border-[#000000] hover:bg-[#E8E8E8]'
+                      : 'border-[#FFFFFF] hover:bg-[#262626]'
+                  }`}
+                >
+                  {copiedLog ? 'Copied' : 'Copy'}
+                </button>
+              </div>
+              <div
+                className={`text-xs leading-snug space-y-1 select-text ${
+                  isLight ? 'text-[#16A34A]' : 'text-[#4ADE80]'
+                }`}
+              >
+                {sampleConsoleEntries.map((entry) => (
+                  <p key={entry.prefix}>
+                    {entry.prefix}
+                    <strong className="font-bold">{entry.size}</strong>
+                    {entry.suffix}
+                  </p>
+                ))}
               </div>
             </div>
 

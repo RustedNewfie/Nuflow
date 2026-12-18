@@ -391,6 +391,50 @@ impl Language {
             Self::Ka => &ka::TR,
         }
     }
+
+    pub const fn copy_log_label(self) -> &'static str {
+        match self {
+            Self::Pl => "Kopiuj",
+            Self::De => "Kopieren",
+            Self::Fr => "Copier",
+            Self::Es | Self::Pt | Self::Gl => "Copiar",
+            Self::It => "Copia",
+            Self::Cs => "Kopírovat",
+            Self::Sk => "Kopírovať",
+            Self::Uk => "Копіювати",
+            Self::Ru => "Копировать",
+            Self::Nl => "Kopiëren",
+            Self::Sv => "Kopiera",
+            Self::Da | Self::Nb => "Kopiér",
+            Self::Fi => "Kopioi",
+            Self::Tr => "Kopyala",
+            Self::Hu => "Másolás",
+            Self::Ro => "Copiază",
+            _ => "Copy",
+        }
+    }
+
+    pub const fn copied_log_label(self) -> &'static str {
+        match self {
+            Self::Pl => "Skopiowano",
+            Self::De => "Kopiert",
+            Self::Fr => "Copié",
+            Self::Es | Self::Pt | Self::Gl => "Copiado",
+            Self::It => "Copiato",
+            Self::Cs => "Zkopírováno",
+            Self::Sk => "Skopírované",
+            Self::Uk => "Скопійовано",
+            Self::Ru => "Скопировано",
+            Self::Nl => "Gekopieerd",
+            Self::Sv => "Kopierad",
+            Self::Da | Self::Nb => "Kopiert",
+            Self::Fi => "Kopioitu",
+            Self::Tr => "Kopyalandı",
+            Self::Hu => "Másolva",
+            Self::Ro => "Copiat",
+            _ => "Copied",
+        }
+    }
 }
 
 pub fn parse_macos_apple_languages(output: &str) -> Option<Language> {

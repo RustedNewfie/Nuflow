@@ -1,4 +1,12 @@
-use nuflow_epub_optimizer::{app::App, i18n, types};
+use eframe::egui::{Color32, FontFamily, FontId};
+use nuflow_epub_optimizer::{
+    app::{
+        build_log_layout_job, display_file_name, format_compact_log_lines, format_full_log,
+        load_app_icon_data, log_line_color, made_with_layout_job, App, LogKind, LogLine,
+        ABOUT_HEART_COLOR,
+    },
+    i18n, types,
+};
 
 #[test]
 fn bundled_unicode_font_and_polish_gui_paths() {
@@ -221,4 +229,237 @@ fn bundled_eink_app_icons_and_option1_default() {
         .expect("bundled E-Ink DMG background must decode");
     assert_eq!(dmg_bg.width(), 660);
     assert_eq!(dmg_bg.height(), 440);
+
+    let font_id = eframe::egui::FontId::new(13.0, eframe::egui::FontFamily::Proportional);
+    for lang in i18n::Language::ALL {
+        let tr = lang.tr();
+        let job = nuflow_epub_optimizer::app::made_with_layout_job(
+            tr.label_made_with,
+            font_id.clone(),
+            light.text_color(),
+        );
+        assert_eq!(job.text, tr.label_made_with);
+        assert!(
+            job.sections
+                .iter()
+                .any(|s| s.format.color == nuflow_epub_optimizer::app::ABOUT_HEART_COLOR),
+            "About heart should be red for {lang:?}"
+        );
+    }
+}
+
+#[test]
+fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
+
+    let mut app = App::default();
+    app.apply_and_save_settings(
+        Some(&cfg_path),
+        Some(i18n::Language::Es),
+        Some(types::AppTheme::Dark),
+        Some(types::AppIconChoice::WoodcutHalftone),
+    );
+    assert_eq!(app.lang, i18n::Language::Es);
+    assert_eq!(app.theme, types::AppTheme::Dark);
+    assert_eq!(app.app_icon, types::AppIconChoice::WoodcutHalftone);
+
+    // Simulate unsaved user edits before re-opening Settings
+    app.settings_width = "1234".into();
+    app.settings_height = "2345".into();
+    app.settings_lang = i18n::Language::It;
+    app.settings_theme = types::AppTheme::Light;
+    app.settings_app_icon = types::AppIconChoice::MinimalSilhouette;
+    app.settings_status = Some((false, "stale error".into()));
+
+    app.open_settings();
+    assert_eq!(app.settings_width, app.default_width.to_string());
+    assert_eq!(app.settings_height, app.default_height.to_string());
+    assert_eq!(app.settings_lang, i18n::Language::Es);
+    assert_eq!(app.settings_theme, types::AppTheme::Dark);
+    assert_eq!(app.settings_app_icon, types::AppIconChoice::WoodcutHalftone);
+    assert!(app.settings_status.is_none());
+
+    // Passing lang_override = None simulates Reset Defaults (auto language on reload)
+    app.settings_width = types::DEFAULT_MAX_WIDTH.to_string();
+    app.settings_height = types::DEFAULT_MAX_HEIGHT.to_string();
+    app.apply_and_save_settings(
+        Some(&cfg_path),
+        None,
+        Some(types::AppTheme::Light),
+        Some(types::AppIconChoice::MinimalSilhouette),
+    );
+    assert!(matches!(&app.settings_status, Some((true, _))));
+    let reloaded = types::load_saved_prefs_from(&cfg_path);
+    assert_eq!(reloaded.language, None);
+    assert_eq!(reloaded.theme, Some(types::AppTheme::Light));
+    assert_eq!(
+        reloaded.app_icon,
+        Some(types::AppIconChoice::MinimalSilhouette)
+    );
+}
+
+#[test]
+fn add_accepts_uppercase_epub_ignores_missing_and_preserves_queue_order() {
+    let tmp = tempfile::tempdir().unwrap();
+    let first = tmp.path().join("alpha.EPUB");
+    let second = tmp.path().join("beta.epub");
+    let missing = tmp.path().join("ghost.epub");
+    std::fs::write(&first, b"").unwrap();
+    std::fs::write(&second, b"").unwrap();
+
+    let mut app = App::default();
+    app.add(vec![first.clone(), missing, second.clone(), first.clone()]);
+    assert_eq!(app.files, vec![first, second]);
+}
+
+#[test]
+fn made_with_layout_job_colors_only_heart_section_and_load_app_icon_data_decodes_all() {
+    let font_id = FontId::new(13.0, FontFamily::Proportional);
+    let text_color = Color32::BLACK;
+
+    let job_middle = made_with_layout_job("Made with ❤️ by RustedNewfie", font_id.clone(), text_color);
+    assert_eq!(job_middle.sections.len(), 3);
+    assert_eq!(job_middle.sections[0].format.color, text_color);
+    assert_eq!(job_middle.sections[1].format.color, ABOUT_HEART_COLOR);
+    assert_eq!(
+        &job_middle.text[job_middle.sections[1].byte_range.clone()],
+        "\u{2764}\u{FE0F}"
+    );
+    assert_eq!(job_middle.sections[2].format.color, text_color);
+
+    let job_start = made_with_layout_job("♥ RustedNewfie", font_id.clone(), text_color);
+    assert_eq!(job_start.sections.len(), 2);
+    assert_eq!(job_start.sections[0].format.color, ABOUT_HEART_COLOR);
+    assert_eq!(job_start.sections[1].format.color, text_color);
+
+    let job_end = made_with_layout_job("RustedNewfie ❤", font_id.clone(), text_color);
+    assert_eq!(job_end.sections.len(), 2);
+    assert_eq!(job_end.sections[0].format.color, text_color);
+    assert_eq!(job_end.sections[1].format.color, ABOUT_HEART_COLOR);
+
+    let job_plain = made_with_layout_job("Plain text", font_id, text_color);
+    assert_eq!(job_plain.sections.len(), 1);
+    assert_eq!(job_plain.sections[0].format.color, text_color);
+
+    for choice in types::AppIconChoice::ALL {
+        let icon = load_app_icon_data(choice);
+        assert_eq!((icon.width, icon.height), (512, 512));
+        assert_eq!(icon.rgba.len(), 512 * 512 * 4);
+    }
+}
+
+#[test]
+fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
+    let nested = std::path::Path::new(
+        "/Users/luniewsk/Library/CloudStorage/OneDrive-Nokia/Documents/test-source/Lewis C. S. - Opowieści z Narnii 06 - Siostrzeniec Czarodzieja.epub",
+    );
+    assert_eq!(
+        display_file_name(nested),
+        "Lewis C. S. - Opowieści z Narnii 06 - Siostrzeniec Czarodzieja.epub"
+    );
+
+    let mut stats = types::Stats {
+        images: 23,
+        resized: 19,
+        alt_stripped: 23,
+        ..Default::default()
+    };
+
+    let pl_lines = format_compact_log_lines(
+        nested,
+        Some(10_080_000),
+        Some(2_590_000),
+        &stats,
+        types::OutputFormat::Webp,
+        i18n::Language::Pl.tr(),
+    );
+    assert_eq!(pl_lines.len(), 1);
+    assert_eq!(pl_lines[0].kind, LogKind::Success);
+    assert!(pl_lines[0].text.starts_with("✓ Lewis C. S. - Opowieści z Narnii 06"));
+    assert!(!pl_lines[0].text.contains("/Users/"));
+    assert!(!pl_lines[0].text.contains("test-source/"));
+    assert!(pl_lines[0].text.contains("10.08→2.59 MB (+74.3%)"));
+    assert_eq!(
+        pl_lines[0]
+            .bold_range
+            .as_ref()
+            .map(|r| &pl_lines[0].text[r.clone()]),
+        Some("10.08→2.59 MB (+74.3%)")
+    );
+    assert!(pl_lines[0].text.contains("23 obrazów (WebP)"));
+    assert!(pl_lines[0].text.contains("19 przeskalowanych"));
+    assert!(pl_lines[0].text.contains("23 usuniętych alt"));
+    assert!(!pl_lines[0].text.contains("0 usuniętych"));
+    assert!(!pl_lines[0].text.contains("Raport obrazów"));
+    assert!(!pl_lines[0].text.contains("Nie znaleziono"));
+
+    // Non-zero optional counts + details emit a single compact details line
+    stats.duplicates = 2;
+    stats.repair_issues = 4;
+    stats.details.insert("unclosed &nbsp".into(), 4);
+    let out_path = std::path::Path::new("/tmp/out/book_webp.epub");
+    let en_lines = format_compact_log_lines(
+        out_path,
+        Some(2_000_000),
+        Some(1_000_000),
+        &stats,
+        types::OutputFormat::Webp,
+        i18n::Language::En.tr(),
+    );
+    assert_eq!(en_lines.len(), 2);
+    assert!(en_lines[0].text.starts_with("✓ book_webp.epub:"));
+    assert!(!en_lines[0].text.contains("/tmp/out"));
+    assert!(en_lines[0].text.contains("2 duplicates removed"));
+    assert!(en_lines[0].text.contains("4 entities repaired"));
+    assert_eq!(en_lines[1].kind, LogKind::Info);
+    assert_eq!(en_lines[1].text, "  unclosed &nbsp: 4");
+    assert_eq!(en_lines[1].bold_range, None);
+
+    // LayoutJob text must stay byte-identical to format_full_log so selection/copy offsets align
+    let mut mixed = en_lines;
+    mixed.push(LogLine {
+        kind: LogKind::Error,
+        text: "✗ Failed bad.epub: invalid ZIP".into(),
+        bold_range: None,
+    });
+    let full = format_full_log(&mixed);
+    let font_id = FontId::new(12.0, FontFamily::Proportional);
+    let job_light = build_log_layout_job(&mixed, font_id.clone(), 600.0, false);
+    assert_eq!(job_light.text, full);
+    // Line 0 splits into prefix, bold size/savings, and trailing metrics
+    assert_eq!(job_light.sections[0].format.font_id, font_id);
+    assert_eq!(
+        job_light.sections[1].format.font_id,
+        FontId::new(12.0, FontFamily::Name("BitterBold".into()))
+    );
+    assert_eq!(
+        &job_light.text[job_light.sections[1].byte_range.clone()],
+        "2.00→1.00 MB (+50.0%)"
+    );
+    assert_eq!(
+        job_light.sections[1].format.color,
+        log_line_color(LogKind::Success, false)
+    );
+    assert_eq!(
+        job_light.sections.last().unwrap().format.color,
+        log_line_color(LogKind::Error, false)
+    );
+
+    let job_dark = build_log_layout_job(&mixed, font_id, 600.0, true);
+    assert_eq!(job_dark.text, full);
+    assert_eq!(
+        job_dark.sections[0].format.color,
+        log_line_color(LogKind::Success, true)
+    );
+    assert_eq!(
+        job_dark.sections[4].format.color,
+        log_line_color(LogKind::Info, true)
+    );
+
+    for lang in i18n::Language::ALL {
+        assert!(!lang.copy_log_label().trim().is_empty());
+        assert!(!lang.copied_log_label().trim().is_empty());
+        assert_ne!(lang.copy_log_label(), lang.copied_log_label());
+    }
 }

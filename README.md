@@ -2,7 +2,7 @@
 
 A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.9.13 pre-release status:** source modules, Lucide icon pack integration (`assets/icons/`, `LUCIDE-LICENSE.txt`), Bitter Pro bold & regular typography hierarchy (`BitterPro-Bold.ttf`, `BitterPro-Regular.ttf`), screenshot-matched high-contrast E-Ink layout & colors, E-Ink framed drop-zone & scrollable queue card (always-visible solid scrollbar when queuing >4 books), 2-column balanced card layout (`960×800` viewport) with image deduplication/unused/grayscale options in the left image column, 3 selectable Newfoundland dog compressing books app icon styles (defaulting to Option 1 Line-Art Squircle), custom Bitter E-Ink macOS `.dmg` theme (`assets/dmg_background.png`), a 132-book 44-language open-source EPUB test corpus, and 51 standalone integration tests are authored and updated for `cargo fmt`, `cargo clippy`, and `cargo test`, though final verification on a macOS Rust toolchain (`cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `eframe` GUI build) has not been executed in this container. Run the verification commands below on macOS before tagging `v0.9.13` on GitHub Releases. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.9.14 release status:** `v0.9.13` compiled cleanly on macOS (`cargo build --release`) and packaged universal, Apple Silicon, and Intel `.dmg` installers; `v0.9.14` bumps crate, bundle (`CFBundleVersion` `23`), documentation, and `.preview/` metadata ahead of tagging `v0.9.14` on GitHub Releases. Includes Lucide icon pack integration (`assets/icons/`, `LUCIDE-LICENSE.txt`), Bitter Pro bold & regular typography hierarchy (`BitterPro-Bold.ttf`, `BitterPro-Regular.ttf`), screenshot-matched high-contrast E-Ink layout & colors, E-Ink framed drop-zone & scrollable queue card (always-visible solid scrollbar when queuing >4 books), compact filename-only selectable/copyable activity console (with one-click Copy button), 2-column balanced card layout (`960×800` viewport) with image deduplication/unused/grayscale options in the left image column, 3 selectable Newfoundland dog compressing books app icon styles (defaulting to Option 1 Line-Art Squircle), custom Bitter E-Ink macOS `.dmg` theme (`assets/dmg_background.png`), a 132-book 44-language open-source EPUB test corpus, and 77 standalone integration tests. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -24,7 +24,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 - **Proportional resizing & persistent Settings defaults:** defaults to **800 px max width** and **1280 px max height** (smaller images are kept untouched), enforces allowed bounds (**240–4,320 px** width, **320–7,680 px** height) with live restriction prompts, and lets you save custom default dimensions and language persistently via **Settings**.
 - **Automatic `<img>` `alt` cleanup:** runs standardly on all `.html`, `.xhtml`, and `.htm` files during conversion, stripping `alt` attributes completely while preserving `src`, `style`, `class`, `id`, `data-*`, and EPUB structure.
 - **Remove embedded fonts (on by default, toggleable per batch):** removes embedded font files (`.ttf`, `.otf`, `.woff`, `.woff2`, `.eot`, `.ttc`, `.dfont`), cleans OPF manifest items and font-only `META-INF/encryption.xml` entries, and strips `@font-face` blocks and removed font family names from CSS while preserving generic fallbacks (`serif`, `monospace`, etc.).
-- **Safe dry-run preview & non-destructive output:** runs the real conversion pipeline in temporary storage to report actual output size, percent saved, image/font/layout/`alt` counts, and experimental text findings; saves `<book>_webp.epub`, `<book>_jpeg.epub`, or `<book>_png.epub` without overwriting existing files.
+- **Safe dry-run preview, compact copyable console & non-destructive output:** runs the real conversion pipeline in temporary storage to report compact filename-only size changes (**`orig→new MB (% saved)`**), non-zero cleanup counts, and any text issue details inside a selectable, one-click copyable console; saves `<book>_webp.epub`, `<book>_jpeg.epub`, or `<book>_png.epub` without overwriting existing files.
 - **Standard EPUB packaging & Sigil-inspired validation:** writes uncompressed `mimetype` as the first ZIP member, compresses remaining entries with DEFLATE level 9, and validates ZIP container structure/UTF-8, XML/XHTML well-formedness (`quick_xml` balanced-tag & root checks across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, plus void-tag-aware `.html`/`.htm`), OPF manifest ID uniqueness + `<spine>`/`toc`/`meta name="cover"`/`<guide>` cross-references, image `media-type` values, and post-rewrite internal file references (`src`, `href`, `xlink:href`, `srcset`, CSS `url(...)`/`@import`, NCX `content/@src`).
 
 - **Optional image & cleanup tools (Left Column, off by default):**
@@ -56,7 +56,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 - **macOS** (Apple Silicon or Intel)
 - **Xcode Command Line Tools:** `xcode-select --install`
 - **Rust toolchain:** [https://rustup.rs](https://rustup.rs)
-- **Bundled font & E-Ink icon assets:** `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), monochrome Arcticons PNG icons in `assets/icons/` (`assets/ARCTICONS-LICENSE.txt`), and all three Newfoundland dog compressing books E-Ink app icons (`assets/icon_lineart_squircle.png`, `assets/icon_woodcut_halftone.png`, `assets/icon_minimal_silhouette.png`, plus default `assets/icon.png`) are embedded at compile time via `include_bytes!`.
+- **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), and all three Newfoundland dog compressing books E-Ink app icons (`assets/icon_lineart_squircle.png`, `assets/icon_woodcut_halftone.png`, `assets/icon_minimal_silhouette.png`, plus default `assets/icon.png`) are embedded at compile time via `include_bytes!`.
 
 ```sh
 git clone https://github.com/RustedNewfie/nuflow-epub-optimizer.git
@@ -65,32 +65,32 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.9.13-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.9.13-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.9.13-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.9.14-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.9.14-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.9.14-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script matches `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.13`).
+The script uses modern `diskutil image` (`create from`, `attach --plist`, `eject`) with automatic `hdiutil` fallback for older macOS releases, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.14`).
 
 ## Unit and regression tests
 
-The codebase includes **51 standalone integration tests** across 9 per-module files in `tests/`:
+The codebase includes **77 standalone integration tests** across 9 per-module files in `tests/`:
 
-- `tests/html_cleanup_tests.rs` (9 tests): `<img>` `alt` removal (`alt="cover.png"`, `alt='image.jpg'`, `alt=""`, missing `alt`, `data-alt` preservation, multiple images per XHTML, Polish filenames, comment/script skipping), nested `<pre><code>` / self-closing `<script/>` protection, and per-category experimental toggles.
-- `tests/css_cleanup_tests.rs` (3 tests): embedded font file removal + OPF/`META-INF/encryption.xml`/`@font-face`/`font-family` cleanup (including single/double-quoted inline `style`), and `fixed`/`flex`/`grid` CSS cleanup preserving non-ASCII selectors/comments, body typography, and TOC (`nav`/`ncx`), plus attribute-order-independent `<meta name="viewport">` removal.
-- `tests/resources_tests.rs` (11 tests): multi-script UTF-8 (Polish, Cyrillic, Japanese, Arabic, Greek) percent-encoded URI resolution/round-trip, directory collisions, quoted/unquoted CSS `url()` & `@import`, `srcset`, SVG `xlink:href`, byte-exact deduplication, EPUB2/EPUB3 cover & guide protection (including duplicate cover ID preference), and OPF manifest reconciliation across WebP, JPEG, and PNG.
-- `tests/imaging_tests.rs` (4 tests): WebP/JPEG/PNG encoding magic headers, 4-level E-Ink grayscale quantization, proportional oversized image resizing without upscaling smaller images, and case-insensitive target path collision checks.
-- `tests/pipeline_tests.rs` (9 tests): end-to-end synthetic EPUB `process()` + `validate()` across all output formats, zero dangling references after deduplication, font + reflow layout cleanup end-to-end, unquoted CSS `url()`/`srcset`/SVG `xlink:href` + duplicate EPUB2 cover ID preservation, XML/XHTML well-formedness + UTF-8 checks (with legacy HTML void-tag handling), OPF manifest ID / `<spine>` / `toc` / `cover` / `<guide>` cross-checks, container `mimetype` / traversal rejections, and post-rewrite internal link/CSS/NCX target checks.
-- `tests/types_tests.rs` (2 tests): resize dimension bounds validation (`240–4,320 px` width × `320–7,680 px` height) and persistent AppTheme/AppIconChoice/dimensions/language save/load round-trip with fallback on invalid values.
-- `tests/i18n_tests.rs` (2 tests): all 106 translation fields (including all 25 hover tooltips) and dimension-range validation across all 44 language files, plus macOS `AppleLanguages` and POSIX locale parsing.
-- `tests/app_tests.rs` (6 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), all 3 512×512 E-Ink app icon styles + Option 1 default (`assets/icon.png` == `LineArtSquircle`), Light/Dark `eink_visuals` hover/strong/slider/selection contrast invariants, Polish path handling + `> 4`-book queue retention, non-recursive folder drop/deduplication, and valid vs. invalid Settings dialog persistence state updates.
+- `tests/html_cleanup_tests.rs` (13 tests): `is_html_file` detection, `<img>` `alt` removal (`alt="cover.png"`, `alt='image.jpg'`, `alt=""`, unquoted/boolean/`alt`-only, missing `alt`, `data-alt` preservation, multiple images per XHTML, Polish filenames, comment/CDATA/`<script>`/`<style>`/`<image>` skipping), all 6 unclosed entities + tag-attribute protection, nested `<pre><code>` / `<script>` / `<style>` / self-closing `<script/>` protection (without prefix confusion), and all invisible chars, ligatures, tabs, and `U+00A0` toggles.
+- `tests/css_cleanup_tests.rs` (6 tests): `is_font_file`/`is_css_file` checks, embedded font file removal + no-font no-op + OPF/partial-`META-INF/encryption.xml`/SVG `<style>`/`@font-face`/`font-family` cleanup (including single/double-quoted inline `style`), and `fixed`/`sticky`/`absolute`/`flex`/`grid` CSS cleanup preserving `@media` rules, `position: relative`, quoted braces, non-ASCII selectors/comments, body typography, and TOC (`nav`/`ncx`), plus attribute-order-independent `<meta name="viewport">` removal.
+- `tests/resources_tests.rs` (15 tests): multi-script UTF-8 (Polish, Cyrillic, Japanese, Arabic, Greek) percent-encoded URI resolution/round-trip, invalid/escaping/external URI rejections, directory collisions, query + `#fragment` preservation, quoted/unquoted CSS `url()` & `@import`, `srcset`, `poster`, `data`, SVG `href`/`xlink:href`, byte-exact deduplication, fail-closed `.js`/unresolved-cover guards, EPUB2/EPUB3 cover & `nav` & `cover`-name protection, multi-rendition OPF handling, `<spine toc>` preference, and `img_added_*` ID collision avoidance across WebP, JPEG, and PNG.
+- `tests/imaging_tests.rs` (7 tests): `is_convertible_image` extension checks, WebP (lossless & lossy)/JPEG (including clamped quality)/PNG encoding magic headers, 4-level E-Ink grayscale quantization, proportional oversized image resizing (`limits: None` & non-upscaling), directory/SVG skipping, case-only extension normalization, case-insensitive target collision checks, and corrupt byte decoding errors.
+- `tests/pipeline_tests.rs` (12 tests): end-to-end synthetic EPUB `process()` + `validate()` across all output formats (plus `limits: None` + experimental repair/clean stats), zero dangling references after deduplication, font + reflow layout cleanup end-to-end, unquoted CSS `url()`/`srcset`/SVG `xlink:href` + duplicate EPUB2 cover ID preservation, UTF-8 BOM + XML/XHTML well-formedness (with legacy HTML void-tag handling & wrong root rejection), OPF manifest ID / `<spine>` / `toc` / `cover` / `<guide>` / image MIME cross-checks, `< 3`-entry / container `mimetype` / ZIP traversal rejections, and post-rewrite internal link/CSS/SVG/SMIL/NCX/inline-`<script>` target checks.
+- `tests/types_tests.rs` (5 tests): `OutputFormat` metadata & path matching, `AppTheme`/`AppIconChoice` key aliases & localized labels, `Settings::default()` & `Stats::report()` formatting, resize dimension bounds validation (`240–4,320 px` width × `320–7,680 px` height), and persistent prefs save/load round-trip with fallback on partial or invalid values.
+- `tests/i18n_tests.rs` (4 tests): all 106 translation fields (including all 25 hover tooltips), unique codes/native names, heart-glyph presence, and dimension-range validation across all 44 language files, plus macOS `AppleLanguages` and POSIX locale alias/edge-case parsing.
+- `tests/app_tests.rs` (10 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), all 3 512×512 E-Ink app icon styles (`load_app_icon_data`) + Option 1 default (`assets/icon.png` == `LineArtSquircle`), Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, compact filename-only console logs + copyable `LayoutJob` parity + localized Copy/Copied labels, Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, and valid/invalid/reset Settings state updates.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
-Run checks locally on macOS before creating release `v0.9.13`:
+Run checks locally on macOS before creating release `v0.9.14`:
 
 ```sh
 cargo fmt --check
@@ -129,13 +129,13 @@ nuflow-epub-optimizer/
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
 │   ├── DejaVuSans.ttf              # Secondary Unicode fallback & monospace UI font (bundled)
 │   ├── FONT-LICENSE.txt            # Bitter Pro (SIL OFL 1.1) & Bitstream Vera / DejaVu license
-│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440)
+│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.9.14)
 │   ├── icon.png                    # Default macOS bundle icon (Option 1 Line-Art Squircle, 512x512)
 │   ├── icon_lineart_squircle.png   # Option 1: Modern Line-Art Squircle (512x512, default)
 │   ├── icon_woodcut_halftone.png   # Option 2: Vintage Linocut & Woodcut Halftone (512x512)
 │   └── icon_minimal_silhouette.png # Option 3: Minimalist Outline Silhouette (512x512)
 ├── scripts/
-│   ├── build-universal.sh          # macOS E-Ink .dmg builder (styled DMG background, .icns volume icon, universal/arm64/x86_64)
+│   ├── build-universal.sh          # macOS E-Ink .dmg builder (`diskutil image` / `.icns` volume icon, universal/arm64/x86_64)
 │   └── generate-corpus.py          # Generator for the 132 multilingual public-domain EPUB test fixtures
 ├── src/
 │   ├── lib.rs                      # Library crate root exposing modules for binary & standalone tests
