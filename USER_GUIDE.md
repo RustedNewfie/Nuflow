@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.9.12`), a native macOS desktop application featuring E-Ink slab-serif typography (`Bitter Pro`) and monochrome **Arcticons** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.9.13`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
@@ -33,13 +33,13 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.12`), a native macOS desktop appli
 ## 2. Installation & Launching on macOS
 
 ### Option A: Using a Pre-Built `.dmg` Installer
-1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.12-universal.dmg`, `Nuflow-0.9.12-apple-silicon.dmg`, or `Nuflow-0.9.12-intel.dmg` for macOS 11.0+).
+1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.13-universal.dmg`, `Nuflow-0.9.13-apple-silicon.dmg`, or `Nuflow-0.9.13-intel.dmg` for macOS 11.0+).
 2. Open the E-Ink styled `.dmg` window and drag `Nuflow.app` across the arrow into the `Applications` box.
 3. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust** ([https://rustup.rs](https://rustup.rs)).
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.12-universal.dmg`, `Nuflow-0.9.12-apple-silicon.dmg`, `Nuflow-0.9.12-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.13-universal.dmg`, `Nuflow-0.9.13-apple-silicon.dmg`, `Nuflow-0.9.13-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/nuflow-epub-optimizer.git
    cd nuflow-epub-optimizer

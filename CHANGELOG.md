@@ -2,6 +2,26 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.9.13] - 2026-12-17
+
+### Changed
+- **Lucide icon pack integration (`assets/icons/*.png`, `assets/LUCIDE-LICENSE.txt`, `src/app.rs`):** replaced the Arcticons line set with 17 pixel-crisp 64×64 monochrome Lucide icons (`Settings`, `Info`, `FileText`, `Plus`, `Trash2`, `Image`, `Scaling`, `Type`, `LayoutGrid`, `Sparkles`, `FolderOpen`, `Eye`, `Zap`, `Languages`, `BookOpen`, `Sliders`, `Sparkles`) rendered with `rsvg-convert` from Lucide SVG definitions, bundled with ISC licensing and attribution in the About dialog.
+- **Bitter Pro typography hierarchy (`assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `src/app.rs`):** bundled `BitterPro-Bold.ttf` alongside `BitterPro-Regular.ttf`, establishing a clear E-Ink typography hierarchy where window headings, card headers (`STANDARD OPTIMIZATIONS`, `EXPERIMENTAL FEATURES`), queue count, and primary CTA buttons use bold Bitter, body labels use regular Bitter, and queue filenames, formats (`WebP`, `JPEG`, `PNG`), and dimensions use monospace with DejaVuSans Unicode fallback.
+- **Mockup screenshot-matched E-Ink layout & colors (`src/app.rs`):**
+  - High-contrast pure `#000000` ink and `#FFFFFF` paper with zero rounding and crisp 1px borders.
+  - Solid inverted primary action buttons (**Add EPUB files…** and **Convert, validate & save**) with white text & white Lucide icons.
+  - Secondary outline buttons (**Settings**, **About**, **Clear all**, **Preview (dry run)**, and output folder) with `#E8E8E8` hover fill and 1px ink border.
+  - Format selector with solid black inverted toggle button for the active format.
+  - Compact single-line dimensions and quality controls (`Max size: [800] × [1280] px · Quality: 80`).
+  - Scrollable queue rows with `FileText` icon, monospace numbered book name, and square framed `[ × ]` remove buttons.
+  - Two-column card layout with `Sliders` icon on the left (`STANDARD OPTIMIZATIONS`) and `Sparkles` icon on the right (`EXPERIMENTAL FEATURES`).
+
+### Fixed
+- **`egui 0.29` compilation & `clippy` warning fixes (`src/app.rs`):** replaced invalid `Slider::integer_rounding()` with `.step_by(1.0).max_decimals(0)`, added explicit `_f32` suffixes (`1.0_f32`) to all `egui::Stroke::new(...)` calls in `format_toggle_button` and queue remove buttons to eliminate `float_literal_f32_fallback` warnings, removed unused icon struct fields/helper (`icon_button`), fixed `E0382` borrow-after-move on `dim_result` via `.as_ref().ok().copied()`, and kept the busy spinner outside `add_enabled_ui(!self.busy, ...)`.
+- **Expanded tests & synced `.md`/`.preview` (`tests/app_tests.rs`, `.preview/`):** verified `BitterPro-Regular.ttf`, `BitterPro-Bold.ttf`, `LUCIDE-LICENSE.txt` (ISC), and all 17 Lucide icons in `app_tests.rs`; bumped version to `0.9.13` (`CFBundleVersion` `22` in `scripts/build-universal.sh`) and updated `Cargo.toml`, `package.json`, `README.md`, `USER_GUIDE.md`, `SKILL.md`, and `.preview/` (`nuflow-epub-optimizer-v0.9.13-src.zip`).
+
+---
+
 ## [0.9.12] - 2026-12-17
 
 ### Changed

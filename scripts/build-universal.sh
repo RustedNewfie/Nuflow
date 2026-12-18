@@ -6,8 +6,8 @@ for tool in cargo rustup lipo codesign hdiutil; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 
-version="0.9.12"
-bundle_version="21"
+version="0.9.13"
+bundle_version="22"
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo test

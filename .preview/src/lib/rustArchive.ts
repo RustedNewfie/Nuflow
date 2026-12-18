@@ -71,7 +71,9 @@ import licenseRaw from '../../../LICENSE?raw';
 import skillMdRaw from '../../../SKILL.md?raw';
 import fontLicenseRaw from '../../../assets/FONT-LICENSE.txt?raw';
 import arcticonsLicenseRaw from '../../../assets/ARCTICONS-LICENSE.txt?raw';
+import lucideLicenseRaw from '../../../assets/LUCIDE-LICENSE.txt?raw';
 import bitterProRegularUrl from '../../../assets/BitterPro-Regular.ttf?url';
+import bitterProBoldUrl from '../../../assets/BitterPro-Bold.ttf?url';
 import dejaVuSansUrl from '../../../assets/DejaVuSans.ttf?url';
 import iconEbookConverterUrl from '../../../assets/icons/ebook_converter.png?url';
 import iconBookUrl from '../../../assets/icons/book.png?url';
@@ -88,6 +90,8 @@ import iconFolderUrl from '../../../assets/icons/folder.png?url';
 import iconPreviewUrl from '../../../assets/icons/preview.png?url';
 import iconCompressUrl from '../../../assets/icons/compress.png?url';
 import iconTranslateUrl from '../../../assets/icons/translate.png?url';
+import iconSlidersUrl from '../../../assets/icons/sliders.png?url';
+import iconSparklesUrl from '../../../assets/icons/sparkles.png?url';
 import iconPngUrl from '../../../assets/icon.png?url';
 import iconLineartSquircleUrl from '../../../assets/icon_lineart_squircle.png?url';
 import iconWoodcutHalftoneUrl from '../../../assets/icon_woodcut_halftone.png?url';
@@ -116,7 +120,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.9.12 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.9.13 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
   },
   {
     path: 'src/lib.rs',
@@ -134,7 +138,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/app.rs',
     group: 'Rust Modules',
     content: appRsRaw,
-    summary: 'egui GUI shell (v0.9.12): BitterPro-Regular E-Ink font, framed drop-zone/queue card with solid scrollbar for >4 EPUBs, deduplication/unused/grayscale moved to left column, 44 languages, 15 Arcticons.',
+    summary: 'egui GUI shell (v0.9.13): Bitter Pro typography (Bold headings & titles, Regular body), Lucide icon pack, high-contrast E-Ink layout matching mockup, 44 languages.',
   },
   {
     path: 'src/types.rs',
@@ -232,7 +236,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '6 tests: BitterPro-Regular + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 15 Arcticons, 3 icons + Option 1 default, contrast invariants, >4-book queue, Settings.',
+    summary: '6 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, >4-book queue, Settings.',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -286,7 +290,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.12 (E-Ink 2-column layout, BitterPro-Regular, Option 1 default icon, 51 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.9.13 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 51 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -298,7 +302,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.9.12.',
+    summary: 'Release changelog covering v0.9.0 through v0.9.13.',
   },
   {
     path: 'LICENSE',
@@ -310,13 +314,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro-Regular, Option 1 default icon, dual E-Ink themes, and 51 tests.',
+    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 51 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
     group: 'Manifest & Docs',
     content: buildUniversalShRaw,
-    summary: 'macOS E-Ink .dmg builder (custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.12.',
+    summary: 'macOS E-Ink .dmg builder (custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.13.',
   },
   {
     path: 'scripts/generate-corpus.py',
@@ -346,12 +350,19 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'assets/ARCTICONS-LICENSE.txt',
     group: 'Manifest & Docs',
     content: arcticonsLicenseRaw,
-    summary: 'Arcticons CC BY-SA 4.0 license & attribution (15 assets/icons/*.png files are included in the ZIP).',
+    summary: 'Arcticons CC BY-SA 4.0 license & attribution.',
+  },
+  {
+    path: 'assets/LUCIDE-LICENSE.txt',
+    group: 'Manifest & Docs',
+    content: lucideLicenseRaw,
+    summary: 'Lucide Icons ISC license & attribution (17 crisp 64x64 PNG icons included in the ZIP).',
   },
 ];
 
 const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
   { path: 'assets/BitterPro-Regular.ttf', url: bitterProRegularUrl },
+  { path: 'assets/BitterPro-Bold.ttf', url: bitterProBoldUrl },
   { path: 'assets/DejaVuSans.ttf', url: dejaVuSansUrl },
   { path: 'assets/icons/ebook_converter.png', url: iconEbookConverterUrl },
   { path: 'assets/icons/book.png', url: iconBookUrl },
@@ -368,6 +379,8 @@ const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
   { path: 'assets/icons/preview.png', url: iconPreviewUrl },
   { path: 'assets/icons/compress.png', url: iconCompressUrl },
   { path: 'assets/icons/translate.png', url: iconTranslateUrl },
+  { path: 'assets/icons/sliders.png', url: iconSlidersUrl },
+  { path: 'assets/icons/sparkles.png', url: iconSparklesUrl },
   { path: 'assets/icon.png', url: iconPngUrl },
   { path: 'assets/icon_lineart_squircle.png', url: iconLineartSquircleUrl },
   { path: 'assets/icon_woodcut_halftone.png', url: iconWoodcutHalftoneUrl },
@@ -402,7 +415,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.9.12-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.9.13-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

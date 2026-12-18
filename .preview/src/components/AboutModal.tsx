@@ -32,7 +32,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             />
             <div>
               <h3 className="text-sm font-bold text-slate-900">Nuflow - EPUB Optimizer</h3>
-              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.9.12 (MIT License)</p>
+              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.9.13 (MIT License)</p>
               <p className="text-xs text-slate-600 mt-1">
                 Native macOS Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography, 44 languages, and selectable app icons.
               </p>
@@ -65,12 +65,12 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             <div className="flex items-center justify-between">
               <span className="font-medium text-slate-700">Icons</span>
               <a
-                href="https://github.com/Arcticons-Team/Arcticons"
+                href="https://lucide.dev"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-slate-900 hover:underline"
               >
-                <span>Arcticons (CC BY-SA 4.0)</span>
+                <span>Lucide Icons (ISC)</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             </div>

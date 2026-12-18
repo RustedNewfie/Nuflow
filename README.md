@@ -2,11 +2,11 @@
 
 A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.9.12 pre-release status:** source modules, E-Ink framed drop-zone & scrollable queue card (always-visible solid scrollbar when queuing >4 books), 2-column balanced card layout (`960×800` viewport) with image deduplication/unused/grayscale options in the left image column, bundled `BitterPro-Regular.ttf` E-Ink slab-serif typography, 3 selectable Newfoundland dog compressing books app icon styles (defaulting to Option 1 Line-Art Squircle), custom Bitter E-Ink macOS `.dmg` theme (`assets/dmg_background.png`), a 132-book 44-language open-source EPUB test corpus, and 51 standalone integration tests are authored and updated for `cargo fmt`, `cargo clippy`, and `cargo test`, though final verification on a macOS Rust toolchain (`cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `eframe` GUI build) has not been executed in this container. Run the verification commands below on macOS before tagging `v0.9.12` on GitHub Releases. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.9.13 pre-release status:** source modules, Lucide icon pack integration (`assets/icons/`, `LUCIDE-LICENSE.txt`), Bitter Pro bold & regular typography hierarchy (`BitterPro-Bold.ttf`, `BitterPro-Regular.ttf`), screenshot-matched high-contrast E-Ink layout & colors, E-Ink framed drop-zone & scrollable queue card (always-visible solid scrollbar when queuing >4 books), 2-column balanced card layout (`960×800` viewport) with image deduplication/unused/grayscale options in the left image column, 3 selectable Newfoundland dog compressing books app icon styles (defaulting to Option 1 Line-Art Squircle), custom Bitter E-Ink macOS `.dmg` theme (`assets/dmg_background.png`), a 132-book 44-language open-source EPUB test corpus, and 51 standalone integration tests are authored and updated for `cargo fmt`, `cargo clippy`, and `cargo test`, though final verification on a macOS Rust toolchain (`cargo fmt --check`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `eframe` GUI build) has not been executed in this container. Run the verification commands below on macOS before tagging `v0.9.13` on GitHub Releases. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
-- **E-Ink reader GUI redesign, Bitter typography & dual themes:** authentic monochrome E-Ink visual style featuring a framed drop-zone/queue card with solid scrollbars, a balanced 2-column 1px-bordered card layout, solid inverted primary CTAs, zero rounding, `BitterPro-Regular.ttf` slab-serif typography (with `DejaVuSans.ttf` glyph fallback), and two selectable themes:
+- **E-Ink reader GUI redesign, Bitter typography & dual themes:** authentic monochrome E-Ink visual style featuring a framed drop-zone/queue card with solid scrollbars, a balanced 2-column 1px-bordered card layout, solid inverted primary CTAs, zero rounding, `BitterPro-Bold.ttf` & `BitterPro-Regular.ttf` slab-serif typography (with `DejaVuSans.ttf` glyph fallback), and two selectable themes:
   - **Paper (Light)** *(default)*: pure `#FFFFFF` background, solid black (`#000000`) typography, borders, and active highlights with high-contrast inverted text.
   - **Inverted (Dark)**: pure `#000000` background, crisp white (`#FFFFFF`) typography, borders, and active highlights with high-contrast inverted text.
   Switch themes live inside **Settings** with instant GUI preview and persistent storage in `settings.cfg`.
@@ -14,7 +14,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
   1. **Line-Art (Default)** (`assets/icon_lineart_squircle.png` — also copied to `assets/icon.png` for `Nuflow.app/Contents/Resources/icon.png`)
   2. **Woodcut** (`assets/icon_woodcut_halftone.png`)
   3. **Minimal (Silhouette)** (`assets/icon_minimal_silhouette.png`)
-- **Native macOS integration & Arcticons E-Ink icon set:** `About Nuflow - EPUB Optimizer`, `Settings…`, `Hide Nuflow - EPUB Optimizer`, and `Quit Nuflow - EPUB Optimizer` application menu (`muda`), Settings and About dialogs with clickable links (`RustedNewfie.github.io`, `RustedNewfie@iCloud.com`), and crisp **Arcticons** monochrome E-Ink icons (`assets/icons/`, theme-adaptive Light/Dark tinting) across headers, buttons, queue rows, and options.
+- **Native macOS integration & Lucide E-Ink icon set:** `About Nuflow - EPUB Optimizer`, `Settings…`, `Hide Nuflow - EPUB Optimizer`, and `Quit Nuflow - EPUB Optimizer` application menu (`muda`), Settings and About dialogs with clickable links (`RustedNewfie.github.io`, `RustedNewfie@iCloud.com`), and 17 crisp **Lucide** monochrome E-Ink icons (`assets/icons/`, theme-adaptive Light/Dark tinting, ISC licensed) across headers, buttons, queue rows, and options.
 - **44-language self-explanatory UI & hover tooltips:** automatically detects the macOS/system language on first launch (`defaults read -g AppleLanguages` / `AppleLocale` / `LC_ALL` / `LANG`, falling back to English), lets you switch and save any of 44 languages in **Settings** from a dropdown displaying native names prefixed with country/region flags (`English`, `Español`, `Français`, `Português`, `Deutsch`, `Türkçe`, `Polski`, `Čeština`, `Svenska`, `Suomi`, `Norsk`, `Dansk`, `Slovenčina`, `Slovenščina`, `Hrvatski`, `Italiano`, `Nederlands`, `Magyar`, `Română`, `Lietuvių`, `Latviešu`, `Eesti`, `Íslenska`, `Català`, `Euskara`, `Galego`, `Cymraeg`, `Gaeilge`, `Malti`, `Shqip`, `Tiếng Việt`, `Bahasa Indonesia`, `Bahasa Melayu`, `Filipino`, `Kiswahili`, `Українська`, `Български`, `Српски`, `Русский`, `Беларуская`, `Македонски`, `Ελληνικά`, `Հայերեն`, `ქართული`), and provides descriptive hover tooltips on every control, dialog option, and disabled button across all 44 `src/i18n/<lang>.rs` files.
 - **Batch & drag-and-drop scrollable queue:** drop `.epub` files or folders (non-recursive) anywhere onto the highlighted drop-zone card with numbered, truncatable rows, per-item `×` removal, and an always-visible solid E-Ink scrollbar whenever more than 4 books are queued; all UTF-8 Unicode filenames and EPUB paths across all languages and scripts are preserved end-to-end (with `BitterPro-Regular.ttf` + `DejaVuSans.ttf` bundled for Latin, Extended European/Polish, Greek, Cyrillic, Armenian, Georgian, and Southeast Asian UI rendering).
 - **Selectable output format** (positioned directly above the quality slider):
@@ -65,16 +65,16 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.9.12-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.9.12-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.9.12-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.9.13-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.9.13-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.9.13-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script matches `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.12`).
+The script matches `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.13`).
 
 ## Unit and regression tests
 
@@ -87,10 +87,10 @@ The codebase includes **51 standalone integration tests** across 9 per-module fi
 - `tests/pipeline_tests.rs` (9 tests): end-to-end synthetic EPUB `process()` + `validate()` across all output formats, zero dangling references after deduplication, font + reflow layout cleanup end-to-end, unquoted CSS `url()`/`srcset`/SVG `xlink:href` + duplicate EPUB2 cover ID preservation, XML/XHTML well-formedness + UTF-8 checks (with legacy HTML void-tag handling), OPF manifest ID / `<spine>` / `toc` / `cover` / `<guide>` cross-checks, container `mimetype` / traversal rejections, and post-rewrite internal link/CSS/NCX target checks.
 - `tests/types_tests.rs` (2 tests): resize dimension bounds validation (`240–4,320 px` width × `320–7,680 px` height) and persistent AppTheme/AppIconChoice/dimensions/language save/load round-trip with fallback on invalid values.
 - `tests/i18n_tests.rs` (2 tests): all 106 translation fields (including all 25 hover tooltips) and dimension-range validation across all 44 language files, plus macOS `AppleLanguages` and POSIX locale parsing.
-- `tests/app_tests.rs` (6 tests): bundled `BitterPro-Regular.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 15 Arcticons PNG assets + `CC BY-SA 4.0` license verification, all 3 512×512 E-Ink app icon styles + Option 1 default (`assets/icon.png` == `LineArtSquircle`), Light/Dark `eink_visuals` hover/strong/slider/selection contrast invariants, Polish path handling + `> 4`-book queue retention, non-recursive folder drop/deduplication, and valid vs. invalid Settings dialog persistence state updates.
+- `tests/app_tests.rs` (6 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), all 3 512×512 E-Ink app icon styles + Option 1 default (`assets/icon.png` == `LineArtSquircle`), Light/Dark `eink_visuals` hover/strong/slider/selection contrast invariants, Polish path handling + `> 4`-book queue retention, non-recursive folder drop/deduplication, and valid vs. invalid Settings dialog persistence state updates.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
-Run checks locally on macOS before creating release `v0.9.12`:
+Run checks locally on macOS before creating release `v0.9.13`:
 
 ```sh
 cargo fmt --check
@@ -123,8 +123,9 @@ nuflow-epub-optimizer/
 ├── SKILL.md
 ├── USER_GUIDE.md             # End-user guide covering UI, formats, settings & troubleshooting
 ├── assets/
-│   ├── icons/                      # 15 monochrome Arcticons E-Ink PNG icons (64x64)
-│   ├── ARCTICONS-LICENSE.txt       # Arcticons CC BY-SA 4.0 attribution & notice
+│   ├── icons/                      # 17 monochrome Lucide E-Ink PNG icons (64x64)
+│   ├── LUCIDE-LICENSE.txt          # Lucide Icons ISC attribution & notice
+│   ├── BitterPro-Bold.ttf          # Bold E-Ink slab-serif font for headings & CTAs (bundled, SIL OFL 1.1)
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
 │   ├── DejaVuSans.ttf              # Secondary Unicode fallback & monospace UI font (bundled)
 │   ├── FONT-LICENSE.txt            # Bitter Pro (SIL OFL 1.1) & Bitstream Vera / DejaVu license
@@ -152,7 +153,7 @@ nuflow-epub-optimizer/
 │   └── pipeline.rs           # EPUB ZIP processing and Sigil-inspired structural validator
 └── tests/
     ├── corpus/               # 132 public-domain EPUB fixtures (3 per language × 44 langs) + CORPUS.md + LICENSE-CORPUS.md
-    ├── app_tests.rs          # Bundled font, Arcticons, 3 app icons, Polish path queue, >4-book queue, and Settings state tests
+    ├── app_tests.rs          # Bundled fonts, Lucide icons, 3 app icons, Polish path queue, >4-book queue, and Settings state tests
     ├── corpus_tests.rs       # End-to-end 132-book 44-language open-source EPUB corpus tests
     ├── css_cleanup_tests.rs  # Font removal and reflow CSS cleanup tests
     ├── html_cleanup_tests.rs # <img> alt stripping and text-node cleanup tests
@@ -167,9 +168,9 @@ nuflow-epub-optimizer/
 
 **Nuflow - EPUB Optimizer** is licensed under the [MIT License](LICENSE).
 
-The bundled `assets/BitterPro-Regular.ttf` font is licensed under the **SIL Open Font License, Version 1.1**, and `assets/DejaVuSans.ttf` is distributed under the permissive Bitstream Vera / DejaVu Fonts license; see [`assets/FONT-LICENSE.txt`](assets/FONT-LICENSE.txt).
+The bundled `assets/BitterPro-Regular.ttf` and `assets/BitterPro-Bold.ttf` fonts are licensed under the **SIL Open Font License, Version 1.1**, and `assets/DejaVuSans.ttf` is distributed under the permissive Bitstream Vera / DejaVu Fonts license; see [`assets/FONT-LICENSE.txt`](assets/FONT-LICENSE.txt).
 
-Desktop GUI icons in `assets/icons/` are sourced from **Arcticons** (`Arcticons-Team/Arcticons`) under the [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) license; see [`assets/ARCTICONS-LICENSE.txt`](assets/ARCTICONS-LICENSE.txt).
+Desktop GUI icons in `assets/icons/` are sourced from **Lucide Icons** (`lucide.dev`) under the **ISC License**; see [`assets/LUCIDE-LICENSE.txt`](assets/LUCIDE-LICENSE.txt).
 
 ## Author
 

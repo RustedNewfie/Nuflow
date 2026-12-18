@@ -28,38 +28,37 @@ enum WorkerEvent {
     Done,
 }
 
-struct ArcticonsIcons {
+struct AppIcons {
     ebook_converter: egui::TextureHandle,
     book: egui::TextureHandle,
     settings: egui::TextureHandle,
     about: egui::TextureHandle,
     add_files: egui::TextureHandle,
     clear: egui::TextureHandle,
-    image_converter: egui::TextureHandle,
     image_resizer: egui::TextureHandle,
-    fonts: egui::TextureHandle,
     layout: egui::TextureHandle,
-    clean: egui::TextureHandle,
     folder: egui::TextureHandle,
     preview: egui::TextureHandle,
     compress: egui::TextureHandle,
     translate: egui::TextureHandle,
+    sliders: egui::TextureHandle,
+    sparkles: egui::TextureHandle,
 }
 
 fn load_icon_texture(ctx: &egui::Context, name: &str, png_bytes: &[u8]) -> egui::TextureHandle {
     let decoded = image::load_from_memory(png_bytes)
-        .expect("bundled Arcticons PNG icon must decode")
+        .expect("bundled Lucide PNG icon must decode")
         .to_rgba8();
     let size = [decoded.width() as usize, decoded.height() as usize];
     let color_image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
     ctx.load_texture(
-        format!("arcticons_{name}"),
+        format!("lucide_{name}"),
         color_image,
         egui::TextureOptions::LINEAR,
     )
 }
 
-impl ArcticonsIcons {
+impl AppIcons {
     fn load(ctx: &egui::Context) -> Self {
         Self {
             ebook_converter: load_icon_texture(
@@ -80,19 +79,12 @@ impl ArcticonsIcons {
                 include_bytes!("../assets/icons/add_files.png"),
             ),
             clear: load_icon_texture(ctx, "clear", include_bytes!("../assets/icons/clear.png")),
-            image_converter: load_icon_texture(
-                ctx,
-                "image_converter",
-                include_bytes!("../assets/icons/image_converter.png"),
-            ),
             image_resizer: load_icon_texture(
                 ctx,
                 "image_resizer",
                 include_bytes!("../assets/icons/image_resizer.png"),
             ),
-            fonts: load_icon_texture(ctx, "fonts", include_bytes!("../assets/icons/fonts.png")),
             layout: load_icon_texture(ctx, "layout", include_bytes!("../assets/icons/layout.png")),
-            clean: load_icon_texture(ctx, "clean", include_bytes!("../assets/icons/clean.png")),
             folder: load_icon_texture(ctx, "folder", include_bytes!("../assets/icons/folder.png")),
             preview: load_icon_texture(
                 ctx,
@@ -108,6 +100,16 @@ impl ArcticonsIcons {
                 ctx,
                 "translate",
                 include_bytes!("../assets/icons/translate.png"),
+            ),
+            sliders: load_icon_texture(
+                ctx,
+                "sliders",
+                include_bytes!("../assets/icons/sliders.png"),
+            ),
+            sparkles: load_icon_texture(
+                ctx,
+                "sparkles",
+                include_bytes!("../assets/icons/sparkles.png"),
             ),
         }
     }
@@ -136,13 +138,46 @@ fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
     }
 }
 
-fn icon_button(
+fn secondary_icon_button(
     tex: Option<&egui::TextureHandle>,
-    label: impl Into<egui::WidgetText>,
+    label: &str,
     ui: &egui::Ui,
+    enabled: bool,
 ) -> egui::Button<'static> {
-    let img = icon_widget(tex, 15.0, icon_tint(ui));
-    egui::Button::opt_image_and_text(img, Some(label.into()))
+    let is_dark = ui.visuals().dark_mode;
+    let bg = if is_dark {
+        egui::Color32::from_rgb(0, 0, 0)
+    } else {
+        egui::Color32::from_rgb(255, 255, 255)
+    };
+    let fg = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(100)
+        } else {
+            egui::Color32::from_gray(160)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let border = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(60)
+        } else {
+            egui::Color32::from_gray(200)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let text = egui::RichText::new(label).color(fg).size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .rounding(egui::Rounding::ZERO)
 }
 
 fn primary_icon_button(
@@ -151,20 +186,95 @@ fn primary_icon_button(
     ui: &egui::Ui,
     enabled: bool,
 ) -> egui::Button<'static> {
-    let (fill, fg) = if enabled {
+    let is_dark = ui.visuals().dark_mode;
+    let (fill, fg) = if !enabled {
         (
-            ui.visuals().selection.bg_fill,
-            ui.visuals().selection.stroke.color,
+            if is_dark {
+                egui::Color32::from_gray(30)
+            } else {
+                egui::Color32::from_gray(230)
+            },
+            if is_dark {
+                egui::Color32::from_gray(100)
+            } else {
+                egui::Color32::from_gray(150)
+            },
+        )
+    } else if is_dark {
+        (
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_rgb(0, 0, 0),
         )
     } else {
-        (ui.visuals().panel_fill, ui.visuals().text_color())
+        (
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_rgb(255, 255, 255),
+        )
     };
-    let border = ui.visuals().widgets.noninteractive.fg_stroke.color;
-    let text = egui::RichText::new(label).color(fg);
-    let img = icon_widget(tex, 15.0, fg);
+    let border = if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let text = egui::RichText::new(label)
+        .color(fg)
+        .family(egui::FontFamily::Name("BitterBold".into()))
+        .size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
     egui::Button::opt_image_and_text(img, Some(text.into()))
         .fill(fill)
         .stroke(egui::Stroke::new(1.0_f32, border))
+        .rounding(egui::Rounding::ZERO)
+}
+
+fn format_toggle_button(
+    ui: &mut egui::Ui,
+    current: &mut OutputFormat,
+    target: OutputFormat,
+    label: &str,
+    tooltip: &str,
+) {
+    let is_selected = *current == target;
+    let is_dark = ui.visuals().dark_mode;
+    let (bg, fg, stroke) = if is_selected {
+        if is_dark {
+            (
+                egui::Color32::WHITE,
+                egui::Color32::BLACK,
+                egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+            )
+        } else {
+            (
+                egui::Color32::BLACK,
+                egui::Color32::WHITE,
+                egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
+            )
+        }
+    } else if is_dark {
+        (
+            egui::Color32::BLACK,
+            egui::Color32::WHITE,
+            egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+        )
+    } else {
+        (
+            egui::Color32::WHITE,
+            egui::Color32::BLACK,
+            egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
+        )
+    };
+    let text = egui::RichText::new(label)
+        .family(egui::FontFamily::Monospace)
+        .color(fg)
+        .size(12.0);
+    let btn = egui::Button::new(text)
+        .fill(bg)
+        .stroke(stroke)
+        .rounding(egui::Rounding::ZERO)
+        .min_size(egui::vec2(50.0, 22.0));
+    if ui.add(btn).on_hover_text(tooltip).clicked() {
+        *current = target;
+    }
 }
 
 fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
@@ -304,7 +414,7 @@ pub struct App {
     pub settings_status: Option<(bool, String)>,
     pub theme: types::AppTheme,
     pub app_icon: types::AppIconChoice,
-    icons: Option<ArcticonsIcons>,
+    icons: Option<AppIcons>,
     app_icon_textures: Option<[egui::TextureHandle; 3]>,
     #[cfg(target_os = "macos")]
     native_menu: Option<menu::NativeMenu>,
@@ -774,26 +884,62 @@ impl App {
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
-            "eink_bitter".into(),
+            "eink_bitter_regular".into(),
             egui::FontData::from_static(include_bytes!("../assets/BitterPro-Regular.ttf")),
+        );
+        fonts.font_data.insert(
+            "eink_bitter_bold".into(),
+            egui::FontData::from_static(include_bytes!("../assets/BitterPro-Bold.ttf")),
         );
         fonts.font_data.insert(
             "unicode".into(),
             egui::FontData::from_static(include_bytes!("../assets/DejaVuSans.ttf")),
         );
+
         let prop = fonts
             .families
             .entry(egui::FontFamily::Proportional)
             .or_default();
-        prop.insert(0, "unicode".into());
-        prop.insert(0, "eink_bitter".into());
-        fonts
+        prop.clear();
+        prop.push("eink_bitter_regular".into());
+        prop.push("unicode".into());
+
+        let bold_fam = fonts
+            .families
+            .entry(egui::FontFamily::Name("BitterBold".into()))
+            .or_default();
+        bold_fam.clear();
+        bold_fam.push("eink_bitter_bold".into());
+        bold_fam.push("unicode".into());
+
+        let mono = fonts
             .families
             .entry(egui::FontFamily::Monospace)
-            .or_default()
-            .insert(0, "unicode".into());
+            .or_default();
+        mono.insert(0, "unicode".into());
+
         cc.egui_ctx.set_fonts(fonts);
         cc.egui_ctx.style_mut(|style| {
+            style.text_styles.insert(
+                egui::TextStyle::Heading,
+                egui::FontId::new(16.0, egui::FontFamily::Name("BitterBold".into())),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Body,
+                egui::FontId::new(13.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Button,
+                egui::FontId::new(12.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Small,
+                egui::FontId::new(11.0, egui::FontFamily::Proportional),
+            );
+            style.text_styles.insert(
+                egui::TextStyle::Monospace,
+                egui::FontId::new(12.0, egui::FontFamily::Monospace),
+            );
             style.spacing.scroll.floating = false;
             style.spacing.scroll.bar_width = 10.0;
         });
@@ -817,7 +963,7 @@ impl App {
         ]);
 
         let mut app = Self {
-            icons: Some(ArcticonsIcons::load(&cc.egui_ctx)),
+            icons: Some(AppIcons::load(&cc.egui_ctx)),
             app_icon_textures,
             ..Self::default()
         };
@@ -1123,8 +1269,8 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.small("Icons:");
                     ui.hyperlink_to(
-                        "Arcticons (CC BY-SA 4.0)",
-                        "https://github.com/Arcticons-Team/Arcticons",
+                        "Lucide Icons (ISC)",
+                        "https://lucide.dev",
                     );
                 });
                 ui.add_space(4.0);
@@ -1482,13 +1628,20 @@ impl eframe::App for App {
                     draw_icon(ui, self.icons.as_ref().map(|i| &i.ebook_converter), 22.0);
                 }
                 let app_title = format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
-                ui.heading(app_title);
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(app_title)
+                            .family(egui::FontFamily::Name("BitterBold".into()))
+                            .size(16.0),
+                    ),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     if ui
-                        .add(icon_button(
+                        .add(secondary_icon_button(
                             self.icons.as_ref().map(|i| &i.about),
                             tr.btn_about,
                             ui,
+                            true,
                         ))
                         .on_hover_text(tr.tooltip_about)
                         .clicked()
@@ -1496,10 +1649,11 @@ impl eframe::App for App {
                         self.show_about = true;
                     }
                     if ui
-                        .add(icon_button(
+                        .add(secondary_icon_button(
                             self.icons.as_ref().map(|i| &i.settings),
                             tr.btn_settings,
                             ui,
+                            true,
                         ))
                         .on_hover_text(tr.tooltip_settings)
                         .clicked()
@@ -1527,7 +1681,7 @@ impl eframe::App for App {
                     ui.set_min_width(ui.available_width());
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                     ui.horizontal(|ui| {
-                        draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 16.0);
+                        draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 15.0);
                         ui.label(tr.subtitle);
                     });
                     ui.add_space(6.0);
@@ -1557,10 +1711,11 @@ impl eframe::App for App {
                         if ui
                             .add_enabled(
                                 clear_enabled,
-                                icon_button(
+                                secondary_icon_button(
                                     self.icons.as_ref().map(|i| &i.clear),
                                     tr.btn_clear_all,
                                     ui,
+                                    clear_enabled,
                                 ),
                             )
                             .on_hover_text(tr.tooltip_clear_all)
@@ -1571,7 +1726,17 @@ impl eframe::App for App {
                             self.log.clear();
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            ui.strong(format!("{} {}", self.files.len(), tr.queued_suffix));
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(format!(
+                                        "{} {}",
+                                        self.files.len(),
+                                        tr.queued_suffix
+                                    ))
+                                    .family(egui::FontFamily::Name("BitterBold".into()))
+                                    .size(12.0),
+                                ),
+                            );
                         });
                     });
 
@@ -1601,7 +1766,16 @@ impl eframe::App for App {
                                         ui.with_layout(
                                             egui::Layout::right_to_left(egui::Align::Center),
                                             |ui| {
-                                                let btn = egui::Button::new("×").small();
+                                                let btn = egui::Button::new(
+                                                    egui::RichText::new("×")
+                                                        .family(egui::FontFamily::Monospace)
+                                                        .size(12.0)
+                                                        .strong(),
+                                                )
+                                                .fill(queue_bg)
+                                                .stroke(egui::Stroke::new(1.0_f32, queue_ink))
+                                                .rounding(egui::Rounding::ZERO)
+                                                .min_size(egui::vec2(20.0, 20.0));
                                                 if ui
                                                     .add_enabled(!self.busy, btn)
                                                     .on_hover_text(tr.tooltip_remove_queue)
@@ -1615,11 +1789,15 @@ impl eframe::App for App {
                                                     ),
                                                     |ui| {
                                                         ui.add(
-                                                            egui::Label::new(format!(
-                                                                "{}. {}",
-                                                                idx + 1,
-                                                                name
-                                                            ))
+                                                            egui::Label::new(
+                                                                egui::RichText::new(format!(
+                                                                    "{}. {}",
+                                                                    idx + 1,
+                                                                    name
+                                                                ))
+                                                                .family(egui::FontFamily::Monospace)
+                                                                .size(12.0),
+                                                            )
                                                             .truncate(),
                                                         )
                                                         .on_hover_text(p.display().to_string());
@@ -1638,111 +1816,140 @@ impl eframe::App for App {
 
             ui.add_space(6.0);
             let dim_result = types::validate_dimensions_localized(&self.width, &self.height, tr);
+            let limits = if self.resize {
+                dim_result.as_ref().ok().copied()
+            } else {
+                None
+            };
+            let ready = !self.busy && !self.files.is_empty() && (!self.resize || limits.is_some());
+            let convert_ready = ready && self.output.is_some();
+
+            let settings = Settings {
+                format: self.format,
+                lossless: self.lossless,
+                quality: self.quality,
+                limits,
+                remove_fonts: self.remove_fonts,
+                drop_layout: self.drop_layout,
+                repair: self.repair,
+                clean: self.clean,
+                categories: self.categories,
+                duplicates: self.duplicates,
+                unused: self.unused,
+                grayscale: self.grayscale,
+            };
+
             ui.add_enabled_ui(!self.busy, |ui| {
                 ui.columns(2, |cols| {
                     let left_ui = &mut cols[0];
                     eink_card_frame(left_ui).show(left_ui, |ui| {
                         ui.set_min_height(340.0);
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                        let icon_gutter = 15.0 + ui.spacing().item_spacing.x;
+
+                        // Header: Sliders icon + STANDARD OPTIMIZATIONS
                         ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.image_converter), 15.0);
-                            ui.label(tr.label_output_format);
-                            egui::Frame::none()
-                                .stroke(egui::Stroke::new(
-                                    1.0_f32,
-                                    ui.visuals().widgets.noninteractive.fg_stroke.color,
-                                ))
-                                .inner_margin(egui::Margin::symmetric(5.0, 2.0))
-                                .show(ui, |ui| {
-                                    ui.horizontal(|ui| {
-                                        ui.spacing_mut().item_spacing.x = 4.0;
-                                        ui.selectable_value(
-                                            &mut self.format,
-                                            OutputFormat::Webp,
-                                            "WebP",
-                                        )
-                                        .on_hover_text(tr.tooltip_format_webp);
-                                        ui.selectable_value(
-                                            &mut self.format,
-                                            OutputFormat::Jpeg,
-                                            "JPEG",
-                                        )
-                                        .on_hover_text(tr.tooltip_format_jpeg);
-                                        ui.selectable_value(
-                                            &mut self.format,
-                                            OutputFormat::Png,
-                                            "PNG",
-                                        )
-                                        .on_hover_text(tr.tooltip_format_png);
-                                    });
-                                });
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.sliders), 15.0);
+                            let title = if self.lang == i18n::Language::Pl {
+                                "OPTYMALIZACJE STANDARDOWE"
+                            } else {
+                                "STANDARD OPTIMIZATIONS"
+                            };
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(title)
+                                        .family(egui::FontFamily::Name("BitterBold".into()))
+                                        .size(13.0),
+                                ),
+                            );
+                        });
+                        ui.add_space(6.0);
+
+                        // Format row
+                        ui.horizontal(|ui| {
+                            ui.label(egui::RichText::new(tr.label_output_format).size(12.0));
+                            format_toggle_button(
+                                ui,
+                                &mut self.format,
+                                OutputFormat::Webp,
+                                "WebP",
+                                tr.tooltip_format_webp,
+                            );
+                            format_toggle_button(
+                                ui,
+                                &mut self.format,
+                                OutputFormat::Jpeg,
+                                "JPEG",
+                                tr.tooltip_format_jpeg,
+                            );
+                            format_toggle_button(
+                                ui,
+                                &mut self.format,
+                                OutputFormat::Png,
+                                "PNG",
+                                tr.tooltip_format_png,
+                            );
                         });
 
-                        if self.format == OutputFormat::Webp {
-                            ui.horizontal(|ui| {
-                                ui.add_space(icon_gutter);
-                                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                                ui.checkbox(&mut self.lossless, tr.chk_lossless_webp)
-                                    .on_hover_text(tr.tooltip_lossless_webp);
-                            });
-                        }
-
+                        // Max size & Quality line
                         let quality_enabled = match self.format {
                             OutputFormat::Webp => !self.lossless,
                             OutputFormat::Jpeg => true,
                             OutputFormat::Png => false,
                         };
-                        let quality_label = match self.format {
-                            OutputFormat::Webp => tr.label_quality_webp,
-                            OutputFormat::Jpeg => tr.label_quality_jpeg,
-                            OutputFormat::Png => tr.label_quality_png,
-                        };
+                        ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
+                            ui.label(
+                                egui::RichText::new("Max size:")
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions);
+                            ui.add_enabled(
+                                self.resize,
+                                egui::TextEdit::singleline(&mut self.width)
+                                    .desired_width(46.0)
+                                    .font(egui::TextStyle::Monospace),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions)
+                            .on_disabled_hover_text(tr.tooltip_dimensions);
+                            ui.label(
+                                egui::RichText::new("×")
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            );
+                            ui.add_enabled(
+                                self.resize,
+                                egui::TextEdit::singleline(&mut self.height)
+                                    .desired_width(46.0)
+                                    .font(egui::TextStyle::Monospace),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions)
+                            .on_disabled_hover_text(tr.tooltip_dimensions);
+                            ui.label(
+                                egui::RichText::new("px · Quality:")
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            )
+                            .on_hover_text(tr.tooltip_quality);
                             ui.add_enabled(
                                 quality_enabled,
                                 egui::Slider::new(&mut self.quality, 1.0..=100.0)
-                                    .text(quality_label),
+                                    .show_value(true)
+                                    .step_by(1.0)
+                                    .max_decimals(0),
                             )
                             .on_hover_text(tr.tooltip_quality)
                             .on_disabled_hover_text(tr.tooltip_quality);
                         });
 
-                        ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.image_resizer), 15.0);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.resize, tr.chk_resize)
-                                .on_hover_text(tr.tooltip_resize);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
-                            ui.label(tr.label_max_width)
-                                .on_hover_text(tr.tooltip_dimensions);
-                            ui.add_enabled(
-                                self.resize,
-                                egui::TextEdit::singleline(&mut self.width).desired_width(56.),
-                            )
-                            .on_hover_text(tr.tooltip_dimensions)
-                            .on_disabled_hover_text(tr.tooltip_dimensions);
-                            ui.label(tr.label_max_height)
-                                .on_hover_text(tr.tooltip_dimensions);
-                            ui.add_enabled(
-                                self.resize,
-                                egui::TextEdit::singleline(&mut self.height).desired_width(56.),
-                            )
-                            .on_hover_text(tr.tooltip_dimensions)
-                            .on_disabled_hover_text(tr.tooltip_dimensions);
-                            ui.label(tr.unit_px);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
                             if ui
                                 .add_enabled(
                                     self.resize,
-                                    egui::Button::new(tr.btn_use_default).small(),
+                                    egui::Button::new(
+                                        egui::RichText::new(tr.btn_use_default).size(10.0),
+                                    )
+                                    .small(),
                                 )
                                 .on_hover_text(tr.tooltip_use_default)
                                 .on_disabled_hover_text(tr.tooltip_use_default)
@@ -1751,38 +1958,28 @@ impl eframe::App for App {
                                 self.width = self.default_width.to_string();
                                 self.height = self.default_height.to_string();
                             }
+                            if self.format == OutputFormat::Webp {
+                                ui.add_space(8.0);
+                                ui.checkbox(&mut self.lossless, tr.chk_lossless_webp)
+                                    .on_hover_text(tr.tooltip_lossless_webp);
+                            }
                         });
+
                         if let (true, Err(err)) = (self.resize, &dim_result) {
                             ui.colored_label(egui::Color32::from_rgb(220, 38, 38), err);
                         }
 
-                        ui.add_space(4.0);
-                        ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.duplicates, tr.chk_duplicates)
-                                .on_hover_text(tr.tooltip_duplicates);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.unused, tr.chk_unused)
-                                .on_hover_text(tr.tooltip_unused);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.add_space(icon_gutter);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.grayscale, tr.chk_grayscale)
-                                .on_hover_text(tr.tooltip_grayscale);
-                        });
+                        ui.add_space(6.0);
+                        ui.checkbox(&mut self.duplicates, tr.chk_duplicates)
+                            .on_hover_text(tr.tooltip_duplicates);
+                        ui.checkbox(&mut self.unused, tr.chk_unused)
+                            .on_hover_text(tr.tooltip_unused);
+                        ui.checkbox(&mut self.grayscale, tr.chk_grayscale)
+                            .on_hover_text(tr.tooltip_grayscale);
 
                         ui.add_space(4.0);
-                        ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.fonts), 15.0);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.remove_fonts, tr.chk_remove_fonts)
-                                .on_hover_text(tr.tooltip_remove_fonts);
-                        });
+                        ui.checkbox(&mut self.remove_fonts, tr.chk_remove_fonts)
+                            .on_hover_text(tr.tooltip_remove_fonts);
                         ui.small(tr.note_standard_cleanup);
                     });
 
@@ -1790,26 +1987,32 @@ impl eframe::App for App {
                     eink_card_frame(right_ui).show(right_ui, |ui| {
                         ui.set_min_height(340.0);
                         ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                        ui.strong(tr.heading_experimental);
-                        ui.add_space(4.0);
+
+                        // Header: Sparkles icon + EXPERIMENTAL FEATURES
                         ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.layout), 15.0);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.drop_layout, tr.chk_drop_layout)
-                                .on_hover_text(tr.tooltip_drop_layout);
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.sparkles), 15.0);
+                            let title = if self.lang == i18n::Language::Pl {
+                                "FUNKCJE EKSPERYMENTALNE"
+                            } else {
+                                "EXPERIMENTAL FEATURES"
+                            };
+                            ui.add(
+                                egui::Label::new(
+                                    egui::RichText::new(title)
+                                        .family(egui::FontFamily::Name("BitterBold".into()))
+                                        .size(13.0),
+                                ),
+                            );
                         });
-                        ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 15.0);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.repair, tr.chk_repair_html)
-                                .on_hover_text(tr.tooltip_repair_html);
-                        });
-                        ui.horizontal(|ui| {
-                            draw_icon(ui, self.icons.as_ref().map(|i| &i.clean), 15.0);
-                            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
-                            ui.checkbox(&mut self.clean, tr.chk_clean_text)
-                                .on_hover_text(tr.tooltip_clean_text);
-                        });
+                        ui.add_space(6.0);
+
+                        ui.checkbox(&mut self.drop_layout, tr.chk_drop_layout)
+                            .on_hover_text(tr.tooltip_drop_layout);
+                        ui.checkbox(&mut self.repair, tr.chk_repair_html)
+                            .on_hover_text(tr.tooltip_repair_html);
+                        ui.checkbox(&mut self.clean, tr.chk_clean_text)
+                            .on_hover_text(tr.tooltip_clean_text);
+
                         ui.indent("text_cleanup_categories", |ui| {
                             ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
                             ui.add_enabled_ui(self.clean, |ui| {
@@ -1829,6 +2032,7 @@ impl eframe::App for App {
                                 }
                             });
                         });
+
                         ui.add_space(4.0);
                         ui.small(tr.note_experimental_warning);
                     });
@@ -1836,87 +2040,70 @@ impl eframe::App for App {
 
                 ui.add_space(6.0);
                 ui.separator();
-                ui.horizontal(|ui| {
-                    if ui
-                        .add(icon_button(
-                            self.icons.as_ref().map(|i| &i.folder),
-                            tr.btn_select_output,
-                            ui,
-                        ))
-                        .on_hover_text(tr.tooltip_select_output)
-                        .clicked()
-                    {
-                        if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                            self.output = Some(p);
-                        }
-                    }
-                    ui.label(
-                        self.output
-                            .as_ref()
-                            .map(|p| p.display().to_string())
-                            .unwrap_or_else(|| tr.label_no_output_folder.into()),
-                    );
-                });
             });
 
-            let limits = if self.resize {
-                dim_result.ok()
-            } else {
-                None
-            };
-            let ready = !self.busy && !self.files.is_empty() && (!self.resize || limits.is_some());
-
-            let settings = Settings {
-                format: self.format,
-                lossless: self.lossless,
-                quality: self.quality,
-                limits,
-                remove_fonts: self.remove_fonts,
-                drop_layout: self.drop_layout,
-                repair: self.repair,
-                clean: self.clean,
-                categories: self.categories,
-                duplicates: self.duplicates,
-                unused: self.unused,
-                grayscale: self.grayscale,
-            };
-
-            ui.add_space(4.0);
+            // Bottom row:
             ui.horizontal(|ui| {
+                let out_label = self
+                    .output
+                    .as_ref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| tr.label_no_output_folder.into());
+                let folder_btn = secondary_icon_button(
+                    self.icons.as_ref().map(|i| &i.folder),
+                    &out_label,
+                    ui,
+                    !self.busy,
+                );
                 if ui
-                    .add_enabled(
-                        ready,
-                        icon_button(self.icons.as_ref().map(|i| &i.preview), tr.btn_preview, ui),
-                    )
-                    .on_hover_text(tr.tooltip_preview)
-                    .on_disabled_hover_text(tr.tooltip_preview)
+                    .add_enabled(!self.busy, folder_btn)
+                    .on_hover_text(tr.tooltip_select_output)
+                    .on_disabled_hover_text(tr.tooltip_select_output)
                     .clicked()
                 {
-                    self.start_preview(settings);
-                }
-                let convert_ready = ready && self.output.is_some();
-                if ui
-                    .add_enabled(
-                        convert_ready,
-                        primary_icon_button(
-                            self.icons.as_ref().map(|i| &i.compress),
-                            tr.btn_convert,
-                            ui,
-                            convert_ready,
-                        ),
-                    )
-                    .on_hover_text(tr.tooltip_convert)
-                    .on_disabled_hover_text(tr.tooltip_convert)
-                    .clicked()
-                {
-                    if let Some(dir) = self.output.clone() {
-                        self.start_convert(settings, dir);
+                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                        self.output = Some(p);
                     }
                 }
-                if self.busy {
-                    ui.spinner();
-                    ui.label(tr.label_processing);
-                }
+
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    let convert_btn = primary_icon_button(
+                        self.icons.as_ref().map(|i| &i.compress),
+                        tr.btn_convert,
+                        ui,
+                        convert_ready,
+                    );
+                    if ui
+                        .add_enabled(convert_ready, convert_btn)
+                        .on_hover_text(tr.tooltip_convert)
+                        .on_disabled_hover_text(tr.tooltip_convert)
+                        .clicked()
+                    {
+                        if let Some(dir) = self.output.clone() {
+                            self.start_convert(settings, dir);
+                        }
+                    }
+
+                    let preview_btn = secondary_icon_button(
+                        self.icons.as_ref().map(|i| &i.preview),
+                        tr.btn_preview,
+                        ui,
+                        ready,
+                    );
+                    if ui
+                        .add_enabled(ready, preview_btn)
+                        .on_hover_text(tr.tooltip_preview)
+                        .on_disabled_hover_text(tr.tooltip_preview)
+                        .clicked()
+                    {
+                        self.start_preview(settings);
+                    }
+
+                    if self.busy {
+                        ui.spinner();
+                        ui.label(tr.label_processing);
+                    }
+                });
             });
 
             ui.add_space(6.0);

@@ -4,6 +4,8 @@ use nuflow_epub_optimizer::{app::App, i18n, types};
 fn bundled_unicode_font_and_polish_gui_paths() {
     let bitter_bytes = include_bytes!("../assets/BitterPro-Regular.ttf");
     assert!(bitter_bytes.len() > 100_000);
+    let bitter_bold_bytes = include_bytes!("../assets/BitterPro-Bold.ttf");
+    assert!(bitter_bold_bytes.len() > 100_000);
     let sans_bytes = include_bytes!("../assets/DejaVuSans.ttf");
     assert!(sans_bytes.len() > 100_000);
     let font_license = include_str!("../assets/FONT-LICENSE.txt");
@@ -129,10 +131,10 @@ fn invalid_settings_save_preserves_prior_defaults_and_language() {
 }
 
 #[test]
-fn bundled_arcticons_png_icons_and_license() {
-    let license = include_str!("../assets/ARCTICONS-LICENSE.txt");
-    assert!(license.contains("Arcticons"));
-    assert!(license.contains("CC BY-SA 4.0"));
+fn bundled_lucide_png_icons_and_license() {
+    let lucide_license = include_str!("../assets/LUCIDE-LICENSE.txt");
+    assert!(lucide_license.contains("Lucide"));
+    assert!(lucide_license.contains("ISC License"));
 
     let icons: &[(&str, &[u8])] = &[
         (
@@ -159,6 +161,8 @@ fn bundled_arcticons_png_icons_and_license() {
         ("preview", include_bytes!("../assets/icons/preview.png")),
         ("compress", include_bytes!("../assets/icons/compress.png")),
         ("translate", include_bytes!("../assets/icons/translate.png")),
+        ("sliders", include_bytes!("../assets/icons/sliders.png")),
+        ("sparkles", include_bytes!("../assets/icons/sparkles.png")),
     ];
 
     for (name, bytes) in icons {
@@ -167,7 +171,7 @@ fn bundled_arcticons_png_icons_and_license() {
             .to_rgba8();
         assert_eq!(rgba.dimensions(), (64, 64), "{name} should be 64x64");
         let opaque_pixels = rgba.pixels().filter(|px| px[3] > 0).count();
-        assert!(opaque_pixels > 200, "{name} has too few visible pixels");
+        assert!(opaque_pixels > 150, "{name} has too few visible pixels");
     }
 }
 

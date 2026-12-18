@@ -148,7 +148,7 @@ export function EInkShowcaseView() {
                   }`}
                 />
                 <span className="font-bold text-base tracking-tight">
-                  Nuflow - EPUB Optimizer v0.9.12
+                  Nuflow - EPUB Optimizer v0.9.13
                 </span>
               </div>
               <div className="flex items-center gap-2">
