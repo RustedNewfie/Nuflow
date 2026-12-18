@@ -45,7 +45,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.14`), a native macOS desktop appli
    cd nuflow-epub-optimizer
    cargo run --release
    ```
-   Or package all three `Nuflow.app` DMGs into `dist/` (uses non-deprecated `diskutil image` on modern macOS with `hdiutil` fallback on older versions):
+   Or package all three `Nuflow.app` DMGs into `dist/` (clean warning-free packaging with modern `diskutil eject` volume unmounting):
    ```sh
    chmod +x scripts/build-universal.sh
    ./scripts/build-universal.sh
@@ -166,10 +166,11 @@ When enabled, you can toggle any combination of 5 text cleanup categories (conte
 - **Preview savings & issues (dry run)**
   - Requires at least one queued EPUB and valid dimensions (does **not** require an output folder).
   - Runs the full optimization pipeline into temporary storage and logs a compact filename-only summary (`✓ book.epub:` **`10.08→2.59 MB (+74.3%)`** `· 23 images (WebP), 19 resized, 23 img alt removed`) showing only non-zero cleanup counts, plus an indented details line when experimental text repairs/cleanups find items.
+  - Concludes with a final batch efficiency summary: `<success> out of <total> successfully converted - ` **`Saved <saved MB> (<% saved>)`** (e.g., `2 out of 2 successfully converted - Saved 12.63 MB (71.8%)`).
   - Nothing is written to your output folder during Preview.
 - **Convert, validate & save**
   - Enabled once an output folder is selected.
-  - Saves `<filename>_<format>.epub` (e.g., `MyBook_webp.epub`) into the chosen folder **only after** `validate()` passes, and logs the same compact filename-only summary (`MyBook_webp.epub`).
+  - Saves `<filename>_<format>.epub` (e.g., `MyBook_webp.epub`) into the chosen folder **only after** `validate()` passes, logging the same compact filename-only summary and concluding with the final batch efficiency summary.
   - If `<filename>_<format>.epub` already exists in the output folder (or matches the input file path), Nuflow refuses to overwrite it and logs an error for that book while continuing the rest of the batch.
 - **Copying from the console:** You can drag-select text (or press `Cmd+A` / `Cmd+C`) directly inside the console output area, or click the **Copy** button in the top-right corner of the console box to copy the full log at once.
 
@@ -224,7 +225,7 @@ Before saving any output file, Nuflow runs `pipeline::validate()`:
 - Verifies **UTF-8** validity and **XML/XHTML well-formedness** across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, `.xml`, and legacy `.html`/`.htm` (tolerating HTML void tags like `<br>`, `<img>`, `<meta>`).
 - Verifies OPF `<manifest>` ID uniqueness, a non-empty `<spine>`, valid `<itemref idref="...">` and `toc` references, valid `<meta name="cover">` and `<guide><reference>` targets, and matching image `media-type` values.
 - Scans HTML/XHTML, CSS (`url(...)`, `@import`), SVG, and NCX references (ignoring comments, `<script>` bodies, external URLs, and `#fragments`) to ensure no broken internal file links exist.
-- Nuflow's automated regression suite (**77 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, font stripping, layout cleanup, image conversion, fail-closed safety guards, UI/settings state, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
+- Nuflow's automated regression suite (**78 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, font stripping, layout cleanup, image conversion, fail-closed safety guards, UI/settings state, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
 
 > **Important:** Nuflow's built-in validator catches packaging, XML, OPF, and broken-link errors quickly, but it is **not** a substitute for full W3C/IDPF conformance testing. For publishing workflows, double-check final files with **EPUBCheck**, **Sigil**, **Calibre**, and **Apple Books**.
 

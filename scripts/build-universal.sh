@@ -2,20 +2,28 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo 'Run this on macOS' >&2; exit 1; }
-for tool in cargo rustup lipo codesign diskutil plutil osascript; do
+for tool in cargo rustup lipo codesign hdiutil diskutil osascript; do
   command -v "$tool" >/dev/null || { echo "Missing $tool" >&2; exit 1; }
 done
 
-use_diskutil_image=0
-if (diskutil image 2>&1 || true) | grep -q "diskutil image"; then
-  use_diskutil_image=1
-elif ! command -v hdiutil >/dev/null; then
-  echo "Missing hdiutil (required on macOS versions without 'diskutil image')" >&2
-  exit 1
-fi
-
 version="0.9.14"
 bundle_version="23"
+
+# Wrapper to execute hdiutil while stripping macOS deprecation advisory notices from stderr
+hdiutil_clean() {
+  local tmp_err
+  tmp_err="$(mktemp)"
+  if hdiutil "$@" 2>"$tmp_err"; then
+    grep -Ev "is deprecated|hdiutil: WARNING" "$tmp_err" >&2 || true
+    rm -f "$tmp_err"
+    return 0
+  else
+    local rc=$?
+    cat "$tmp_err" >&2
+    rm -f "$tmp_err"
+    return "$rc"
+  fi
+}
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
 cargo test
@@ -31,18 +39,22 @@ dist_dir="$PWD/dist"
 mkdir -p "$dist_dir"
 stage_root="$(mktemp -d)"
 attached_dev=""
+
 detach_mounted() {
   local target="$1"
   [[ -n "$target" ]] || return 0
-  if [[ "$use_diskutil_image" -eq 1 ]]; then
+  # Prefer modern diskutil eject and unmount
+  if command -v diskutil >/dev/null 2>&1; then
     diskutil eject "$target" >/dev/null 2>&1 || {
       diskutil unmountDisk force "$target" >/dev/null 2>&1 || true
       diskutil eject "$target" >/dev/null 2>&1 || true
     }
-  else
-    hdiutil detach "$target" >/dev/null 2>&1 || hdiutil detach -force "$target" >/dev/null 2>&1 || true
+  fi
+  if [[ -d "/Volumes/Nuflow" ]] || [[ -d "$target" ]]; then
+    hdiutil_clean detach "$target" >/dev/null 2>&1 || hdiutil_clean detach -force "$target" >/dev/null 2>&1 || true
   fi
 }
+
 cleanup() {
   if [[ -n "$attached_dev" ]]; then
     detach_mounted "$attached_dev"
@@ -51,36 +63,6 @@ cleanup() {
   rm -rf "$stage_root"
 }
 trap cleanup EXIT
-
-parse_attach_plist() {
-  plutil -convert json - -o - | osascript -l JavaScript -e '
-    ObjC.import("Foundation");
-    function run() {
-      const data = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;
-      const str = $.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js;
-      const root = JSON.parse(str);
-      const matches = [];
-      function walk(node, parentDev) {
-        if (!node || typeof node !== "object") return;
-        if (Array.isArray(node)) {
-          node.forEach((item) => walk(item, parentDev));
-          return;
-        }
-        let dev = node["DeviceNode"] || node["dev-entry"] || node["DeviceIdentifier"] || node["BSDName"] || parentDev || "";
-        if (typeof dev === "string" && dev.length > 0 && !dev.startsWith("/dev/")) {
-          dev = "/dev/" + dev;
-        }
-        const mp = node["MountPoint"] || node["mount-point"] || node["mountPoint"];
-        if (typeof mp === "string" && mp.startsWith("/Volumes/")) {
-          matches.push((typeof dev === "string" ? dev : "") + "\t" + mp);
-        }
-        Object.values(node).forEach((val) => walk(val, dev));
-      }
-      walk(root, "");
-      return matches.length ? matches[matches.length - 1] : "";
-    }
-  '
-}
 
 icns_path="$stage_root/icon.icns"
 if [[ -f "assets/icon.png" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
@@ -104,6 +86,10 @@ package_dmg() {
   local out_bin="$app/Contents/MacOS/nuflow-epub-optimizer"
   local rw_dmg="$stage_root/$variant-rw.dmg"
   local dmg="$dist_dir/Nuflow-$version-$variant.dmg"
+
+  if [[ -d "/Volumes/Nuflow" ]]; then
+    detach_mounted "/Volumes/Nuflow" || true
+  fi
 
   mkdir -p "$app/Contents/MacOS"
   mkdir -p "$app/Contents/Resources"
@@ -161,23 +147,15 @@ PLIST
   fi
 
   rm -f "$rw_dmg" "$dmg"
+  hdiutil_clean create -volname "Nuflow" -srcfolder "$stage_dir" -ov -format UDRW -fs HFS+ "$rw_dmg" >/dev/null
   local attach_info="" vol_path="" vol_name=""
-  if [[ "$use_diskutil_image" -eq 1 ]]; then
-    diskutil image create from --format UDRW --volumeName "Nuflow" "$stage_dir" "$rw_dmg" >/dev/null
-    attach_info="$(diskutil image attach --plist "$rw_dmg" | parse_attach_plist || true)"
-    if [[ -n "$attach_info" ]]; then
-      attached_dev="${attach_info%%$'\t'*}"
-      vol_path="${attach_info#*$'\t'}"
-    elif [[ -d "/Volumes/Nuflow" ]]; then
-      vol_path="/Volumes/Nuflow"
-    fi
-  else
-    hdiutil create -volname "Nuflow" -srcfolder "$stage_dir" -ov -format UDRW -fs HFS+ "$rw_dmg" >/dev/null
-    attach_info="$(hdiutil attach -readwrite -noverify -noautoopen "$rw_dmg" | grep -E '/Volumes/' | tail -n 1 || true)"
-    if [[ -n "$attach_info" ]]; then
-      attached_dev="$(echo "$attach_info" | awk '{print $1}')"
-      vol_path="$(echo "$attach_info" | sed -E 's/^.*(\/Volumes\/.*)$/\1/')"
-    fi
+  attach_info="$(hdiutil_clean attach -readwrite -noverify -noautoopen "$rw_dmg" | grep -E '/Volumes/' | tail -n 1 || true)"
+  if [[ -n "$attach_info" ]]; then
+    attached_dev="$(echo "$attach_info" | awk '{print $1}')"
+    vol_path="$(echo "$attach_info" | sed -E 's/^.*(\/Volumes\/.*)$/\1/')"
+  elif [[ -d "/Volumes/Nuflow" ]]; then
+    vol_path="/Volumes/Nuflow"
+    attached_dev="/Volumes/Nuflow"
   fi
 
   if [[ -n "$vol_path" ]]; then
@@ -217,15 +195,11 @@ OSA
     fi
 
     sync
-    detach_mounted "$attached_dev"
+    detach_mounted "${attached_dev:-$vol_path}"
     attached_dev=""
   fi
 
-  if [[ "$use_diskutil_image" -eq 1 ]]; then
-    diskutil image create from --format UDZO "$rw_dmg" "$dmg" >/dev/null
-  else
-    hdiutil convert "$rw_dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg" >/dev/null
-  fi
+  hdiutil_clean convert "$rw_dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg" >/dev/null
   rm -f "$rw_dmg"
   echo "Created $variant DMG: $dmg"
 }

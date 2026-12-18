@@ -303,12 +303,23 @@ fn resolve_rejects_external_escaping_and_malformed_uris() {
         "/root/a.png",
         "#section1",
         "images\\a.png",
-        "../../outside.png",
+        "../../../outside.png",
         "images/broken%2",
         "images/bad%ZZ.png",
+        "../..",
     ] {
         assert_eq!(resolve("OPS/text/ch1.xhtml", bad), None, "uri={bad}");
     }
+    // Traversal escaping root from 1-level deep and 0-level (root) base paths
+    assert_eq!(resolve("OPS/ch1.xhtml", "../../outside.png"), None);
+    assert_eq!(resolve("ch1.xhtml", "../outside.png"), None);
+    assert_eq!(resolve("ch1.xhtml", ".."), None);
+
+    // Traversal ascending exactly to archive root is allowed when targeting root files
+    assert_eq!(
+        resolve("OPS/text/ch1.xhtml", "../../outside.png"),
+        Some("outside.png".into())
+    );
     assert_eq!(
         resolve("OPS/text/ch1.xhtml", "../img/pic.png?size=2#top"),
         Some("OPS/img/pic.png".into())

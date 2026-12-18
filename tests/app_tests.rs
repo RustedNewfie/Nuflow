@@ -2,8 +2,8 @@ use eframe::egui::{Color32, FontFamily, FontId};
 use nuflow_epub_optimizer::{
     app::{
         build_log_layout_job, display_file_name, format_compact_log_lines, format_full_log,
-        load_app_icon_data, log_line_color, made_with_layout_job, App, LogKind, LogLine,
-        ABOUT_HEART_COLOR,
+        format_summary_log_line, load_app_icon_data, log_line_color, made_with_layout_job, App,
+        LogKind, LogLine, ABOUT_HEART_COLOR,
     },
     i18n, types,
 };
@@ -462,4 +462,45 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
         assert!(!lang.copied_log_label().trim().is_empty());
         assert_ne!(lang.copy_log_label(), lang.copied_log_label());
     }
+}
+
+#[test]
+fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings() {
+    let summary = format_summary_log_line(2, 2, 17_600_000, 4_970_000);
+    assert_eq!(summary.kind, LogKind::Success);
+    assert_eq!(
+        summary.text,
+        "2 out of 2 successfully converted - Saved 12.63 MB (71.8%)"
+    );
+    assert_eq!(
+        summary.bold_range.as_ref().map(|r| &summary.text[r.clone()]),
+        Some("Saved 12.63 MB (71.8%)")
+    );
+
+    let partial = format_summary_log_line(1, 3, 5_000_000, 2_000_000);
+    assert_eq!(partial.kind, LogKind::Success);
+    assert_eq!(
+        partial.text,
+        "1 out of 3 successfully converted - Saved 3.00 MB (60.0%)"
+    );
+
+    let zero = format_summary_log_line(0, 2, 0, 0);
+    assert_eq!(zero.kind, LogKind::Error);
+    assert_eq!(
+        zero.text,
+        "0 out of 2 successfully converted - Saved 0.00 MB (0.0%)"
+    );
+
+    let font_id = FontId::new(12.0, FontFamily::Proportional);
+    let job = build_log_layout_job(&[summary], font_id.clone(), 600.0, false);
+    assert_eq!(job.sections.len(), 2);
+    assert_eq!(job.sections[0].format.font_id, font_id);
+    assert_eq!(
+        job.sections[1].format.font_id,
+        FontId::new(12.0, FontFamily::Name("BitterBold".into()))
+    );
+    assert_eq!(
+        &job.text[job.sections[1].byte_range.clone()],
+        "Saved 12.63 MB (71.8%)"
+    );
 }

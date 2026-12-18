@@ -65,6 +65,9 @@ pub fn resolve(base: &str, uri: &str) -> Option<String> {
             _ => segments.push(seg),
         }
     }
+    if segments.is_empty() {
+        return None;
+    }
     Some(segments.join("/"))
 }
 

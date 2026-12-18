@@ -116,6 +116,39 @@ pub fn format_compact_log_lines(
     lines
 }
 
+pub fn format_summary_log_line(
+    success_count: usize,
+    total_count: usize,
+    total_orig_bytes: u64,
+    total_new_bytes: u64,
+) -> LogLine {
+    let saved_bytes = total_orig_bytes as f64 - total_new_bytes as f64;
+    let saved_mb = saved_bytes / 1e6;
+    let pct = if total_orig_bytes > 0 {
+        100.0 * saved_bytes / total_orig_bytes as f64
+    } else {
+        0.0
+    };
+
+    let prefix = format!("{success_count} out of {total_count} successfully converted - ");
+    let bold_span = format!("Saved {saved_mb:.2} MB ({pct:.1}%)");
+    let start = prefix.len();
+    let text = format!("{prefix}{bold_span}");
+    let end = text.len();
+
+    let kind = if success_count > 0 {
+        LogKind::Success
+    } else {
+        LogKind::Error
+    };
+
+    LogLine {
+        kind,
+        text,
+        bold_range: Some(start..end),
+    }
+}
+
 pub fn format_full_log(lines: &[LogLine]) -> String {
     lines
         .iter()
@@ -1240,7 +1273,11 @@ impl App {
         let tr = self.lang.tr();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        let total = files.len();
         thread::spawn(move || {
+            let mut success_count = 0;
+            let mut total_orig_bytes = 0u64;
+            let mut total_new_bytes = 0u64;
             for p in files {
                 let result = (|| -> Result<(u64, u64, Stats)> {
                     let tmp = tempfile::tempdir()?;
@@ -1249,6 +1286,9 @@ impl App {
                 })();
                 match result {
                     Ok((a, b, s)) => {
+                        success_count += 1;
+                        total_orig_bytes += a;
+                        total_new_bytes += b;
                         for line in format_compact_log_lines(
                             &p,
                             Some(a),
@@ -1269,6 +1309,15 @@ impl App {
                     }
                 }
             }
+            if total > 0 {
+                let summary_line = format_summary_log_line(
+                    success_count,
+                    total,
+                    total_orig_bytes,
+                    total_new_bytes,
+                );
+                let _ = tx.send(WorkerEvent::Log(summary_line));
+            }
             let _ = tx.send(WorkerEvent::Done);
         });
     }
@@ -1281,12 +1330,21 @@ impl App {
         let tr = self.lang.tr();
         let (tx, rx) = mpsc::channel();
         self.rx = Some(rx);
+        let total = files.len();
         thread::spawn(move || {
+            let mut success_count = 0;
+            let mut total_orig_bytes = 0u64;
+            let mut total_new_bytes = 0u64;
             for p in files {
                 let orig_bytes = p.metadata().ok().map(|m| m.len());
                 match pipeline::process(&p, settings, &dir) {
                     Ok((out, s)) => {
                         let new_bytes = out.metadata().ok().map(|m| m.len());
+                        if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
+                            total_orig_bytes += a;
+                            total_new_bytes += b;
+                        }
+                        success_count += 1;
                         for line in format_compact_log_lines(
                             &out,
                             orig_bytes,
@@ -1306,6 +1364,15 @@ impl App {
                         }));
                     }
                 }
+            }
+            if total > 0 {
+                let summary_line = format_summary_log_line(
+                    success_count,
+                    total,
+                    total_orig_bytes,
+                    total_new_bytes,
+                );
+                let _ = tx.send(WorkerEvent::Log(summary_line));
             }
             let _ = tx.send(WorkerEvent::Done);
         });
@@ -2319,7 +2386,7 @@ impl eframe::App for App {
                     .show(ui, |ui| {
                         let mut log_slice: &str = &full_log;
                         let mut layouter =
-                            |ui: &egui::Ui, _buf: &dyn egui::TextBuffer, wrap_width: f32| {
+                            |ui: &egui::Ui, _text: &str, wrap_width: f32| {
                                 let job = build_log_layout_job(
                                     log_lines,
                                     font_id.clone(),

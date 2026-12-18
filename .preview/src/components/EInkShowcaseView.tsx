@@ -36,6 +36,11 @@ export function EInkShowcaseView() {
       size: '7.52→2.38 MB (+68.4%)',
       suffix: ' · 23 images (WebP), 18 resized, 22 img alt removed',
     },
+    {
+      prefix: '2 out of 2 successfully converted - ',
+      size: 'Saved 12.63 MB (71.8%)',
+      suffix: '',
+    },
   ];
 
   const handleCopyConsole = () => {

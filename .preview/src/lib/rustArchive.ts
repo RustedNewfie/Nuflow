@@ -236,7 +236,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '10 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, made_with_layout_job, compact copyable console log, uppercase .EPUB queue, Settings reset.',
+    summary: '11 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, made_with_layout_job, compact copyable console log, conversion efficiency summary, uppercase .EPUB queue, Settings reset.',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -290,7 +290,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.14 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 77 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.9.14 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 78 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -314,13 +314,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 77 tests.',
+    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 78 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
     group: 'Manifest & Docs',
     content: buildUniversalShRaw,
-    summary: 'macOS E-Ink .dmg builder (non-deprecated diskutil image workflow, custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.14.',
+    summary: 'macOS E-Ink .dmg builder (warning-free packaging, modern diskutil eject, custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.14.',
   },
   {
     path: 'scripts/generate-corpus.py',
