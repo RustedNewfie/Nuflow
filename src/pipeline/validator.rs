@@ -2,7 +2,7 @@ use crate::{css_cleanup, resources, types::OutputFormat};
 use anyhow::{bail, Context, Result};
 use quick_xml::{
     events::{BytesStart, Event},
-    Reader,
+    Reader, XmlVersion,
 };
 use regex::Regex;
 use std::{
@@ -196,7 +196,7 @@ fn extract_css_refs(css: &str) -> Vec<String> {
 }
 
 fn attr_value_lossy(attr: &quick_xml::events::attributes::Attribute<'_>) -> String {
-    attr.unescape_value()
+    attr.normalized_value(XmlVersion::Implicit1_0)
         .map(|v| v.into_owned())
         .unwrap_or_else(|_| String::from_utf8_lossy(attr.value.as_ref()).into_owned())
 }
@@ -442,7 +442,7 @@ fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<String>> {
                 for a in e.attributes() {
                     let a = a?;
                     if a.key.local_name().as_ref() == b"full-path" {
-                        paths.push(a.unescape_value()?.into_owned());
+                        paths.push(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
                     }
                 }
             }
@@ -500,9 +500,13 @@ impl<'a> OpfValidationState<'a> {
             for a in e.attributes() {
                 let a = a?;
                 match a.key.local_name().as_ref() {
-                    b"id" => id = Some(a.unescape_value()?.into_owned()),
-                    b"href" => href = Some(a.unescape_value()?.into_owned()),
-                    b"media-type" => media = Some(a.unescape_value()?.into_owned()),
+                    b"id" => id = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned()),
+                    b"href" => {
+                        href = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
+                    }
+                    b"media-type" => {
+                        media = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
+                    }
                     _ => {}
                 }
             }
@@ -545,7 +549,7 @@ impl<'a> OpfValidationState<'a> {
             for a in e.attributes() {
                 let a = a?;
                 if a.key.local_name().as_ref() == b"idref" {
-                    idref = Some(a.unescape_value()?.into_owned());
+                    idref = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
                 }
             }
             let val = idref
@@ -561,8 +565,13 @@ impl<'a> OpfValidationState<'a> {
             for a in e.attributes() {
                 let a = a?;
                 match a.key.local_name().as_ref() {
-                    b"name" => meta_name = Some(a.unescape_value()?.into_owned()),
-                    b"content" => meta_content = Some(a.unescape_value()?.into_owned()),
+                    b"name" => {
+                        meta_name = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
+                    }
+                    b"content" => {
+                        meta_content =
+                            Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
+                    }
                     _ => {}
                 }
             }
@@ -582,7 +591,7 @@ impl<'a> OpfValidationState<'a> {
             for a in e.attributes() {
                 let a = a?;
                 if a.key.local_name().as_ref() == b"href" {
-                    let href = a.unescape_value()?.into_owned();
+                    let href = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
                     if !is_external_or_non_file_uri(&href) {
                         self.guide_hrefs.push(href);
                     }
@@ -655,7 +664,7 @@ fn validate_opf(
                     for a in e.attributes() {
                         let a = a?;
                         if a.key.local_name().as_ref() == b"toc" {
-                            let val = a.unescape_value()?.into_owned();
+                            let val = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
                             if !val.trim().is_empty() {
                                 state.spine_toc = Some(val);
                             }
