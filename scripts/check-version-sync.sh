@@ -30,6 +30,37 @@ check_contains "USER_GUIDE.md" "v$cargo_ver" "USER_GUIDE.md version reference"
 check_contains "SKILL.md" "$cargo_ver" "SKILL.md version reference"
 check_contains "CHANGELOG.md" "## [$cargo_ver]" "CHANGELOG.md release heading"
 
+if [[ -f "Cargo.lock" ]]; then
+  lock_ver="$(awk '
+    $0 == "[[package]]" { in_pkg = 1; is_root = 0; next }
+    in_pkg && $0 == "name = \"nuflow-epub-optimizer\"" { is_root = 1; next }
+    in_pkg && is_root && $0 ~ /^version = / {
+      gsub(/^version = "|"/, "", $0)
+      print
+      exit
+    }
+  ' Cargo.lock)"
+  if [[ "$lock_ver" != "$cargo_ver" ]]; then
+    echo "ERROR: Cargo.lock root version out of sync (got '$lock_ver', expected '$cargo_ver')" >&2
+    fail=1
+  fi
+fi
+
+if [[ -f "package-lock.json" ]]; then
+  pkg_lock_ok=0
+  if command -v python3 >/dev/null 2>&1; then
+    if python3 -c "import json, sys; d = json.load(open('package-lock.json')); v = sys.argv[1]; sys.exit(0 if d.get('version') == v and d.get('packages', {}).get('', {}).get('version') == v else 1)" "$cargo_ver"; then
+      pkg_lock_ok=1
+    fi
+  elif grep -Fq "\"version\": \"$cargo_ver\"" package-lock.json; then
+    pkg_lock_ok=1
+  fi
+  if [[ "$pkg_lock_ok" -ne 1 ]]; then
+    echo "ERROR: package-lock.json root version out of sync (expected '$cargo_ver')" >&2
+    fail=1
+  fi
+fi
+
 for stale in \
   "assets/ARCTICONS-LICENSE.txt" \
   "assets/icon_woodcut_halftone.png" \
@@ -47,4 +78,4 @@ if [[ "$fail" -ne 0 ]]; then
   exit 1
 fi
 
-echo "OK: version $cargo_ver synced across Cargo.toml, package.json, and docs; no stale files found."
+echo "OK: version $cargo_ver synced across Cargo.toml, Cargo.lock, package.json, package-lock.json, and docs; no stale files found."
