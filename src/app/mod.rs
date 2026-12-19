@@ -185,7 +185,8 @@ impl App {
             DEFAULT_APP_ICON_BYTES,
         ));
 
-        let app = Self {
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
+        let mut app = Self {
             icons: Some(AppIcons::load(&cc.egui_ctx)),
             app_icon_texture,
             ..Self::default()
