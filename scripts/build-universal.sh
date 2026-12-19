@@ -8,7 +8,7 @@ done
 
 version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
 [[ -n "$version" ]] || { echo "Failed to read version from Cargo.toml" >&2; exit 1; }
-bundle_version="24"
+bundle_version="25"
 
 # Wrapper to execute hdiutil while stripping macOS deprecation advisory notices from stderr
 hdiutil_clean() {

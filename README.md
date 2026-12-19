@@ -2,7 +2,7 @@
 
 A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.9.15 release status:** `v0.9.15` bumps crate, bundle (`CFBundleVersion` `24`), E-Ink `.dmg` background banner (`assets/dmg_background.png`), documentation, and `.preview/` metadata ahead of tagging `v0.9.15` on GitHub Releases, simplifies the app icon to the single default 512×512 Newfoundland dog compressing books icon (`assets/icon.png`), modularizes `src/app/` and `src/pipeline/`, adds automatic OS junk archive scrubbing and opt-in fail-closed unused CSS cleanup (borrowed from `epubkit`), completes 44-language parity via `src/i18n/extra.rs` (including localized net-growth batch summaries), removes obsolete `ARCTICONS-LICENSE.txt` and unused `i18n` fields, adds GitHub Actions macOS CI + `scripts/check-version-sync.sh`, and expands the standalone suite to **91 integration tests**. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.9.16 release status:** `v0.9.16` bumps crate, bundle (`CFBundleVersion` `25`), E-Ink `.dmg` background banner (`assets/dmg_background.png`), documentation, and `.preview/` metadata ahead of tagging `v0.9.16` on GitHub Releases; fixes the README clone URL; commits `Cargo.lock` and `package-lock.json` for reproducible builds; adds `rust-version`, `repository`, and a `[profile.release]` (`lto`, `codegen-units = 1`, `strip`) to `Cargo.toml`; splits `src/css_cleanup.rs` into `src/css_cleanup/{fonts,layout,unused,shared}.rs` behind the same public API; adds Dependabot (Cargo, npm, GitHub Actions), CI concurrency, Cargo caching, and `--locked` CI builds; and fixes pre-existing `cargo fmt` / Clippy findings so the full macOS + preview CI is green. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -53,7 +53,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 
 - **macOS** (Apple Silicon or Intel)
 - **Xcode Command Line Tools:** `xcode-select --install`
-- **Rust toolchain:** [https://rustup.rs](https://rustup.rs)
+- **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.85+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)
 - **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), and the default Newfoundland dog compressing books E-Ink app icon (`assets/icon.png`) are embedded at compile time via `include_bytes!`.
 
 ```sh
@@ -63,16 +63,16 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.9.15-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.9.15-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.9.15-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.9.16-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.9.16-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.9.16-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.15`).
+The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.16`).
 
 ## Unit and regression tests
 
@@ -88,15 +88,15 @@ The codebase includes **91 standalone integration tests** across 9 per-module fi
 - `tests/app_tests.rs` (14 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), default 512×512 E-Ink app icon (`assets/icon.png` / `load_app_icon_data`), Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, compact filename-only console logs (including non-zero OS junk & unused CSS counts) + copyable `LayoutJob` parity, conversion efficiency & net-growth/localized summary lines, asset hygiene & `Cargo.toml` ↔ `package.json` version sync, Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, and valid/invalid/reset Settings state updates.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` alongside an Ubuntu preview web lint/build job. Run checks locally on macOS before creating release `v0.9.15`:
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` (with Cargo caching and `--locked` builds) alongside an Ubuntu preview web lint/build job (`npm ci` against the committed `package-lock.json`); Dependabot (`.github/dependabot.yml`) proposes weekly Cargo/npm/GitHub Actions updates. Run checks locally on macOS before creating release `v0.9.16`:
 
 ```sh
 cargo fmt --check
-cargo check --all-targets
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo check --locked --all-targets
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 bash -n scripts/build-universal.sh scripts/check-version-sync.sh
-./scripts/check-version-sync.sh
+bash scripts/check-version-sync.sh
 ```
 
 After verifying builds, inspect representative output EPUBs with **EPUBCheck**, **Apple Books**, **Sigil**, and **Calibre**.
@@ -117,8 +117,14 @@ After verifying builds, inspect representative output EPUBs with **EPUBCheck**, 
 ```text
 Nuflow/
 ├── .github/
-│   └── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync) + web preview CI
+│   ├── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync, --locked) + web preview CI
+│   └── dependabot.yml        # Weekly Cargo/npm/GitHub Actions dependency updates
+├── .preview/                 # Web preview UI (React/Vite) mirroring the desktop app
 ├── Cargo.toml                # Defines [lib] nuflow_epub_optimizer + [[bin]] nuflow-epub-optimizer
+├── Cargo.lock                # Pinned Rust dependencies for reproducible builds
+├── package.json              # Web preview dependencies & scripts (version synced with Cargo.toml)
+├── package-lock.json         # Pinned preview dependencies for `npm ci`
+├── metadata.json             # Project metadata for preview/tooling
 ├── CHANGELOG.md
 ├── LICENSE
 ├── README.md
@@ -131,7 +137,7 @@ Nuflow/
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
 │   ├── DejaVuSans.ttf              # Secondary Unicode fallback & monospace UI font (bundled)
 │   ├── FONT-LICENSE.txt            # Bitter Pro (SIL OFL 1.1) & Bitstream Vera / DejaVu license
-│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.9.15)
+│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.9.16)
 │   └── icon.png                    # Default macOS bundle & window icon (Line-Art Squircle, 512x512)
 ├── scripts/
 │   ├── build-universal.sh          # macOS E-Ink .dmg builder reading version from Cargo.toml
@@ -155,7 +161,8 @@ Nuflow/
 │   │   └── *.rs              # 44 language modules (be, bg, ca, cs, cy, da, de, el, en, es, et, eu, fi, fil, fr, ga, gl, hr, hu, hy, id, is, it, ka, lt, lv, mk, ms, mt, nb, nl, pl, pt, ro, ru, sk, sl, sq, sr, sv, sw, tr, uk, vi)
 │   ├── imaging.rs            # WebP/JPEG/PNG encoding, resizing, 4-level E-Ink grayscale
 │   ├── html_cleanup.rs       # Standard <img> alt cleanup & experimental text-node cleanup
-│   ├── css_cleanup.rs        # Font removal, reflow CSS cleanup & opt-in unused CSS cleaner
+│   ├── css_cleanup.rs        # Facade re-exporting the CSS cleanup public API
+│   ├── css_cleanup/          # fonts.rs (embedded fonts), layout.rs (reflow CSS), unused.rs (opt-in unused CSS), shared.rs
 │   ├── resources.rs          # OS junk scrubbing, URI rewriting, cover protection & OPF sync
 │   └── pipeline/             # Modularized EPUB processor & structural validator
 │       ├── mod.rs            # ZIP processing, cleanup orchestration, atomic non-destructive save

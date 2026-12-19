@@ -2,6 +2,13 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.9.16] - 2026-12-19
+
+### Changed
+- **Version bump to `0.9.16` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, docs, `.preview/` & `assets/dmg_background.png`):** bumped release version from `0.9.15` to `0.9.16` (`CFBundleVersion` `25`), synchronized DMG packaging targets (`Nuflow-0.9.16-{universal,apple-silicon,intel}.dmg`), `README.md`, `USER_GUIDE.md`, `SKILL.md`, the `.preview/` UI and source archive (`nuflow-epub-optimizer-v0.9.16-src.zip`), and regenerated the `660×440` Bitter Pro E-Ink DMG banner to display `E-Ink Edition for macOS · v0.9.16`.
+- **Repository & CI hardening:** fixed the README clone URL (`RustedNewfie/Nuflow`), committed `Cargo.lock` and `package-lock.json` for reproducible builds, added `rust-version = "1.85"`, `repository`, and `[profile.release]` (`lto = true`, `codegen-units = 1`, `strip = true`) to `Cargo.toml`, added Dependabot (Cargo, npm, GitHub Actions), CI concurrency with Cargo caching and `--locked` builds, refreshed stale `metadata.json`, and fixed pre-existing `cargo fmt` and Clippy findings (unused import, `field_reassign_with_default`) so the full macOS + preview CI passes.
+- **CSS cleanup modularization (`src/css_cleanup.rs` → `src/css_cleanup/{fonts,layout,unused,shared}.rs`):** split the 1412-line module into embedded-font removal, unsupported-layout stripping, unused-CSS cleanup, and shared helpers behind a facade re-exporting the same public API, with no behavior changes.
+
 ## [0.9.15] - 2026-12-19
 
 ### Changed
