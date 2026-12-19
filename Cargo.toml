@@ -23,7 +23,7 @@ rfd = "0.18"
 zip = { version = "2.2", features = ["deflate"] }
 image = "0.25"
 webp = "0.3"
-quick-xml = "0.37"
+quick-xml = "0.41"
 anyhow = "1"
 tempfile = "3"
 regex = "1"
