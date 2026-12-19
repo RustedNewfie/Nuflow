@@ -126,7 +126,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.9.16 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.9.17 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
   },
   {
     path: 'src/lib.rs',
@@ -144,7 +144,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/app/mod.rs',
     group: 'Rust Modules',
     content: appModRsRaw,
-    summary: 'egui GUI shell (v0.9.16): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
+    summary: 'egui GUI shell (v0.9.17): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
   },
   {
     path: 'src/app/console.rs',
@@ -338,7 +338,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.16 (modular Rust layout, OS junk/unused CSS cleanups, 44-language parity, macOS CI, 91 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.9.17 (modular Rust layout, OS junk/unused CSS cleanups, 44-language parity, macOS CI & on-demand releases, 91 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -350,7 +350,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.9.16.',
+    summary: 'Release changelog covering v0.9.0 through v0.9.17.',
   },
   {
     path: 'LICENSE',
@@ -472,7 +472,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.9.16-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.9.17-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

@@ -2,7 +2,7 @@
 
 A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.9.16 release status:** `v0.9.16` bumps crate, bundle (`CFBundleVersion` `25`), E-Ink `.dmg` background banner (`assets/dmg_background.png`), documentation, and `.preview/` metadata ahead of tagging `v0.9.16` on GitHub Releases; fixes the README clone URL; commits `Cargo.lock` and `package-lock.json` for reproducible builds; adds `rust-version`, `repository`, and a `[profile.release]` (`lto`, `codegen-units = 1`, `strip`) to `Cargo.toml`; splits `src/css_cleanup.rs` into `src/css_cleanup/{fonts,layout,unused,shared}.rs` behind the same public API; adds Dependabot (Cargo, npm, GitHub Actions), CI concurrency, Cargo caching, and `--locked` CI builds; and fixes pre-existing `cargo fmt` / Clippy findings so the full macOS + preview CI is green. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.9.17 release status:** `v0.9.17` updates the crate, macOS bundle (`CFBundleVersion` `26`), E-Ink `.dmg` background banner (`assets/dmg_background.png`), documentation, and `.preview/` UI/archive ahead of publishing via the on-demand macOS release workflow (`.github/workflows/release.yml`, building 3 ad-hoc signed `.dmg` installers + SHA-256 checksums), building on `v0.9.16`'s Rust `1.92` / `eframe` `0.38` / `zip` `9.9` upgrades, `src/css_cleanup/` modularization, lockfiles, Dependabot, and CI hardening. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -63,16 +63,16 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.9.16-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.9.16-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.9.16-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.9.17-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.9.17-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.9.17-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.16`).
+The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.9.17`).
 
 ## Unit and regression tests
 
@@ -92,7 +92,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `
 
 For on-demand GitHub Releases, `.github/workflows/release.yml` (**Actions → Release (macOS DMGs) → Run workflow**, with optional `draft` / `prerelease` flags, or pushing a matching `v<version>` tag) re-runs all verification gates on `macos-latest`, packages all three **ad-hoc signed** installers (`Nuflow-<version>-universal.dmg`, `Nuflow-<version>-apple-silicon.dmg`, `Nuflow-<version>-intel.dmg`), generates `SHA256SUMS.txt` and per-DMG `*.dmg.sha256` checksums, and attaches all 7 assets to the GitHub Release alongside notes extracted from `CHANGELOG.md`.
 
-Run checks locally on macOS before creating release `v0.9.16`:
+Run checks locally on macOS before creating release `v0.9.17`:
 
 ```sh
 cargo fmt --check
@@ -143,7 +143,7 @@ Nuflow/
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
 │   ├── DejaVuSans.ttf              # Secondary Unicode fallback & monospace UI font (bundled)
 │   ├── FONT-LICENSE.txt            # Bitter Pro (SIL OFL 1.1) & Bitstream Vera / DejaVu license
-│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.9.16)
+│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.9.17)
 │   └── icon.png                    # Default macOS bundle & window icon (Line-Art Squircle, 512x512)
 ├── scripts/
 │   ├── build-universal.sh          # macOS E-Ink .dmg builder reading version from Cargo.toml

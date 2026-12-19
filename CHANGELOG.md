@@ -2,6 +2,13 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.9.17] - 2026-12-19
+
+### Changed
+- **Version bump to `0.9.17` (`Cargo.toml`, `package.json`, `scripts/build-universal.sh`, docs, `.preview/` & `assets/dmg_background.png`):** bumped release version from `0.9.16` to `0.9.17` (`CFBundleVersion` `26`), updated DMG packaging targets (`Nuflow-0.9.17-{universal,apple-silicon,intel}.dmg`), `README.md`, `USER_GUIDE.md`, `SKILL.md`, and the `.preview/` UI & source archive (`nuflow-epub-optimizer-v0.9.17-src.zip`), and regenerated the `660×440` Bitter Pro E-Ink DMG banner to display `E-Ink Edition for macOS · v0.9.17`.
+
+---
+
 ## [0.9.16] - 2026-12-19
 
 ### Changed

@@ -1,6 +1,6 @@
 [package]
 name = "nuflow-epub-optimizer"
-version = "0.9.16"
+version = "0.9.17"
 edition = "2021"
 rust-version = "1.92"
 description = "Batch-optimize EPUB images to WebP, JPEG, or PNG, strip embedded fonts, and clean reflow layout on macOS"
