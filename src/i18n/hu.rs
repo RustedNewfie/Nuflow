@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Alapértékek mentve",
     msg_save_failed: "Nem sikerült menteni a beállításokat",
 
-    log_saved_pct: "megtakarítás",
     log_images: "kép",
     log_resized: "átméretezve",
     log_alt_removed: "alt törölve",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "elrendezési szabály törölve",
     log_repair: "entitás javítva",
     log_cleanup: "szövegtisztítás",
-    log_image_report: "Kép- és szövegjelentés",
     log_duplicates_removed: "duplikátum törölve",
     log_unused_removed: "nem használt törölve",
     log_grayscale: "szürkeárnyalatos",
-    log_no_text_issues: "Nem található kijelölt szöveghiba",
     log_preview_failed: "Az előnézet sikertelen",
-    log_validated: "Ellenőrizve és mentve",
     log_failed: "Sikertelen",
 };

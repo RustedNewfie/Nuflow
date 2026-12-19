@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Numatytieji nustatymai išsaugoti",
     msg_save_failed: "Nepavyko išsaugoti nustatymų",
 
-    log_saved_pct: "sutaupyta",
     log_images: "vaizdų",
     log_resized: "pakeistas dydis",
     log_alt_removed: "pašalinta alt",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "pašalinta išdėstymo taisyklių",
     log_repair: "pataisyta esybių",
     log_cleanup: "teksto valymų",
-    log_image_report: "Vaizdų ir teksto ataskaita",
     log_duplicates_removed: "pašalinta dublikatų",
     log_unused_removed: "pašalinta nenaudojamų",
     log_grayscale: "pilkumo tonai",
-    log_no_text_issues: "Pasirinktų teksto klaidų nerasta",
     log_preview_failed: "Peržiūra nepavyko",
-    log_validated: "Patikrinta ir išsaugota",
     log_failed: "Nepavyko",
 };

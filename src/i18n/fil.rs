@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Na-save ang mga default",
     msg_save_failed: "Hindi ma-save ang mga setting",
 
-    log_saved_pct: "natipid",
     log_images: "larawan",
     log_resized: "binago ang sukat",
     log_alt_removed: "alt inalis",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "panuntunan ng layout inalis",
     log_repair: "entity naayos",
     log_cleanup: "paglilinis ng teksto",
-    log_image_report: "Ulat ng larawan at teksto",
     log_duplicates_removed: "kapareho inalis",
     log_unused_removed: "di-nagamit inalis",
     log_grayscale: "grayscale",
-    log_no_text_issues: "Walang napiling isyu sa teksto ang nakita",
     log_preview_failed: "Nabigo ang preview",
-    log_validated: "Na-validate at na-save",
     log_failed: "Nabigo",
 };

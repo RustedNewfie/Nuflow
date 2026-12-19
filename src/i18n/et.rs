@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Vaikeväärtused salvestatud",
     msg_save_failed: "Seadete salvestamine ebaõnnestus",
 
-    log_saved_pct: "säästetud",
     log_images: "pilti",
     log_resized: "suurust muudetud",
     log_alt_removed: "alt eemaldatud",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "paigutusreegleid eemaldatud",
     log_repair: "olemit parandatud",
     log_cleanup: "tekstipuhastust",
-    log_image_report: "Pildi- ja tekstiaruanne",
     log_duplicates_removed: "duplikaati eemaldatud",
     log_unused_removed: "kasutamata eemaldatud",
     log_grayscale: "hallskaala",
-    log_no_text_issues: "Valitud tekstiprobleeme ei leitud",
     log_preview_failed: "Eelvaade ebaõnnestus",
-    log_validated: "Valideeritud ja salvestatud",
     log_failed: "Ebaõnnestus",
 };

@@ -1,15 +1,17 @@
-use nuflow_epub_optimizer::i18n::{parse_macos_apple_languages, Language};
+use nuflow_epub_optimizer::{
+    i18n::{parse_macos_apple_languages, Language},
+    types::AppTheme,
+};
 use std::collections::HashSet;
 
 #[test]
-fn all_forty_four_languages_have_native_names_flags_and_non_empty_strings() {
+fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
     assert_eq!(Language::ALL.len(), 44);
     for lang in Language::ALL {
         assert!(!lang.native_name().is_empty());
-        assert!(!lang.flag_emoji().is_empty());
         assert_eq!(Language::from_locale(lang.code()), Some(lang));
         let t = lang.tr();
-        let all_fields: [(&str, &str); 106] = [
+        let all_fields: [(&str, &str); 102] = [
             ("menu_about", t.menu_about),
             ("menu_settings", t.menu_settings),
             ("menu_hide", t.menu_hide),
@@ -100,7 +102,6 @@ fn all_forty_four_languages_have_native_names_flags_and_non_empty_strings() {
             ("tooltip_reset_defaults", t.tooltip_reset_defaults),
             ("msg_saved_defaults", t.msg_saved_defaults),
             ("msg_save_failed", t.msg_save_failed),
-            ("log_saved_pct", t.log_saved_pct),
             ("log_images", t.log_images),
             ("log_resized", t.log_resized),
             ("log_alt_removed", t.log_alt_removed),
@@ -108,13 +109,10 @@ fn all_forty_four_languages_have_native_names_flags_and_non_empty_strings() {
             ("log_layout_removed", t.log_layout_removed),
             ("log_repair", t.log_repair),
             ("log_cleanup", t.log_cleanup),
-            ("log_image_report", t.log_image_report),
             ("log_duplicates_removed", t.log_duplicates_removed),
             ("log_unused_removed", t.log_unused_removed),
             ("log_grayscale", t.log_grayscale),
-            ("log_no_text_issues", t.log_no_text_issues),
             ("log_preview_failed", t.log_preview_failed),
-            ("log_validated", t.log_validated),
             ("log_failed", t.log_failed),
         ];
         for (field, value) in all_fields {
@@ -193,3 +191,55 @@ fn locale_aliases_whitespace_and_empty_apple_languages_edge_cases() {
         Some(Language::Ka)
     );
 }
+
+#[test]
+fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
+    for lang in Language::ALL {
+        assert!(!lang.theme_light_label().trim().is_empty(), "{lang:?}");
+        assert!(!lang.theme_dark_label().trim().is_empty(), "{lang:?}");
+        assert_eq!(AppTheme::Light.label(lang), lang.theme_light_label());
+        assert_eq!(AppTheme::Dark.label(lang), lang.theme_dark_label());
+        assert_ne!(lang.theme_light_label(), lang.theme_dark_label(), "{lang:?}");
+
+        assert!(!lang.appearance_heading().trim().is_empty(), "{lang:?}");
+        assert!(!lang.appearance_desc().trim().is_empty(), "{lang:?}");
+        assert!(
+            !lang.section_standard_optimizations().trim().is_empty(),
+            "{lang:?}"
+        );
+        assert!(
+            !lang.section_experimental_features().trim().is_empty(),
+            "{lang:?}"
+        );
+        assert!(!lang.label_max_size().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_quality_short().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_icons_credit().trim().is_empty(), "{lang:?}");
+        assert!(!lang.chk_remove_unused_css().trim().is_empty(), "{lang:?}");
+        assert!(
+            !lang.tooltip_remove_unused_css().trim().is_empty(),
+            "{lang:?}"
+        );
+        assert!(
+            !lang.log_os_artifacts_removed().trim().is_empty(),
+            "{lang:?}"
+        );
+        assert!(
+            !lang.log_unused_css_rules_removed().trim().is_empty(),
+            "{lang:?}"
+        );
+        assert!(
+            !lang.log_unused_stylesheets_removed().trim().is_empty(),
+            "{lang:?}"
+        );
+
+        let (sp, sb) = lang.format_batch_summary(2, 3, 1.25, 42.5);
+        assert!(sp.contains('2') && sp.contains('3'), "{lang:?}: {sp}");
+        assert!(sb.contains("1.25") && sb.contains("42.5"), "{lang:?}: {sb}");
+
+        let (gp, gb) = lang.format_batch_summary(1, 2, -0.50, -10.0);
+        assert!(gp.contains('1') && gp.contains('2'), "{lang:?}: {gp}");
+        assert!(gb.contains("0.50") && gb.contains("10.0"), "{lang:?}: {gb}");
+        assert_ne!(sb, gb, "{lang:?} savings vs growth should differ");
+    }
+}
+

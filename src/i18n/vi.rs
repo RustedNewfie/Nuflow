@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Đã lưu mặc định",
     msg_save_failed: "Không thể lưu cài đặt",
 
-    log_saved_pct: "tiết kiệm",
     log_images: "ảnh",
     log_resized: "đã đổi kích thước",
     log_alt_removed: "alt đã xóa",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "quy tắc bố cục đã xóa",
     log_repair: "thực thể đã sửa",
     log_cleanup: "lần dọn chữ",
-    log_image_report: "Báo cáo ảnh & văn bản",
     log_duplicates_removed: "ảnh trùng đã xóa",
     log_unused_removed: "ảnh thừa đã xóa",
     log_grayscale: "thang xám",
-    log_no_text_issues: "Không tìm thấy lỗi văn bản đã chọn",
     log_preview_failed: "Xem trước thất bại",
-    log_validated: "Đã xác thực & lưu",
     log_failed: "Thất bại",
 };

@@ -2,15 +2,22 @@ import JSZip from 'jszip';
 import cargoTomlRaw from '../../../Cargo.toml?raw';
 import libRsRaw from '../../../src/lib.rs?raw';
 import mainRsRaw from '../../../src/main.rs?raw';
-import appRsRaw from '../../../src/app.rs?raw';
+import appModRsRaw from '../../../src/app/mod.rs?raw';
+import appConsoleRsRaw from '../../../src/app/console.rs?raw';
+import appThemeRsRaw from '../../../src/app/theme.rs?raw';
+import appFlagsRsRaw from '../../../src/app/flags.rs?raw';
+import appDialogsRsRaw from '../../../src/app/dialogs.rs?raw';
+import appWorkerRsRaw from '../../../src/app/worker.rs?raw';
 import typesRsRaw from '../../../src/types.rs?raw';
 import menuRsRaw from '../../../src/menu.rs?raw';
 import imagingRsRaw from '../../../src/imaging.rs?raw';
 import htmlCleanupRsRaw from '../../../src/html_cleanup.rs?raw';
 import cssCleanupRsRaw from '../../../src/css_cleanup.rs?raw';
 import resourcesRsRaw from '../../../src/resources.rs?raw';
-import pipelineRsRaw from '../../../src/pipeline.rs?raw';
+import pipelineModRsRaw from '../../../src/pipeline/mod.rs?raw';
+import pipelineValidatorRsRaw from '../../../src/pipeline/validator.rs?raw';
 import i18nModRsRaw from '../../../src/i18n/mod.rs?raw';
+import i18nExtraRsRaw from '../../../src/i18n/extra.rs?raw';
 import appTestsRsRaw from '../../../tests/app_tests.rs?raw';
 import corpusTestsRsRaw from '../../../tests/corpus_tests.rs?raw';
 import cssCleanupTestsRsRaw from '../../../tests/css_cleanup_tests.rs?raw';
@@ -70,7 +77,6 @@ import changelogMdRaw from '../../../CHANGELOG.md?raw';
 import licenseRaw from '../../../LICENSE?raw';
 import skillMdRaw from '../../../SKILL.md?raw';
 import fontLicenseRaw from '../../../assets/FONT-LICENSE.txt?raw';
-import arcticonsLicenseRaw from '../../../assets/ARCTICONS-LICENSE.txt?raw';
 import lucideLicenseRaw from '../../../assets/LUCIDE-LICENSE.txt?raw';
 import bitterProRegularUrl from '../../../assets/BitterPro-Regular.ttf?url';
 import bitterProBoldUrl from '../../../assets/BitterPro-Bold.ttf?url';
@@ -93,12 +99,11 @@ import iconTranslateUrl from '../../../assets/icons/translate.png?url';
 import iconSlidersUrl from '../../../assets/icons/sliders.png?url';
 import iconSparklesUrl from '../../../assets/icons/sparkles.png?url';
 import iconPngUrl from '../../../assets/icon.png?url';
-import iconLineartSquircleUrl from '../../../assets/icon_lineart_squircle.png?url';
-import iconWoodcutHalftoneUrl from '../../../assets/icon_woodcut_halftone.png?url';
-import iconMinimalSilhouetteUrl from '../../../assets/icon_minimal_silhouette.png?url';
 import dmgBackgroundUrl from '../../../assets/dmg_background.png?url';
 import buildUniversalShRaw from '../../../scripts/build-universal.sh?raw';
+import checkVersionSyncShRaw from '../../../scripts/check-version-sync.sh?raw';
 import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
+import ciWorkflowYmlRaw from '../../../.github/workflows/ci.yml?raw';
 import corpusMdRaw from '../../../tests/corpus/CORPUS.md?raw';
 import licenseCorpusMdRaw from '../../../tests/corpus/LICENSE-CORPUS.md?raw';
 
@@ -120,7 +125,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.9.14 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.9.15 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
   },
   {
     path: 'src/lib.rs',
@@ -135,16 +140,46 @@ export const RUST_FILES: RustFileEntry[] = [
     summary: 'Thin binary launcher delegating to nuflow_epub_optimizer::app::run().',
   },
   {
-    path: 'src/app.rs',
+    path: 'src/app/mod.rs',
     group: 'Rust Modules',
-    content: appRsRaw,
-    summary: 'egui GUI shell (v0.9.14): Bitter Pro typography (Bold headings & titles, Regular body), Lucide icon pack, high-contrast E-Ink layout, red About heart, 44 languages.',
+    content: appModRsRaw,
+    summary: 'egui GUI shell (v0.9.15): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
+  },
+  {
+    path: 'src/app/console.rs',
+    group: 'Rust Modules',
+    content: appConsoleRsRaw,
+    summary: 'Compact filename-only console log formatting, localized net-savings/growth summaries, color palette, and selectable LayoutJob builder.',
+  },
+  {
+    path: 'src/app/theme.rs',
+    group: 'Rust Modules',
+    content: appThemeRsRaw,
+    summary: 'Dual E-Ink Light/Dark visuals, bundled Lucide icon textures, button helpers, card frame, and default 512x512 app icon loader.',
+  },
+  {
+    path: 'src/app/flags.rs',
+    group: 'Rust Modules',
+    content: appFlagsRsRaw,
+    summary: 'Painted 18x12 country/region flag renderer covering all 44 supported UI languages.',
+  },
+  {
+    path: 'src/app/dialogs.rs',
+    group: 'Rust Modules',
+    content: appDialogsRsRaw,
+    summary: 'Localized Settings & About dialogs, red heart LayoutJob (ABOUT_HEART_COLOR), and theme-aware validation messages.',
+  },
+  {
+    path: 'src/app/worker.rs',
+    group: 'Rust Modules',
+    content: appWorkerRsRaw,
+    summary: 'Unified background batch worker for Preview (dry run) and Convert modes with consistent metadata byte tracking.',
   },
   {
     path: 'src/types.rs',
     group: 'Rust Modules',
     content: typesRsRaw,
-    summary: 'AppTheme, AppIconChoice (Option 1 default), OutputFormat, Settings, Stats, dimension bounds, and settings.cfg persistence.',
+    summary: 'AppTheme, OutputFormat, Settings, Stats, dimension bounds, and settings.cfg persistence.',
   },
   {
     path: 'src/menu.rs',
@@ -168,25 +203,37 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/css_cleanup.rs',
     group: 'Rust Modules',
     content: cssCleanupRsRaw,
-    summary: 'Remove embedded fonts (default ON) and drop fixed/flex/grid layout CSS that breaks reflow.',
+    summary: 'Remove embedded fonts (default ON), drop fixed/flex/grid layout CSS, and opt-in fail-closed unused CSS cleanup.',
   },
   {
     path: 'src/resources.rs',
     group: 'Rust Modules',
     content: resourcesRsRaw,
-    summary: 'Path-aware URI rewriting, EPUB2/3 cover & guide protection, and OPF manifest reconciliation.',
+    summary: 'Automatic OS junk scrubbing, path-aware URI rewriting, EPUB2/3 cover & guide protection, and OPF manifest reconciliation.',
   },
   {
-    path: 'src/pipeline.rs',
+    path: 'src/pipeline/mod.rs',
     group: 'Rust Modules',
-    content: pipelineRsRaw,
-    summary: 'ZIP processing and Sigil-inspired EPUB validator (XML/OPF/spine/cover/broken links).',
+    content: pipelineModRsRaw,
+    summary: 'EPUB ZIP processing pipeline (OS junk scrub, image conversion, URI rewrites, cleanup, font/layout/unused CSS, OPF sync, temp validation & atomic save).',
+  },
+  {
+    path: 'src/pipeline/validator.rs',
+    group: 'Rust Modules',
+    content: pipelineValidatorRsRaw,
+    summary: 'Sigil-inspired EPUB validator (ZIP/mimetype, UTF-8, XML/XHTML well-formedness, OPF/spine/toc/cover/guide & internal links).',
   },
   {
     path: 'src/i18n/mod.rs',
     group: 'Rust Modules',
     content: i18nModRsRaw,
-    summary: '44-language registry, macOS/POSIX system locale detector, and 106-field Translations schema with tooltips.',
+    summary: '44-language registry, macOS/POSIX system locale detector, and 102-field Translations schema with tooltips.',
+  },
+  {
+    path: 'src/i18n/extra.rs',
+    group: 'Rust Modules',
+    content: i18nExtraRsRaw,
+    summary: 'Exhaustive 44-language UI helper strings (theme labels, headings, short labels, OS junk/unused CSS labels & tooltips, batch savings/growth summaries).',
   },
   { path: 'src/i18n/en.rs', group: 'Rust Modules', content: i18nEnRsRaw, summary: 'English localization strings.' },
   { path: 'src/i18n/es.rs', group: 'Rust Modules', content: i18nEsRsRaw, summary: 'Español localization strings.' },
@@ -236,7 +283,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '11 tests: BitterPro-Regular + BitterPro-Bold + DejaVuSans, FONT-LICENSE, 660x440 E-Ink DMG background, 17 Lucide icons + ISC license, 3 icons + Option 1 default, contrast invariants, made_with_layout_job, compact copyable console log, conversion efficiency summary, uppercase .EPUB queue, Settings reset.',
+    summary: '14 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 17 Lucide icons + ISC license, default app icon, contrast, red heart, compact copyable console (incl. OS junk & unused CSS), summaries, asset hygiene & version sync.',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -248,7 +295,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '6 tests: embedded font removal, partial encryption.xml, SVG <style>, @media/sticky/relative reflow CSS cleanup, quoted braces, viewport removal.',
+    summary: '10 tests: embedded font removal, reflow CSS cleanup, viewport removal, and opt-in unused CSS stylesheet/rule pruning with fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
@@ -260,7 +307,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '4 tests: 106-field 44-language translation/tooltip completeness, unique codes/hearts, and AppleLanguages/POSIX locale alias edge cases.',
+    summary: '5 tests: 102-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, and AppleLanguages/POSIX locale alias edge cases.',
   },
   {
     path: 'tests/imaging_tests.rs',
@@ -272,37 +319,37 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/pipeline_tests.rs',
     group: 'Standalone Tests',
     content: pipelineTestsRsRaw,
-    summary: '12 tests: end-to-end EPUB optimization, experimental stats, BOM/SVG/SMIL/script validation, cover ID protection, and ZIP/OPF/MIME rejections.',
+    summary: '15 tests: end-to-end EPUB optimization, auto OS junk scrubbing + opt-in unused CSS cleanup, animated GIF preservation, corrupt ZIP/missing OPF/no-overwrite guards, and validator checks.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '15 tests: multi-script URI resolution, external/escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
+    summary: '17 tests: OS junk detection & removal, multi-script URI resolution, external/escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '5 tests: OutputFormat, AppTheme/AppIconChoice keys & labels, Stats/Settings defaults, dimension bounds, and partial/corrupt prefs persistence.',
+    summary: '5 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults, dimension bounds, and partial/corrupt prefs persistence.',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.14 (E-Ink 2-column layout, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, 78 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.9.15 (modular Rust layout, OS junk/unused CSS cleanups, 44-language parity, macOS CI, 91 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
     group: 'Manifest & Docs',
     content: userGuideMdRaw,
-    summary: 'Detailed end-user guide: installation, scrollable queue, image formats, cleanups, tooltips, App Icon Style, Settings, and validation.',
+    summary: 'Detailed end-user guide: installation, scrollable queue, image formats, cleanups, tooltips, Settings, and validation.',
   },
   {
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.9.14.',
+    summary: 'Release changelog covering v0.9.0 through v0.9.15.',
   },
   {
     path: 'LICENSE',
@@ -314,19 +361,31 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting modular architecture, BitterPro Bold/Regular, Lucide icons, Option 1 default icon, dual E-Ink themes, and 78 tests.',
+    summary: 'Synchronized maintainer skill documenting modular src/app/ & src/pipeline/, OS junk/unused CSS cleanups, 102-field Translations + extra.rs, CI, and 91 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
     group: 'Manifest & Docs',
     content: buildUniversalShRaw,
-    summary: 'macOS E-Ink .dmg builder (warning-free packaging, modern diskutil eject, custom Bitter E-Ink Finder background, .icns volume icon, universal/arm64/x86_64 DMGs) for v0.9.14.',
+    summary: 'macOS E-Ink .dmg builder deriving version from Cargo.toml (warning-free packaging, diskutil eject, universal/arm64/x86_64 DMGs).',
+  },
+  {
+    path: 'scripts/check-version-sync.sh',
+    group: 'Manifest & Docs',
+    content: checkVersionSyncShRaw,
+    summary: 'Cross-file version sync and stale-asset verification script run in CI.',
   },
   {
     path: 'scripts/generate-corpus.py',
     group: 'Manifest & Docs',
     content: generateCorpusPyRaw,
     summary: 'Python generator script creating the 132 public-domain multilingual EPUB test fixtures across 44 languages.',
+  },
+  {
+    path: '.github/workflows/ci.yml',
+    group: 'Manifest & Docs',
+    content: ciWorkflowYmlRaw,
+    summary: 'GitHub Actions CI running macOS Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
   },
   {
     path: 'tests/corpus/CORPUS.md',
@@ -345,12 +404,6 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Manifest & Docs',
     content: fontLicenseRaw,
     summary: 'Bitter Pro (SIL OFL 1.1) & DejaVu Sans font licenses (both TTFs are included automatically in the ZIP).',
-  },
-  {
-    path: 'assets/ARCTICONS-LICENSE.txt',
-    group: 'Manifest & Docs',
-    content: arcticonsLicenseRaw,
-    summary: 'Arcticons CC BY-SA 4.0 license & attribution.',
   },
   {
     path: 'assets/LUCIDE-LICENSE.txt',
@@ -382,9 +435,6 @@ const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
   { path: 'assets/icons/sliders.png', url: iconSlidersUrl },
   { path: 'assets/icons/sparkles.png', url: iconSparklesUrl },
   { path: 'assets/icon.png', url: iconPngUrl },
-  { path: 'assets/icon_lineart_squircle.png', url: iconLineartSquircleUrl },
-  { path: 'assets/icon_woodcut_halftone.png', url: iconWoodcutHalftoneUrl },
-  { path: 'assets/icon_minimal_silhouette.png', url: iconMinimalSilhouetteUrl },
   { path: 'assets/dmg_background.png', url: dmgBackgroundUrl },
   ...Object.entries(corpusEpubGlob).map(([rawPath, url]) => ({
     path: rawPath.replace(/^\.\.\/\.\.\/\.\.\//, ''),
@@ -415,7 +465,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.9.14-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.9.15-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

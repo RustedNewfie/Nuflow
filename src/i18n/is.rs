@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Sjálfgefnar stillingar vistaðar",
     msg_save_failed: "Ekki tókst að vista stillingar",
 
-    log_saved_pct: "sparað",
     log_images: "myndir",
     log_resized: "minnkaðar",
     log_alt_removed: "alt fjarlægð",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "útlitsreglur fjarlægðar",
     log_repair: "tákn löguð",
     log_cleanup: "textahreinsanir",
-    log_image_report: "Mynda- og textaskýrsla",
     log_duplicates_removed: "tvítekningar fjarlægðar",
     log_unused_removed: "ónotaðar fjarlægðar",
     log_grayscale: "grátónar",
-    log_no_text_issues: "Engin valin textavandamál fundust",
     log_preview_failed: "Forskoðun mistókst",
-    log_validated: "Staðfest & vistað",
     log_failed: "Mistókst",
 };

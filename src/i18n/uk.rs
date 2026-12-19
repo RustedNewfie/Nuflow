@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Типові налаштування збережено",
     msg_save_failed: "Не вдалося зберегти налаштування",
 
-    log_saved_pct: "зекономлено",
     log_images: "зображень",
     log_resized: "зменшено",
     log_alt_removed: "img alt вилучено",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "правил верстки вилучено",
     log_repair: "сутностей виправлено",
     log_cleanup: "очищень тексту",
-    log_image_report: "Звіт про зображення й текст",
     log_duplicates_removed: "дублікатів вилучено",
     log_unused_removed: "невикористаних вилучено",
     log_grayscale: "градації сірого",
-    log_no_text_issues: "Вибраних проблем у тексті не знайдено",
     log_preview_failed: "Помилка попереднього перегляду",
-    log_validated: "Перевірено та збережено",
     log_failed: "Помилка",
 };

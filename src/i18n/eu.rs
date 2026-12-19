@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Lehenetsiak gordeta",
     msg_save_failed: "Ezin izan dira ezarpenak gorde",
 
-    log_saved_pct: "aurreztuta",
     log_images: "irudi",
     log_resized: "tamaina aldatuta",
     log_alt_removed: "alt kenduta",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "diseinu-arau kenduta",
     log_repair: "entitate konponduta",
     log_cleanup: "testu-garbiketa",
-    log_image_report: "Irudi eta testu txostena",
     log_duplicates_removed: "bikoiztu kenduta",
     log_unused_removed: "erabili gabeak kenduta",
     log_grayscale: "gris-eskala",
-    log_no_text_issues: "Ez da hautatutako testu-arazorik aurkitu",
     log_preview_failed: "Aurrebistak huts egin du",
-    log_validated: "Balidatuta eta gordeta",
     log_failed: "Huts egin du",
 };

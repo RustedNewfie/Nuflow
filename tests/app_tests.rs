@@ -2,8 +2,8 @@ use eframe::egui::{Color32, FontFamily, FontId};
 use nuflow_epub_optimizer::{
     app::{
         build_log_layout_job, display_file_name, format_compact_log_lines, format_full_log,
-        format_summary_log_line, load_app_icon_data, log_line_color, made_with_layout_job, App,
-        LogKind, LogLine, ABOUT_HEART_COLOR,
+        format_summary_log_line, format_summary_log_line_localized, load_app_icon_data,
+        log_line_color, made_with_layout_job, App, LogKind, LogLine, ABOUT_HEART_COLOR,
     },
     i18n, types,
 };
@@ -49,7 +49,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
 
     app.settings_width = "200".into();
     app.settings_height = "1280".into();
-    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::En), None, None);
+    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::En), None);
     assert!(matches!(
         &app.settings_status,
         Some((false, msg)) if msg.contains("240–4,320") && msg.contains("320–7,680")
@@ -58,7 +58,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
 
     app.settings_width = "800".into();
     app.settings_height = "9000".into();
-    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::En), None, None);
+    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::En), None);
     assert!(matches!(
         &app.settings_status,
         Some((false, msg)) if msg.contains("320–7,680")
@@ -69,19 +69,16 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
     app.settings_height = "1448".into();
     app.settings_lang = i18n::Language::Pl;
     app.settings_theme = types::AppTheme::Dark;
-    app.settings_app_icon = types::AppIconChoice::LineArtSquircle;
     app.apply_and_save_settings(
         Some(&cfg_path),
         Some(i18n::Language::Pl),
         Some(types::AppTheme::Dark),
-        Some(types::AppIconChoice::LineArtSquircle),
     );
     assert!(matches!(&app.settings_status, Some((true, _))));
     assert_eq!(app.default_width, 1024);
     assert_eq!(app.default_height, 1448);
     assert_eq!(app.lang, i18n::Language::Pl);
     assert_eq!(app.theme, types::AppTheme::Dark);
-    assert_eq!(app.app_icon, types::AppIconChoice::LineArtSquircle);
     assert_eq!(app.width, "1024");
     assert_eq!(app.height, "1448");
     assert_eq!(
@@ -91,7 +88,6 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
             default_height: 1448,
             language: Some(i18n::Language::Pl),
             theme: Some(types::AppTheme::Dark),
-            app_icon: Some(types::AppIconChoice::LineArtSquircle),
         }
     );
 }
@@ -125,13 +121,13 @@ fn invalid_settings_save_preserves_prior_defaults_and_language() {
     app.settings_width = "960".into();
     app.settings_height = "1400".into();
     app.settings_lang = i18n::Language::Fr;
-    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::Fr), None, None);
+    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::Fr), None);
     assert!(matches!(&app.settings_status, Some((true, _))));
 
     app.settings_width = "9999".into();
     app.settings_height = "100".into();
     app.settings_lang = i18n::Language::De;
-    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::De), None, None);
+    app.apply_and_save_settings(Some(&cfg_path), Some(i18n::Language::De), None);
     assert!(matches!(&app.settings_status, Some((false, _))));
     assert_eq!(app.default_width, 960);
     assert_eq!(app.default_height, 1400);
@@ -184,24 +180,11 @@ fn bundled_lucide_png_icons_and_license() {
 }
 
 #[test]
-fn bundled_eink_app_icons_and_option1_default() {
-    assert_eq!(
-        types::AppIconChoice::default(),
-        types::AppIconChoice::LineArtSquircle
-    );
-
+fn bundled_eink_default_app_icon_and_visuals() {
     let default_bytes = include_bytes!("../assets/icon.png");
-    assert_eq!(
-        default_bytes.as_slice(),
-        types::AppIconChoice::LineArtSquircle.png_bytes()
-    );
-
-    for choice in types::AppIconChoice::ALL {
-        let img = image::load_from_memory(choice.png_bytes())
-            .expect("bundled app icon option must decode");
-        assert_eq!(img.width(), 512);
-        assert_eq!(img.height(), 512);
-    }
+    let img = image::load_from_memory(default_bytes).expect("bundled default app icon must decode");
+    assert_eq!(img.width(), 512);
+    assert_eq!(img.height(), 512);
 
     let light = nuflow_epub_optimizer::app::eink_visuals(types::AppTheme::Light);
     assert_eq!(light.override_text_color, None);
@@ -258,18 +241,15 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
         Some(&cfg_path),
         Some(i18n::Language::Es),
         Some(types::AppTheme::Dark),
-        Some(types::AppIconChoice::WoodcutHalftone),
     );
     assert_eq!(app.lang, i18n::Language::Es);
     assert_eq!(app.theme, types::AppTheme::Dark);
-    assert_eq!(app.app_icon, types::AppIconChoice::WoodcutHalftone);
 
     // Simulate unsaved user edits before re-opening Settings
     app.settings_width = "1234".into();
     app.settings_height = "2345".into();
     app.settings_lang = i18n::Language::It;
     app.settings_theme = types::AppTheme::Light;
-    app.settings_app_icon = types::AppIconChoice::MinimalSilhouette;
     app.settings_status = Some((false, "stale error".into()));
 
     app.open_settings();
@@ -277,26 +257,16 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
     assert_eq!(app.settings_height, app.default_height.to_string());
     assert_eq!(app.settings_lang, i18n::Language::Es);
     assert_eq!(app.settings_theme, types::AppTheme::Dark);
-    assert_eq!(app.settings_app_icon, types::AppIconChoice::WoodcutHalftone);
     assert!(app.settings_status.is_none());
 
     // Passing lang_override = None simulates Reset Defaults (auto language on reload)
     app.settings_width = types::DEFAULT_MAX_WIDTH.to_string();
     app.settings_height = types::DEFAULT_MAX_HEIGHT.to_string();
-    app.apply_and_save_settings(
-        Some(&cfg_path),
-        None,
-        Some(types::AppTheme::Light),
-        Some(types::AppIconChoice::MinimalSilhouette),
-    );
+    app.apply_and_save_settings(Some(&cfg_path), None, Some(types::AppTheme::Light));
     assert!(matches!(&app.settings_status, Some((true, _))));
     let reloaded = types::load_saved_prefs_from(&cfg_path);
     assert_eq!(reloaded.language, None);
     assert_eq!(reloaded.theme, Some(types::AppTheme::Light));
-    assert_eq!(
-        reloaded.app_icon,
-        Some(types::AppIconChoice::MinimalSilhouette)
-    );
 }
 
 #[test]
@@ -342,11 +312,9 @@ fn made_with_layout_job_colors_only_heart_section_and_load_app_icon_data_decodes
     assert_eq!(job_plain.sections.len(), 1);
     assert_eq!(job_plain.sections[0].format.color, text_color);
 
-    for choice in types::AppIconChoice::ALL {
-        let icon = load_app_icon_data(choice);
-        assert_eq!((icon.width, icon.height), (512, 512));
-        assert_eq!(icon.rgba.len(), 512 * 512 * 4);
-    }
+    let icon = load_app_icon_data();
+    assert_eq!((icon.width, icon.height), (512, 512));
+    assert_eq!(icon.rgba.len(), 512 * 512 * 4);
 }
 
 #[test]
@@ -456,12 +424,6 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
         job_dark.sections[4].format.color,
         log_line_color(LogKind::Info, true)
     );
-
-    for lang in i18n::Language::ALL {
-        assert!(!lang.copy_log_label().trim().is_empty());
-        assert!(!lang.copied_log_label().trim().is_empty());
-        assert_ne!(lang.copy_log_label(), lang.copied_log_label());
-    }
 }
 
 #[test]
@@ -504,3 +466,134 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
         "Saved 12.63 MB (71.8%)"
     );
 }
+
+#[test]
+fn format_summary_log_line_handles_net_growth_and_localization() {
+    let grown = format_summary_log_line(2, 2, 2_000_000, 2_500_000);
+    assert_eq!(grown.kind, LogKind::Success);
+    assert_eq!(
+        grown.text,
+        "2 out of 2 successfully converted - Larger by 0.50 MB (+25.0%)"
+    );
+    assert_eq!(
+        grown.bold_range.as_ref().map(|r| &grown.text[r.clone()]),
+        Some("Larger by 0.50 MB (+25.0%)")
+    );
+
+    let pl_grown =
+        format_summary_log_line_localized(1, 2, 1_000_000, 1_250_000, i18n::Language::Pl);
+    assert_eq!(pl_grown.kind, LogKind::Success);
+    assert_eq!(
+        pl_grown.text,
+        "Pomyślnie przekonwertowano 1 z 2 - Większe o 0.25 MB (+25.0%)"
+    );
+    assert_eq!(
+        pl_grown
+            .bold_range
+            .as_ref()
+            .map(|r| &pl_grown.text[r.clone()]),
+        Some("Większe o 0.25 MB (+25.0%)")
+    );
+
+    let failed_zero = format_summary_log_line_localized(0, 1, 0, 0, i18n::Language::De);
+    assert_eq!(failed_zero.kind, LogKind::Error);
+    assert!(failed_zero.text.contains("0 von 1"));
+    assert!(failed_zero.text.contains("0.00 MB"));
+
+    let font_id = FontId::new(12.0, FontFamily::Proportional);
+    let job = build_log_layout_job(&[grown], font_id, 600.0, true);
+    assert_eq!(job.sections.len(), 2);
+    assert_eq!(
+        &job.text[job.sections[1].byte_range.clone()],
+        "Larger by 0.50 MB (+25.0%)"
+    );
+}
+
+#[test]
+fn asset_hygiene_and_cross_file_version_sync() {
+    assert!(
+        !std::path::Path::new("assets/ARCTICONS-LICENSE.txt").exists(),
+        "stale ARCTICONS-LICENSE.txt should stay deleted"
+    );
+    assert!(
+        !std::path::Path::new("assets/icon_woodcut_halftone.png").exists(),
+        "removed icon variant should stay deleted"
+    );
+    assert!(
+        !std::path::Path::new("assets/icon_minimal_silhouette.png").exists(),
+        "removed icon variant should stay deleted"
+    );
+    assert!(std::path::Path::new("assets/icon.png").exists());
+    assert!(std::path::Path::new("assets/LUCIDE-LICENSE.txt").exists());
+    assert!(std::path::Path::new("assets/FONT-LICENSE.txt").exists());
+
+    let cargo_toml = include_str!("../Cargo.toml");
+    let cargo_ver = cargo_toml
+        .lines()
+        .find_map(|l| {
+            let trimmed = l.trim();
+            trimmed
+                .strip_prefix("version = \"")
+                .and_then(|rest| rest.strip_suffix('"'))
+        })
+        .expect("Cargo.toml version must be readable");
+
+    let pkg_json = include_str!("../package.json");
+    assert!(
+        pkg_json.contains(&format!("\"version\": \"{cargo_ver}\"")),
+        "package.json version must match Cargo.toml ({cargo_ver})"
+    );
+}
+
+#[test]
+fn compact_console_log_reports_os_artifacts_and_unused_css_only_when_nonzero() {
+    let path = std::path::Path::new("/tmp/book_webp.epub");
+    let zero_stats = types::Stats {
+        images: 2,
+        ..Default::default()
+    };
+    let zero_lines = format_compact_log_lines(
+        path,
+        Some(1_000_000),
+        Some(800_000),
+        &zero_stats,
+        types::OutputFormat::Webp,
+        i18n::Language::En.tr(),
+    );
+    assert!(!zero_lines[0].text.contains("OS junk"));
+    assert!(!zero_lines[0].text.contains("unused stylesheets"));
+    assert!(!zero_lines[0].text.contains("unused CSS rules"));
+
+    let stats = types::Stats {
+        images: 2,
+        os_artifacts_removed: 3,
+        unused_stylesheets_removed: 1,
+        unused_css_rules_removed: 5,
+        ..Default::default()
+    };
+    let en_lines = format_compact_log_lines(
+        path,
+        Some(1_000_000),
+        Some(800_000),
+        &stats,
+        types::OutputFormat::Webp,
+        i18n::Language::En.tr(),
+    );
+    assert!(en_lines[0].text.contains("3 OS junk removed"));
+    assert!(en_lines[0].text.contains("1 unused stylesheets removed"));
+    assert!(en_lines[0].text.contains("5 unused CSS rules removed"));
+
+    let pl_lines = format_compact_log_lines(
+        path,
+        Some(1_000_000),
+        Some(800_000),
+        &stats,
+        types::OutputFormat::Webp,
+        i18n::Language::Pl.tr(),
+    );
+    assert!(pl_lines[0].text.contains("3 śmieci systemowe usunięte"));
+    assert!(pl_lines[0].text.contains("1 nieużywane arkusze CSS usunięte"));
+    assert!(pl_lines[0].text.contains("5 nieużywane reguły CSS usunięte"));
+}
+
+

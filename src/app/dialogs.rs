@@ -1,0 +1,295 @@
+use super::{
+    console::{log_line_color, LogKind},
+    flags::paint_flag_icon,
+    theme::{draw_icon, eink_visuals, primary_icon_button},
+    App,
+};
+use crate::{i18n, types};
+use eframe::egui;
+
+pub const ABOUT_HEART_COLOR: egui::Color32 = egui::Color32::from_rgb(220, 38, 38);
+
+pub fn made_with_layout_job(
+    label: &str,
+    font_id: egui::FontId,
+    text_color: egui::Color32,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    let normal_fmt = egui::TextFormat {
+        font_id: font_id.clone(),
+        color: text_color,
+        ..Default::default()
+    };
+    let heart_fmt = egui::TextFormat {
+        font_id,
+        color: ABOUT_HEART_COLOR,
+        ..Default::default()
+    };
+
+    let (token, found_idx) = if let Some(idx) = label.find("\u{2764}\u{FE0F}") {
+        ("\u{2764}\u{FE0F}", Some(idx))
+    } else if let Some(idx) = label.find('\u{2764}') {
+        ("\u{2764}", Some(idx))
+    } else if let Some(idx) = label.find('♥') {
+        ("♥", Some(idx))
+    } else {
+        ("", None)
+    };
+
+    if let Some(idx) = found_idx {
+        let before = &label[..idx];
+        let after = &label[idx + token.len()..];
+        if !before.is_empty() {
+            job.append(before, 0.0_f32, normal_fmt.clone());
+        }
+        job.append(token, 0.0_f32, heart_fmt);
+        if !after.is_empty() {
+            job.append(after, 0.0_f32, normal_fmt);
+        }
+    } else {
+        job.append(label, 0.0_f32, normal_fmt);
+    }
+
+    job
+}
+
+impl App {
+    pub(super) fn render_about_window(&mut self, ctx: &egui::Context) {
+        if !self.show_about {
+            return;
+        }
+        let tr = self.lang.tr();
+        let mut open = self.show_about;
+        let mut close_clicked = false;
+        egui::Window::new(tr.about_title)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.set_min_width(310.0);
+                ui.horizontal(|ui| {
+                    if let Some(handle) = self.app_icon_texture.as_ref() {
+                        let sized =
+                            egui::load::SizedTexture::new(handle.id(), egui::vec2(32.0, 32.0));
+                        ui.add(
+                            egui::Image::from_texture(sized)
+                                .fit_to_exact_size(egui::vec2(32.0, 32.0)),
+                        );
+                    } else {
+                        draw_icon(ui, self.icons.as_ref().map(|i| &i.ebook_converter), 22.0);
+                    }
+                    ui.heading("Nuflow - EPUB Optimizer");
+                });
+                let version_line = format!("{} {}", tr.label_version, env!("CARGO_PKG_VERSION"));
+                ui.label(version_line);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    ui.label(tr.label_website);
+                    ui.hyperlink_to("RustedNewfie.github.io", "https://RustedNewfie.github.io");
+                });
+                ui.horizontal(|ui| {
+                    ui.label(tr.label_email);
+                    ui.hyperlink_to("RustedNewfie@iCloud.com", "mailto:RustedNewfie@iCloud.com");
+                });
+                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.small(self.lang.label_icons_credit());
+                    ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
+                });
+                ui.add_space(4.0);
+                let body_font = ui
+                    .style()
+                    .text_styles
+                    .get(&egui::TextStyle::Body)
+                    .cloned()
+                    .unwrap_or_else(|| egui::FontId::new(13.0, egui::FontFamily::Proportional));
+                ui.label(made_with_layout_job(
+                    tr.label_made_with,
+                    body_font,
+                    ui.visuals().text_color(),
+                ));
+                ui.add_space(8.0);
+                if ui.button(tr.btn_close).clicked() {
+                    close_clicked = true;
+                }
+            });
+        self.show_about = open && !close_clicked;
+    }
+
+    pub(super) fn render_settings_window(&mut self, ctx: &egui::Context) {
+        if !self.show_settings {
+            return;
+        }
+        let tr = self.lang.tr();
+        let mut open = self.show_settings;
+        let mut close_clicked = false;
+        let mut refresh_menu = false;
+
+        egui::Window::new(tr.settings_title)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
+            .open(&mut open)
+            .show(ctx, |ui| {
+                ui.set_min_width(480.0);
+                ui.horizontal(|ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.image_resizer), 17.0);
+                    ui.heading(tr.settings_dims_heading);
+                });
+                ui.label(tr.settings_dims_desc);
+                ui.small(tr.dim_range_info);
+                ui.add_space(6.0);
+
+                ui.horizontal(|ui| {
+                    ui.label(tr.label_default_width)
+                        .on_hover_text(tr.tooltip_dimensions);
+                    let w_resp = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.settings_width).desired_width(65.),
+                        )
+                        .on_hover_text(tr.tooltip_dimensions);
+                    ui.label(tr.label_default_height)
+                        .on_hover_text(tr.tooltip_dimensions);
+                    let h_resp = ui
+                        .add(
+                            egui::TextEdit::singleline(&mut self.settings_height)
+                                .desired_width(65.),
+                        )
+                        .on_hover_text(tr.tooltip_dimensions);
+                    ui.label(tr.unit_px);
+                    if w_resp.changed() || h_resp.changed() {
+                        self.settings_status = None;
+                    }
+                });
+
+                ui.add_space(8.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.translate), 17.0);
+                    ui.heading(tr.settings_lang_heading);
+                });
+                ui.label(tr.settings_lang_desc);
+                ui.add_space(4.0);
+
+                ui.horizontal(|ui| {
+                    ui.label(tr.label_app_language)
+                        .on_hover_text(tr.tooltip_app_language);
+                    paint_flag_icon(ui, self.settings_lang);
+                    egui::ComboBox::from_id_salt("app_language_combo")
+                        .width(210.0)
+                        .height(260.0)
+                        .selected_text(self.settings_lang.native_name())
+                        .show_ui(ui, |ui| {
+                            for candidate in i18n::Language::ALL {
+                                let selected = self.settings_lang == candidate;
+                                let clicked = ui
+                                    .horizontal(|ui| {
+                                        paint_flag_icon(ui, candidate);
+                                        ui.selectable_label(selected, candidate.native_name())
+                                            .clicked()
+                                    })
+                                    .inner;
+                                if clicked && self.settings_lang != candidate {
+                                    self.settings_lang = candidate;
+                                    self.lang = candidate;
+                                    self.settings_status = None;
+                                    refresh_menu = true;
+                                }
+                            }
+                        })
+                        .response
+                        .on_hover_text(tr.tooltip_app_language);
+                });
+
+                ui.add_space(8.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.layout), 17.0);
+                    ui.heading(self.settings_lang.appearance_heading());
+                });
+                ui.label(self.settings_lang.appearance_desc());
+                ui.add_space(4.0);
+
+                ui.horizontal(|ui| {
+                    for candidate in types::AppTheme::ALL {
+                        let selected = self.settings_theme == candidate;
+                        if ui
+                            .selectable_label(selected, candidate.label(self.settings_lang))
+                            .clicked()
+                            && self.settings_theme != candidate
+                        {
+                            self.settings_theme = candidate;
+                            self.theme = candidate;
+                            ctx.set_visuals(eink_visuals(candidate));
+                            self.settings_status = None;
+                        }
+                    }
+                });
+
+                ui.add_space(6.0);
+                let live_check = types::validate_dimensions_localized(
+                    &self.settings_width,
+                    &self.settings_height,
+                    self.lang.tr(),
+                );
+                let is_dark = self.theme.is_dark();
+                if let Err(err) = &live_check {
+                    ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
+                } else if let Some((ok, msg)) = &self.settings_status {
+                    let kind = if *ok {
+                        LogKind::Success
+                    } else {
+                        LogKind::Error
+                    };
+                    ui.colored_label(log_line_color(kind, is_dark), msg);
+                }
+
+                ui.add_space(8.0);
+                ui.horizontal(|ui| {
+                    if ui
+                        .add(primary_icon_button(
+                            None,
+                            self.lang.tr().btn_save_default,
+                            ui,
+                            true,
+                        ))
+                        .on_hover_text(self.lang.tr().tooltip_save_default)
+                        .clicked()
+                    {
+                        self.apply_and_save_settings(
+                            None,
+                            Some(self.settings_lang),
+                            Some(self.settings_theme),
+                        );
+                        ctx.set_visuals(eink_visuals(self.theme));
+                        refresh_menu = true;
+                    }
+                    if ui
+                        .button(self.lang.tr().btn_reset_defaults)
+                        .on_hover_text(self.lang.tr().tooltip_reset_defaults)
+                        .clicked()
+                    {
+                        self.settings_width = types::DEFAULT_MAX_WIDTH.to_string();
+                        self.settings_height = types::DEFAULT_MAX_HEIGHT.to_string();
+                        self.settings_theme = types::AppTheme::Light;
+                        self.theme = types::AppTheme::Light;
+                        ctx.set_visuals(eink_visuals(types::AppTheme::Light));
+                        self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
+                        refresh_menu = true;
+                    }
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        if ui.button(self.lang.tr().btn_close).clicked() {
+                            close_clicked = true;
+                        }
+                    });
+                });
+            });
+
+        if refresh_menu {
+            self.refresh_native_menu(ctx);
+        }
+
+        self.show_settings = open && !close_clicked;
+    }
+}

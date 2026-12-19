@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Standarder lagret",
     msg_save_failed: "Kunne ikke lagre innstillinger",
 
-    log_saved_pct: "spart",
     log_images: "bilder",
     log_resized: "skalert",
     log_alt_removed: "alt fjernet",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "layoutregler fjernet",
     log_repair: "entiteter reparert",
     log_cleanup: "tekstoppryddinger",
-    log_image_report: "Bilde- & tekstrapport",
     log_duplicates_removed: "duplikater fjernet",
     log_unused_removed: "ubrukte fjernet",
     log_grayscale: "gråskala",
-    log_no_text_issues: "Ingen valgte tekstproblemer funnet",
     log_preview_failed: "Forhåndsvisning feilet",
-    log_validated: "Validert & lagret",
     log_failed: "Feilet",
 };

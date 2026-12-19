@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Noklusējumi saglabāti",
     msg_save_failed: "Neizdevās saglabāt iestatījumus",
 
-    log_saved_pct: "ietaupīts",
     log_images: "attēli",
     log_resized: "mērogoti",
     log_alt_removed: "alt noņemti",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "izkārtojuma kārtulas noņemtas",
     log_repair: "entītijas salabotas",
     log_cleanup: "teksta tīrīšanas",
-    log_image_report: "Attēlu un teksta atskaite",
     log_duplicates_removed: "dublikāti noņemti",
     log_unused_removed: "neizmantotie noņemti",
     log_grayscale: "pelēktoņi",
-    log_no_text_issues: "Atlasītās teksta problēmas netika atrastas",
     log_preview_failed: "Priekšskatījums neizdevās",
-    log_validated: "Validēts un saglabāts",
     log_failed: "Neizdevās",
 };

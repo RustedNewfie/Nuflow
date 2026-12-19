@@ -2,7 +2,7 @@ use nuflow_epub_optimizer::{
     i18n::Language,
     types::{
         default_settings_path, load_saved_prefs_from, save_prefs_to, validate_dimensions,
-        AppIconChoice, AppPrefs, AppTheme, OutputFormat, Settings, Stats, DIMENSION_RANGE_INFO,
+        AppPrefs, AppTheme, OutputFormat, Settings, Stats, DIMENSION_RANGE_INFO,
     },
 };
 
@@ -41,32 +41,15 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
     let cfg_path = tmp.path().join("prefs").join("settings.cfg");
     let pl_tr = Language::Pl.tr();
 
-    assert_eq!(AppIconChoice::default(), AppIconChoice::LineArtSquircle);
     assert_eq!(load_saved_prefs_from(&cfg_path), AppPrefs::default());
 
-    let err_low_w = save_prefs_to(
-        &cfg_path,
-        "239",
-        "1280",
-        Some(Language::Pl),
-        None,
-        None,
-        pl_tr,
-    )
-    .unwrap_err();
+    let err_low_w = save_prefs_to(&cfg_path, "239", "1280", Some(Language::Pl), None, pl_tr)
+        .unwrap_err();
     assert!(err_low_w.contains("240–4,320"));
     assert!(!cfg_path.exists());
 
-    let err_high_h = save_prefs_to(
-        &cfg_path,
-        "800",
-        "7681",
-        Some(Language::Pl),
-        None,
-        None,
-        pl_tr,
-    )
-    .unwrap_err();
+    let err_high_h = save_prefs_to(&cfg_path, "800", "7681", Some(Language::Pl), None, pl_tr)
+        .unwrap_err();
     assert!(err_high_h.contains("320–7,680"));
     assert!(!cfg_path.exists());
 
@@ -76,7 +59,6 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
         "1448",
         Some(Language::Pl),
         Some(AppTheme::Dark),
-        Some(AppIconChoice::MinimalSilhouette),
         pl_tr,
     )
     .unwrap();
@@ -87,12 +69,11 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
             default_height: 1448,
             language: Some(Language::Pl),
             theme: Some(AppTheme::Dark),
-            app_icon: Some(AppIconChoice::MinimalSilhouette),
         }
     );
     assert_eq!(load_saved_prefs_from(&cfg_path), saved);
 
-    // Corrupted or out-of-range dimensions and unknown options must fall back safely
+    // Corrupted or out-of-range dimensions and unknown/legacy options must fall back safely
     std::fs::write(
         &cfg_path,
         "default_width=100\ndefault_height=9000\nlanguage=zz\ntheme=invalid\napp_icon=nope\n",
@@ -129,7 +110,7 @@ fn output_format_metadata_and_path_matching() {
 }
 
 #[test]
-fn app_theme_and_icon_choice_keys_and_localized_labels() {
+fn app_theme_keys_and_localized_labels() {
     assert_eq!(AppTheme::from_key("light"), Some(AppTheme::Light));
     assert_eq!(AppTheme::from_key(" paper "), Some(AppTheme::Light));
     assert_eq!(AppTheme::from_key("WHITE"), Some(AppTheme::Light));
@@ -142,32 +123,6 @@ fn app_theme_and_icon_choice_keys_and_localized_labels() {
     assert_eq!(AppTheme::Light.as_str(), "light");
     assert_eq!(AppTheme::Dark.as_str(), "dark");
 
-    assert_eq!(
-        AppIconChoice::from_key("1"),
-        Some(AppIconChoice::LineArtSquircle)
-    );
-    assert_eq!(
-        AppIconChoice::from_key("squircle"),
-        Some(AppIconChoice::LineArtSquircle)
-    );
-    assert_eq!(
-        AppIconChoice::from_key("2"),
-        Some(AppIconChoice::WoodcutHalftone)
-    );
-    assert_eq!(
-        AppIconChoice::from_key("LINOCUT"),
-        Some(AppIconChoice::WoodcutHalftone)
-    );
-    assert_eq!(
-        AppIconChoice::from_key("3"),
-        Some(AppIconChoice::MinimalSilhouette)
-    );
-    assert_eq!(
-        AppIconChoice::from_key("silhouette"),
-        Some(AppIconChoice::MinimalSilhouette)
-    );
-    assert_eq!(AppIconChoice::from_key("unknown"), None);
-
     for lang in [
         Language::En,
         Language::Pl,
@@ -177,13 +132,6 @@ fn app_theme_and_icon_choice_keys_and_localized_labels() {
         Language::Uk,
     ] {
         assert_ne!(AppTheme::Light.label(lang), AppTheme::Dark.label(lang));
-        let labels: Vec<&str> = AppIconChoice::ALL
-            .into_iter()
-            .map(|c| c.label(lang))
-            .collect();
-        assert_ne!(labels[0], labels[1]);
-        assert_ne!(labels[1], labels[2]);
-        assert_ne!(labels[0], labels[2]);
     }
 }
 
@@ -229,7 +177,6 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
             default_height: 1280,
             language: Some(Language::De),
             theme: Some(AppTheme::Dark),
-            app_icon: Some(AppIconChoice::WoodcutHalftone),
         }
     );
 

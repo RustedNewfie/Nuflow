@@ -914,3 +914,166 @@ fn validate_rejects_wrong_xml_root_bad_image_mime_too_few_entries_and_unsafe_zip
     std::fs::create_dir_all(&out_dir).unwrap();
     assert!(process(&unsafe_zip, Settings::default(), &out_dir).is_err());
 }
+
+#[test]
+fn process_rejects_corrupt_zip_missing_opf_and_preserves_existing_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // 1. Corrupt ZIP payload
+    let corrupt = tmp.path().join("corrupt.epub");
+    std::fs::write(&corrupt, b"not a valid zip archive").unwrap();
+    assert!(validate(&corrupt, OutputFormat::Webp).is_err());
+    assert!(process(&corrupt, Settings::default(), &out_dir).is_err());
+
+    // 2. Missing OPF package document referenced by container.xml
+    let missing_opf = tmp.path().join("missing_opf.epub");
+    write_custom_epub(
+        &missing_opf,
+        &[(
+            "OEBPS/ch1.xhtml",
+            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>orphan</p></body></html>"#,
+        )],
+    );
+    assert!(validate(&missing_opf, OutputFormat::Webp).is_err());
+    assert!(process(&missing_opf, Settings::default(), &out_dir).is_err());
+
+    // 3. Existing output file must never be clobbered
+    let valid = tmp.path().join("book.epub");
+    build_synthetic_epub(&valid);
+    let existing_out = out_dir.join("book_webp.epub");
+    std::fs::write(&existing_out, b"SENTINEL_DO_NOT_OVERWRITE").unwrap();
+    assert!(process(&valid, Settings::default(), &out_dir).is_err());
+    assert_eq!(
+        std::fs::read(&existing_out).unwrap(),
+        b"SENTINEL_DO_NOT_OVERWRITE"
+    );
+}
+
+#[test]
+fn process_converts_animated_gif_preserving_first_frame() {
+    // Valid 2x2 2-frame animated GIF89a: frame 0 solid red (255,0,0), frame 1 solid blue (0,0,255)
+    let animated_gif: &[u8] = &[
+        0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x02, 0x00, 0x02, 0x00, 0x80, 0x00, 0x00,
+        0xFF, 0x00, 0x00, 0x00, 0x00, 0xFF,
+        0x21, 0xFF, 0x0B, 0x4E, 0x45, 0x54, 0x53, 0x43, 0x41, 0x50, 0x45, 0x32, 0x2E, 0x30,
+        0x03, 0x01, 0x00, 0x00, 0x00,
+        0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00,
+        0x02, 0x00, 0x02, 0x00, 0x00, 0x02, 0x03, 0x04, 0x80, 0x02, 0x00,
+        0x21, 0xF9, 0x04, 0x04, 0x0A, 0x00, 0x00, 0x00, 0x2C, 0x00, 0x00, 0x00, 0x00,
+        0x02, 0x00, 0x02, 0x00, 0x00, 0x02, 0x03, 0x4C, 0x92, 0x02, 0x00,
+        0x3B,
+    ];
+
+    let tmp = tempfile::tempdir().unwrap();
+    let src_epub = tmp.path().join("anim.epub");
+    write_custom_epub(
+        &src_epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="g1" href="img/anim.gif" media-type="image/gif"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/anim.gif" alt="anim.gif"/></body></html>"#,
+            ),
+            ("OEBPS/img/anim.gif", animated_gif),
+        ],
+    );
+
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        ..Default::default()
+    };
+    let (out_epub, stats) = process(&src_epub, settings, &out_dir).unwrap();
+    assert_eq!(stats.images, 1);
+    assert_eq!(stats.alt_stripped, 1);
+
+    let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+    let mut png_bytes = Vec::new();
+    zip.by_name("OEBPS/img/anim.png")
+        .unwrap()
+        .read_to_end(&mut png_bytes)
+        .unwrap();
+    let rgba = image::load_from_memory(&png_bytes).unwrap().to_rgba8();
+    assert_eq!(rgba.dimensions(), (2, 2));
+    assert_eq!(rgba.get_pixel(0, 0).0, [255, 0, 0, 255]);
+}
+
+#[test]
+fn process_auto_scrubs_os_artifacts_and_applies_opt_in_unused_css_cleanup() {
+    let png = tiny_png(30, 120, 200, 255);
+    let tmp = tempfile::tempdir().unwrap();
+    let src_epub = tmp.path().join("dirty.epub");
+    write_custom_epub(
+        &src_epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest>
+  <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="i1" href="img/cover.png" media-type="image/png"/>
+  <item id="s1" href="styles/main.css" media-type="text/css"/>
+  <item id="s2" href="styles/orphan.css" media-type="text/css"/>
+  <item id="junk" href="img/._cover.png" media-type="image/png"/>
+</manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="styles/main.css"/></head><body><p class="active">Hello</p><img src="img/cover.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/cover.png", &png),
+            ("OEBPS/img/._cover.png", b"CORRUPT_APPLEDOUBLE_BYTES"),
+            ("OEBPS/.DS_Store", b"dsstore"),
+            ("__MACOSX/OEBPS/._ch1.xhtml", b"appledouble"),
+            ("OEBPS/Thumbs.db", b"thumbs"),
+            (
+                "OEBPS/styles/main.css",
+                br#".active { color: #000; } .unused { color: red; }"#,
+            ),
+            ("OEBPS/styles/orphan.css", br#".orphan { display: none; }"#),
+        ],
+    );
+
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        remove_unused_css: true,
+        ..Default::default()
+    };
+    let (out_epub, stats) = process(&src_epub, settings, &out_dir).unwrap();
+    assert_eq!(stats.images, 1);
+    assert_eq!(stats.os_artifacts_removed, 4);
+    assert_eq!(stats.unused_stylesheets_removed, 1);
+    assert_eq!(stats.unused_css_rules_removed, 1);
+
+    let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+    assert!(zip.by_name("OEBPS/img/._cover.png").is_err());
+    assert!(zip.by_name("OEBPS/.DS_Store").is_err());
+    assert!(zip.by_name("__MACOSX/OEBPS/._ch1.xhtml").is_err());
+    assert!(zip.by_name("OEBPS/Thumbs.db").is_err());
+    assert!(zip.by_name("OEBPS/styles/orphan.css").is_err());
+
+    let mut main_css = String::new();
+    zip.by_name("OEBPS/styles/main.css")
+        .unwrap()
+        .read_to_string(&mut main_css)
+        .unwrap();
+    assert!(main_css.contains(".active"));
+    assert!(!main_css.contains(".unused"));
+
+    let mut opf = String::new();
+    zip.by_name("OEBPS/package.opf")
+        .unwrap()
+        .read_to_string(&mut opf)
+        .unwrap();
+    assert!(!opf.contains("id=\"junk\""));
+    assert!(!opf.contains("id=\"s2\""));
+}
+
+

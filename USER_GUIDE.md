@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.9.14`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.9.15`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
@@ -33,13 +33,13 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.14`), a native macOS desktop appli
 ## 2. Installation & Launching on macOS
 
 ### Option A: Using a Pre-Built `.dmg` Installer
-1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.14-universal.dmg`, `Nuflow-0.9.14-apple-silicon.dmg`, or `Nuflow-0.9.14-intel.dmg` for macOS 11.0+).
-2. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.14`) and drag `Nuflow.app` across the arrow into the `Applications` box.
+1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.15-universal.dmg`, `Nuflow-0.9.15-apple-silicon.dmg`, or `Nuflow-0.9.15-intel.dmg` for macOS 11.0+).
+2. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.15`) and drag `Nuflow.app` across the arrow into the `Applications` box.
 3. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust** ([https://rustup.rs](https://rustup.rs)).
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.14-universal.dmg`, `Nuflow-0.9.14-apple-silicon.dmg`, `Nuflow-0.9.14-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.15-universal.dmg`, `Nuflow-0.9.15-apple-silicon.dmg`, `Nuflow-0.9.15-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/nuflow-epub-optimizer.git
    cd nuflow-epub-optimizer
@@ -132,8 +132,8 @@ Many EPUBs bundle megabytes of `.ttf` / `.otf` / `.woff` / `.woff2` fonts that o
 
 > Tip: Uncheck this option per batch if you are optimizing a book with essential custom icon fonts, phonetics, or decorative scripts.
 
-### Automatic `<img>` `alt` cleanup *(Always ON)*
-During every conversion, Nuflow scans all `.html`, `.xhtml`, and `.htm` files and strips `alt="..."` attributes from `<img>` tags (removing stale filenames like `alt="cover.png"` or `alt="image.jpg"` that some converters insert) while keeping `src`, `style`, `class`, `id`, `data-*`, comments, and scripts intact.
+### Automatic OS junk & `<img>` `alt` cleanup *(Always ON)*
+During every conversion, Nuflow automatically removes OS-generated junk entries from the EPUB archive (`__MACOSX/`, `.DS_Store`, AppleDouble `._*` files, `Thumbs.db`, and `desktop.ini`, matched case-insensitively) plus any stray OPF manifest items pointing to them before decoding images. It also scans all `.html`, `.xhtml`, and `.htm` files and strips `alt="..."` attributes from `<img>` tags (removing stale filenames like `alt="cover.png"` or `alt="image.jpg"` that some converters insert) while keeping `src`, `style`, `class`, `id`, `data-*`, comments, and scripts intact.
 
 ---
 
@@ -147,6 +147,11 @@ Useful for poorly converted fixed-layout or web-scraped EPUBs that clip text or 
 - Strips `display: flex` / `display: grid` (including `-webkit-flex` / `-ms-flexbox` / `inline-flex` / `inline-grid`) and related flex/grid/gap properties.
 - Removes fixed-pixel `<meta name="viewport">` tags and changes OPF `<meta property="rendition:layout">pre-paginated</meta>` to `reflowable`.
 - Preserves body typography (`line-height`, `margin`, `padding`, `text-indent`, colors) and leaves chapters and navigation (`nav` / `ncx`) untouched.
+
+### Remove unused CSS rules & stylesheets
+Conservatively cleans dead CSS from static EPUBs (skipped automatically if any `.js` file or `<script>` tag is present):
+- Removes unreferenced `.css` files (respecting `<link rel="...stylesheet...">`, `<?xml-stylesheet?>`, and `@import` chains) and removes their OPF manifest items. Skips stylesheet file deletion if any unresolvable stylesheet link exists.
+- Prunes demonstrably unused `.class` and `#id` rules across `.css` files and inline HTML/SVG `<style>` blocks (UTF-8-safe), preserving `@font-face`, `@page`, `@keyframes`, `*`, `html`, `body`, `:root`, bare element rules (`p`, `h1`, etc.), `[class]`/`[id]` attribute selectors, CSS escapes, and `:not()`/`:is()`/`:where()`/`:has()`.
 
 ### Repair unclosed HTML entities and legacy OCR markup
 Safely closes unclosed legacy named HTML entities (`&nbsp`, `&amp`, `&lt`, `&gt`, `&quot`, `&apos` without trailing `;`) inside text nodes while leaving tags, attributes, comments, `<script>`, `<style>`, and `<pre>` blocks untouched.
@@ -166,13 +171,13 @@ When enabled, you can toggle any combination of 5 text cleanup categories (conte
 - **Preview savings & issues (dry run)**
   - Requires at least one queued EPUB and valid dimensions (does **not** require an output folder).
   - Runs the full optimization pipeline into temporary storage and logs a compact filename-only summary (`✓ book.epub:` **`10.08→2.59 MB (+74.3%)`** `· 23 images (WebP), 19 resized, 23 img alt removed`) showing only non-zero cleanup counts, plus an indented details line when experimental text repairs/cleanups find items.
-  - Concludes with a final batch efficiency summary: `<success> out of <total> successfully converted - ` **`Saved <saved MB> (<% saved>)`** (e.g., `2 out of 2 successfully converted - Saved 12.63 MB (71.8%)`).
+  - Concludes with a localized final batch efficiency summary: `<success> out of <total> successfully converted - ` **`Saved <saved MB> (<% saved>)`** (e.g., `2 out of 2 successfully converted - Saved 12.63 MB (71.8%)`), or **`Larger by <mb> MB (+<pct>%)`** if an output grew larger than the source.
   - Nothing is written to your output folder during Preview.
 - **Convert, validate & save**
   - Enabled once an output folder is selected.
   - Saves `<filename>_<format>.epub` (e.g., `MyBook_webp.epub`) into the chosen folder **only after** `validate()` passes, logging the same compact filename-only summary and concluding with the final batch efficiency summary.
   - If `<filename>_<format>.epub` already exists in the output folder (or matches the input file path), Nuflow refuses to overwrite it and logs an error for that book while continuing the rest of the batch.
-- **Copying from the console:** You can drag-select text (or press `Cmd+A` / `Cmd+C`) directly inside the console output area, or click the **Copy** button in the top-right corner of the console box to copy the full log at once.
+- **Copying from the console:** Drag-select text with the mouse (or use the context menu / press `Cmd+A` then `Cmd+C`) directly inside the console output area.
 
 ---
 
@@ -186,16 +191,10 @@ Nuflow features a dedicated monochrome E-Ink aesthetic with crisp 1px borders, z
 - **⚫ E-Ink Inverted (Dark)**: Deep black background (`#000000`) with pure white (`#FFFFFF`) typography, borders, and buttons.
 Clicking either theme applies an **immediate live preview** to the application. Click **Save as default** to remember your chosen theme across launches.
 
-### App Icon Style (Newfoundland Dog Compressing Books)
-In the **App Icon Style** section, you can choose between three custom 512×512 monochrome E-Ink app icons with instant live preview in the app window and About dialog:
-1. **Line-Art (Default):** Modern clean line art inside a macOS squircle frame (`Option 1`, default out of the box and bundled as `Nuflow.app/Contents/Resources/icon.png`).
-2. **Woodcut:** Classic linocut and woodcut halftone engraving.
-3. **Minimal (Silhouette):** Geometric monochrome outline silhouette matching Arcticons stroke weights.
-
 ### Default Image Dimensions
 - Enter custom default **Max width** (`240–4,320 px`) and **Max height** (`320–7,680 px`).
 - Click **Save as default** to persist the dimensions for future app launches and immediately update the main window inputs.
-- Click **Reset defaults** to restore `800 × 1280 px`, the Light theme, Option 1 (`Line-Art Squircle`) app icon, and revert the language preference back to automatic OS detection.
+- Click **Reset defaults** to restore `800 × 1280 px`, the Light theme, and revert the language preference back to automatic OS detection.
 
 ### Language Support (44 Languages)
 - On first launch, Nuflow checks your OS language (`AppleLanguages` / `AppleLocale` on macOS, or `LC_ALL` / `LC_MESSAGES` / `LANG`), falling back to **English** if unsupported.
@@ -214,7 +213,6 @@ Settings file stores:
 - `default_height=<number>` (default `1280`)
 - `language=<code_or_auto>` (default `auto`)
 - `theme=light` or `theme=dark` (default `light`)
-- `app_icon=lineart_squircle`, `woodcut_halftone`, or `minimal_silhouette` (default `lineart_squircle`)
 
 ---
 
@@ -225,7 +223,7 @@ Before saving any output file, Nuflow runs `pipeline::validate()`:
 - Verifies **UTF-8** validity and **XML/XHTML well-formedness** across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, `.xml`, and legacy `.html`/`.htm` (tolerating HTML void tags like `<br>`, `<img>`, `<meta>`).
 - Verifies OPF `<manifest>` ID uniqueness, a non-empty `<spine>`, valid `<itemref idref="...">` and `toc` references, valid `<meta name="cover">` and `<guide><reference>` targets, and matching image `media-type` values.
 - Scans HTML/XHTML, CSS (`url(...)`, `@import`), SVG, and NCX references (ignoring comments, `<script>` bodies, external URLs, and `#fragments`) to ensure no broken internal file links exist.
-- Nuflow's automated regression suite (**78 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, font stripping, layout cleanup, image conversion, fail-closed safety guards, UI/settings state, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
+- Nuflow's automated regression suite (**91 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, OS junk scrubbing, unused CSS pruning, font stripping, layout cleanup, image conversion, animated GIF first-frame preservation, fail-closed safety guards, UI/settings state, 44-language parity, asset hygiene, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
 
 > **Important:** Nuflow's built-in validator catches packaging, XML, OPF, and broken-link errors quickly, but it is **not** a substitute for full W3C/IDPF conformance testing. For publishing workflows, double-check final files with **EPUBCheck**, **Sigil**, **Calibre**, and **Apple Books**.
 

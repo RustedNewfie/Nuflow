@@ -1,0 +1,54 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  rust-macos:
+    name: Rust & Packaging (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check all targets
+        run: cargo check --all-targets
+
+      - name: Run standalone tests
+        run: cargo test
+
+      - name: Run Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Validate packaging scripts and version sync
+        run: |
+          bash -n scripts/build-universal.sh scripts/check-version-sync.sh
+          ./scripts/check-version-sync.sh
+
+  preview-web:
+    name: Preview App (Web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint preview app
+        run: npm run lint
+
+      - name: Build preview app
+        run: npm run build

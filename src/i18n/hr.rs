@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Zadano spremljeno",
     msg_save_failed: "Spremanje postavki nije uspjelo",
 
-    log_saved_pct: "ušteđeno",
     log_images: "slika",
     log_resized: "promijenjena veličina",
     log_alt_removed: "uklonjenih alt",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "uklonjenih pravila rasporeda",
     log_repair: "popravljenih entiteta",
     log_cleanup: "čišćenja teksta",
-    log_image_report: "Izvješće o slikama i tekstu",
     log_duplicates_removed: "uklonjenih duplikata",
     log_unused_removed: "uklonjenih nekorištenih",
     log_grayscale: "siva skala",
-    log_no_text_issues: "Nisu pronađeni odabrani problemi u tekstu",
     log_preview_failed: "Pregled nije uspio",
-    log_validated: "Validirano i spremljeno",
     log_failed: "Neuspjelo",
 };

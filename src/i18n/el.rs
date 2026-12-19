@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Οι προεπιλογές αποθηκεύτηκαν",
     msg_save_failed: "Αδυναμία αποθήκευσης ρυθμίσεων",
 
-    log_saved_pct: "εξοικονόμηση",
     log_images: "εικόνες",
     log_resized: "αλλαγή μεγέθους",
     log_alt_removed: "img alt αφαιρέθηκαν",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "κανόνες διάταξης αφαιρέθηκαν",
     log_repair: "οντότητες επιδιορθώθηκαν",
     log_cleanup: "καθαρισμοί κειμένου",
-    log_image_report: "Αναφορά εικόνων & κειμένου",
     log_duplicates_removed: "διπλότυπα αφαιρέθηκαν",
     log_unused_removed: "αχρησιμοποίητες αφαιρέθηκαν",
     log_grayscale: "κλίμακα γκρι",
-    log_no_text_issues: "Δεν βρέθηκαν επιλεγμένα προβλήματα κειμένου",
     log_preview_failed: "Αποτυχία προεπισκόπησης",
-    log_validated: "Επικυρώθηκε & αποθηκεύτηκε",
     log_failed: "Απέτυχε",
 };

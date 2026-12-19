@@ -1,5 +1,8 @@
 use nuflow_epub_optimizer::{
-    resources::{optimize, reconcile_manifest, relative, resolve, rewrite},
+    resources::{
+        is_os_artifact, optimize, reconcile_manifest, relative, remove_os_artifacts, resolve,
+        rewrite,
+    },
     types::OutputFormat,
 };
 use std::collections::HashMap;
@@ -448,3 +451,70 @@ fn reconcile_manifest_multi_rendition_toc_preference_and_id_collision_avoidance(
     let second_opf = String::from_utf8(entries[1].1.clone()).unwrap();
     assert!(!second_opf.contains("images/extra.webp"));
 }
+
+#[test]
+fn is_os_artifact_matches_macos_and_windows_junk_case_insensitively() {
+    for junk in [
+        "__MACOSX/",
+        "__macosx/OEBPS/._cover.png",
+        "OEBPS/__MACOSX/ch1.xhtml",
+        ".DS_Store",
+        "OEBPS/.ds_store",
+        "OEBPS/images/._cover.png",
+        "._chapter1.xhtml",
+        "Thumbs.db",
+        "OEBPS/images/THUMBS.DB",
+        "desktop.ini",
+        "OEBPS/Desktop.INI",
+        "OEBPS\\__MACOSX\\meta",
+    ] {
+        assert!(is_os_artifact(junk), "expected junk: {junk}");
+    }
+
+    for keep in [
+        "mimetype",
+        "META-INF/container.xml",
+        "OEBPS/package.opf",
+        "OEBPS/images/cover.png",
+        "OEBPS/images/._",
+        "OEBPS/text/thumbs.html",
+        "OEBPS/text/desktop.xhtml",
+        "OEBPS/text/._notes_not_really", // wait: starts with ._ and len > 2 so this IS AppleDouble
+    ] {
+        if keep.ends_with("._notes_not_really") {
+            assert!(is_os_artifact(keep));
+        } else {
+            assert!(!is_os_artifact(keep), "expected keep: {keep}");
+        }
+    }
+}
+
+#[test]
+fn remove_os_artifacts_scrubs_entries_and_stray_opf_manifest_items() {
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="junk1" href="images/._cover.png" media-type="image/png"/><item id="junk2" href="../__MACOSX/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/ch1.xhtml".into(), br#"<html><p>Ok</p></html>"#.to_vec(), false),
+        ("__MACOSX/".into(), vec![], true),
+        ("__MACOSX/ch1.xhtml".into(), b"appledouble".to_vec(), false),
+        ("OEBPS/.DS_Store".into(), b"dsstore".to_vec(), false),
+        ("OEBPS/images/._cover.png".into(), b"not a real png".to_vec(), false),
+        ("OEBPS/images/Thumbs.db".into(), b"thumbs".to_vec(), false),
+        ("OEBPS/desktop.ini".into(), b"desktop".to_vec(), false),
+    ];
+
+    let removed = remove_os_artifacts(&mut entries).unwrap();
+    assert_eq!(removed, 6);
+    assert_eq!(entries.len(), 2);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/package.opf"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/ch1.xhtml"));
+
+    let opf = String::from_utf8_lossy(&entries[0].1);
+    assert!(opf.contains("id=\"c1\""));
+    assert!(!opf.contains("junk1"));
+    assert!(!opf.contains("junk2"));
+}
+

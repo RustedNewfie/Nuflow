@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Oletukset tallennettu",
     msg_save_failed: "Asetusten tallennus epäonnistui",
 
-    log_saved_pct: "säästetty",
     log_images: "kuvaa",
     log_resized: "skaalattu",
     log_alt_removed: "alt poistettu",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "asettelusääntöä poistettu",
     log_repair: "entiteettiä korjattu",
     log_cleanup: "tekstisiivousta",
-    log_image_report: "Kuva- ja tekstiraportti",
     log_duplicates_removed: "kaksoiskappaletta poistettu",
     log_unused_removed: "käyttämätöntä poistettu",
     log_grayscale: "harmaasävy",
-    log_no_text_issues: "Valittuja tekstiongelmia ei löytynyt",
     log_preview_failed: "Esikatselu epäonnistui",
-    log_validated: "Validoitu & tallennettu",
     log_failed: "Epäonnistui",
 };

@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Výchozí hodnoty uloženy",
     msg_save_failed: "Nastavení se nepodařilo uložit",
 
-    log_saved_pct: "ušetřeno",
     log_images: "obrázků",
     log_resized: "změněna velikost",
     log_alt_removed: "odstraněno alt",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "odstraněno pravidel rozložení",
     log_repair: "opraveno entit",
     log_cleanup: "vyčištění textu",
-    log_image_report: "Zpráva o obrázcích a textu",
     log_duplicates_removed: "odstraněno duplicit",
     log_unused_removed: "odstraněno nepoužitých",
     log_grayscale: "stupně šedi",
-    log_no_text_issues: "Nenalezeny žádné vybrané chyby textu",
     log_preview_failed: "Náhled selhal",
-    log_validated: "Ověřeno a uloženo",
     log_failed: "Selhalo",
 };

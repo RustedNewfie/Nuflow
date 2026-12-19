@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Настройки по умолчанию сохранены",
     msg_save_failed: "Не удалось сохранить настройки",
 
-    log_saved_pct: "сэкономлено",
     log_images: "изображений",
     log_resized: "уменьшено",
     log_alt_removed: "img alt удалено",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "правил вёрстки удалено",
     log_repair: "сущностей исправлено",
     log_cleanup: "очисток текста",
-    log_image_report: "Отчёт по изображениям и тексту",
     log_duplicates_removed: "дубликатов удалено",
     log_unused_removed: "неиспользуемых удалено",
     log_grayscale: "оттенки серого",
-    log_no_text_issues: "Выбранных проблем в тексте не найдено",
     log_preview_failed: "Ошибка предпросмотра",
-    log_validated: "Проверено и сохранено",
     log_failed: "Ошибка",
 };

@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "ნაგულისხმევი პარამეტრები შენახულია",
     msg_save_failed: "პარამეტრების შენახვა ვერ მოხერხდა",
 
-    log_saved_pct: "დაზოგილია",
     log_images: "სურათი",
     log_resized: "შემცირებული",
     log_alt_removed: "img alt წაშლილი",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "განლაგების წესი წაშლილი",
     log_repair: "ობიექტი შეკეთებული",
     log_cleanup: "ტექსტის გასუფთავება",
-    log_image_report: "სურათებისა და ტექსტის ანგარიში",
     log_duplicates_removed: "დუბლიკატი წაშლილი",
     log_unused_removed: "გამოუყენებელი წაშლილი",
     log_grayscale: "ნაცრისფერი",
-    log_no_text_issues: "არჩეული ტექსტური პრობლემები ვერ მოიძებნა",
     log_preview_failed: "წინასწარი ნახვა ვერ მოხერხდა",
-    log_validated: "შემოწმებულია და შენახულია",
     log_failed: "ვერ შესრულდა",
 };

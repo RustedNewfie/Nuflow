@@ -341,7 +341,10 @@ pub fn optimize(
     if duplicates {
         let mut first = HashMap::<Vec<u8>, String>::new();
         for path in &image_paths {
-            let bytes = &entries.iter().find(|e| &e.0 == path).unwrap().1;
+            let Some(entry) = entries.iter().find(|e| &e.0 == path) else {
+                continue;
+            };
+            let bytes = &entry.1;
             if let Some(canonical) = first.get(bytes) {
                 redirects.insert(path.clone(), canonical.clone());
             } else {
@@ -589,7 +592,9 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
 
         let cleaned = tag
             .replace_all(&xml, |c: &Captures| {
-                let m = c.get(0).unwrap();
+                let Some(m) = c.get(0) else {
+                    return String::new();
+                };
                 let item = m.as_str();
                 let Some(path) = href.captures(item).and_then(|h| resolve(&name, &h[1])) else {
                     return item.to_string();
@@ -660,3 +665,47 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
     }
     Ok(())
 }
+
+/// Returns `true` for OS-generated junk entries inside an EPUB ZIP archive
+/// (macOS `__MACOSX/` folders & metadata, AppleDouble `._*` files, `.DS_Store`,
+/// and Windows `Thumbs.db` / `desktop.ini`), matched case-insensitively.
+pub fn is_os_artifact(path: &str) -> bool {
+    let trimmed = path.trim_end_matches(['/', '\\']);
+    if trimmed.is_empty() {
+        return false;
+    }
+    let segments: Vec<&str> = trimmed
+        .split(['/', '\\'])
+        .filter(|s| !s.is_empty())
+        .collect();
+    if segments
+        .iter()
+        .any(|seg| seg.eq_ignore_ascii_case("__macosx"))
+    {
+        return true;
+    }
+    let Some(base) = segments.last() else {
+        return false;
+    };
+    base.eq_ignore_ascii_case(".ds_store")
+        || base.eq_ignore_ascii_case("thumbs.db")
+        || base.eq_ignore_ascii_case("desktop.ini")
+        || (base.starts_with("._") && base.len() > 2)
+}
+
+/// Remove OS-generated junk archive entries and any stray OPF manifest items pointing to them.
+/// Returns the number of removed archive entries.
+pub fn remove_os_artifacts(entries: &mut Vec<Entry>) -> Result<usize> {
+    let removed: HashSet<String> = entries
+        .iter()
+        .filter(|(name, _, _)| is_os_artifact(name))
+        .map(|(name, _, _)| name.clone())
+        .collect();
+    if removed.is_empty() {
+        return Ok(0);
+    }
+    entries.retain(|(name, _, _)| !removed.contains(name));
+    remove_opf_items(entries, &removed)?;
+    Ok(removed.len())
+}
+

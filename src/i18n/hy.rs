@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Լռելյայն կարգավորումները պահվեցին",
     msg_save_failed: "Հնարավոր չեղավ պահել կարգավորումները",
 
-    log_saved_pct: "խնայված",
     log_images: "պատկեր",
     log_resized: "փոքրացված",
     log_alt_removed: "img alt հեռացված",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "դասավորության կանոն հեռացված",
     log_repair: "էություն շտկված",
     log_cleanup: "տեքստի մաքրում",
-    log_image_report: "Պատկերների և տեքստի հաշվետվություն",
     log_duplicates_removed: "կրկնօրինակ հեռացված",
     log_unused_removed: "չօգտագործվող հեռացված",
     log_grayscale: "մոխրագույն",
-    log_no_text_issues: "Ընտրված տեքստային խնդիրներ չեն գտնվել",
     log_preview_failed: "Նախադիտումը ձախողվեց",
-    log_validated: "Ստուգված և պահված",
     log_failed: "Ձախողվեց",
 };

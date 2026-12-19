@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Standaarden opgeslagen",
     msg_save_failed: "Kon instellingen niet opslaan",
 
-    log_saved_pct: "bespaard",
     log_images: "afbeeldingen",
     log_resized: "geschaald",
     log_alt_removed: "alt verwijderd",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "lay-outregels verwijderd",
     log_repair: "entiteiten hersteld",
     log_cleanup: "tekstopschoningen",
-    log_image_report: "Afbeeldings- & tekstrapport",
     log_duplicates_removed: "duplicaten verwijderd",
     log_unused_removed: "ongebruikte verwijderd",
     log_grayscale: "grijstinten",
-    log_no_text_issues: "Geen geselecteerde tekstproblemen gevonden",
     log_preview_failed: "Voorbeeld mislukt",
-    log_validated: "Gevalideerd & opgeslagen",
     log_failed: "Mislukt",
 };

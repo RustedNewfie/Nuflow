@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Privzeto shranjeno",
     msg_save_failed: "Nastavitev ni bilo mogoče shraniti",
 
-    log_saved_pct: "prihranjeno",
     log_images: "slik",
     log_resized: "spremenjena velikost",
     log_alt_removed: "odstranjenih alt",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "odstranjenih pravil postavitve",
     log_repair: "popravljenih entitet",
     log_cleanup: "čiščenj besedila",
-    log_image_report: "Poročilo o slikah in besedilu",
     log_duplicates_removed: "odstranjenih dvojnikov",
     log_unused_removed: "odstranjenih neuporabljenih",
     log_grayscale: "sivine",
-    log_no_text_issues: "Izbranih težav z besedilom ni bilo mogoče najti",
     log_preview_failed: "Predogled ni uspel",
-    log_validated: "Preverjeno in shranjeno",
     log_failed: "Neuspešno",
 };

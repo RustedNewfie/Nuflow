@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Réamhshocruithe sábháilte",
     msg_save_failed: "Níorbh fhéidir na socruithe a shábháil",
 
-    log_saved_pct: "sábháilte",
     log_images: "íomhánna",
     log_resized: "athmhéadaithe",
     log_alt_removed: "alt bainte",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "rialacha leagan amach bainte",
     log_repair: "aonáin deisithe",
     log_cleanup: "glantachán téacs",
-    log_image_report: "Tuairisc íomhánna & téacs",
     log_duplicates_removed: "dúblaigh bainte",
     log_unused_removed: "gan úsáid bainte",
     log_grayscale: "liathscála",
-    log_no_text_issues: "Níor aimsíodh aon fhadhbanna téacs roghnaithe",
     log_preview_failed: "Theip ar an réamhamharc",
-    log_validated: "Bailíochtaithe & sábháilte",
     log_failed: "Theip air",
 };

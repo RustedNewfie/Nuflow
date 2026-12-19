@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Tetapan lalai disimpan",
     msg_save_failed: "Tidak dapat menyimpan tetapan",
 
-    log_saved_pct: "dijimatkan",
     log_images: "imej",
     log_resized: "disaiz semula",
     log_alt_removed: "alt dibuang",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "peraturan reka letak dibuang",
     log_repair: "entiti dibaiki",
     log_cleanup: "pembersihan teks",
-    log_image_report: "Laporan imej & teks",
     log_duplicates_removed: "pendua dibuang",
     log_unused_removed: "tidak digunakan dibuang",
     log_grayscale: "skala kelabu",
-    log_no_text_issues: "Tiada isu teks dipilih ditemui",
     log_preview_failed: "Pratonton gagal",
-    log_validated: "Disahkan & disimpan",
     log_failed: "Gagal",
 };

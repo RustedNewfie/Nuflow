@@ -1,0 +1,369 @@
+use crate::types::{self, OutputFormat};
+use eframe::egui;
+
+pub(super) struct AppIcons {
+    pub ebook_converter: egui::TextureHandle,
+    pub book: egui::TextureHandle,
+    pub settings: egui::TextureHandle,
+    pub about: egui::TextureHandle,
+    pub add_files: egui::TextureHandle,
+    pub clear: egui::TextureHandle,
+    pub image_resizer: egui::TextureHandle,
+    pub layout: egui::TextureHandle,
+    pub folder: egui::TextureHandle,
+    pub preview: egui::TextureHandle,
+    pub compress: egui::TextureHandle,
+    pub translate: egui::TextureHandle,
+    pub sliders: egui::TextureHandle,
+    pub sparkles: egui::TextureHandle,
+}
+
+pub(super) fn load_icon_texture(
+    ctx: &egui::Context,
+    name: &str,
+    png_bytes: &[u8],
+) -> egui::TextureHandle {
+    let decoded = image::load_from_memory(png_bytes)
+        .expect("bundled Lucide PNG icon must decode")
+        .to_rgba8();
+    let size = [decoded.width() as usize, decoded.height() as usize];
+    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, decoded.as_raw());
+    ctx.load_texture(
+        format!("lucide_{name}"),
+        color_image,
+        egui::TextureOptions::LINEAR,
+    )
+}
+
+impl AppIcons {
+    pub(super) fn load(ctx: &egui::Context) -> Self {
+        Self {
+            ebook_converter: load_icon_texture(
+                ctx,
+                "ebook_converter",
+                include_bytes!("../../assets/icons/ebook_converter.png"),
+            ),
+            book: load_icon_texture(ctx, "book", include_bytes!("../../assets/icons/book.png")),
+            settings: load_icon_texture(
+                ctx,
+                "settings",
+                include_bytes!("../../assets/icons/settings.png"),
+            ),
+            about: load_icon_texture(ctx, "about", include_bytes!("../../assets/icons/about.png")),
+            add_files: load_icon_texture(
+                ctx,
+                "add_files",
+                include_bytes!("../../assets/icons/add_files.png"),
+            ),
+            clear: load_icon_texture(ctx, "clear", include_bytes!("../../assets/icons/clear.png")),
+            image_resizer: load_icon_texture(
+                ctx,
+                "image_resizer",
+                include_bytes!("../../assets/icons/image_resizer.png"),
+            ),
+            layout: load_icon_texture(
+                ctx,
+                "layout",
+                include_bytes!("../../assets/icons/layout.png"),
+            ),
+            folder: load_icon_texture(
+                ctx,
+                "folder",
+                include_bytes!("../../assets/icons/folder.png"),
+            ),
+            preview: load_icon_texture(
+                ctx,
+                "preview",
+                include_bytes!("../../assets/icons/preview.png"),
+            ),
+            compress: load_icon_texture(
+                ctx,
+                "compress",
+                include_bytes!("../../assets/icons/compress.png"),
+            ),
+            translate: load_icon_texture(
+                ctx,
+                "translate",
+                include_bytes!("../../assets/icons/translate.png"),
+            ),
+            sliders: load_icon_texture(
+                ctx,
+                "sliders",
+                include_bytes!("../../assets/icons/sliders.png"),
+            ),
+            sparkles: load_icon_texture(
+                ctx,
+                "sparkles",
+                include_bytes!("../../assets/icons/sparkles.png"),
+            ),
+        }
+    }
+}
+
+fn icon_tint(ui: &egui::Ui) -> egui::Color32 {
+    ui.visuals().text_color()
+}
+
+fn icon_widget(
+    tex: Option<&egui::TextureHandle>,
+    size: f32,
+    tint: egui::Color32,
+) -> Option<egui::Image<'static>> {
+    tex.map(|handle| {
+        let sized = egui::load::SizedTexture::new(handle.id(), egui::vec2(size, size));
+        egui::Image::from_texture(sized)
+            .fit_to_exact_size(egui::vec2(size, size))
+            .tint(tint)
+    })
+}
+
+pub(super) fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
+    if let Some(img) = icon_widget(tex, size, icon_tint(ui)) {
+        ui.add(img);
+    }
+}
+
+pub(super) fn secondary_icon_button(
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    ui: &egui::Ui,
+    enabled: bool,
+) -> egui::Button<'static> {
+    let is_dark = ui.visuals().dark_mode;
+    let bg = if is_dark {
+        egui::Color32::from_rgb(0, 0, 0)
+    } else {
+        egui::Color32::from_rgb(255, 255, 255)
+    };
+    let fg = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(100)
+        } else {
+            egui::Color32::from_gray(160)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let border = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(60)
+        } else {
+            egui::Color32::from_gray(200)
+        }
+    } else if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let text = egui::RichText::new(label).color(fg).size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .rounding(egui::Rounding::ZERO)
+}
+
+pub(super) fn primary_icon_button(
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    ui: &egui::Ui,
+    enabled: bool,
+) -> egui::Button<'static> {
+    let is_dark = ui.visuals().dark_mode;
+    let (fill, fg) = if !enabled {
+        (
+            if is_dark {
+                egui::Color32::from_gray(30)
+            } else {
+                egui::Color32::from_gray(230)
+            },
+            if is_dark {
+                egui::Color32::from_gray(100)
+            } else {
+                egui::Color32::from_gray(150)
+            },
+        )
+    } else if is_dark {
+        (
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_rgb(0, 0, 0),
+        )
+    } else {
+        (
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_rgb(255, 255, 255),
+        )
+    };
+    let border = if is_dark {
+        egui::Color32::from_rgb(255, 255, 255)
+    } else {
+        egui::Color32::from_rgb(0, 0, 0)
+    };
+    let text = egui::RichText::new(label)
+        .color(fg)
+        .family(egui::FontFamily::Name("BitterBold".into()))
+        .size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    egui::Button::opt_image_and_text(img, Some(text.into()))
+        .fill(fill)
+        .stroke(egui::Stroke::new(1.0_f32, border))
+        .rounding(egui::Rounding::ZERO)
+}
+
+pub(super) fn format_toggle_button(
+    ui: &mut egui::Ui,
+    current: &mut OutputFormat,
+    target: OutputFormat,
+    label: &str,
+    tooltip: &str,
+) {
+    let is_selected = *current == target;
+    let is_dark = ui.visuals().dark_mode;
+    let (bg, fg, stroke) = if is_selected {
+        if is_dark {
+            (
+                egui::Color32::WHITE,
+                egui::Color32::BLACK,
+                egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+            )
+        } else {
+            (
+                egui::Color32::BLACK,
+                egui::Color32::WHITE,
+                egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
+            )
+        }
+    } else if is_dark {
+        (
+            egui::Color32::BLACK,
+            egui::Color32::WHITE,
+            egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
+        )
+    } else {
+        (
+            egui::Color32::WHITE,
+            egui::Color32::BLACK,
+            egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
+        )
+    };
+    let text = egui::RichText::new(label)
+        .family(egui::FontFamily::Monospace)
+        .color(fg)
+        .size(12.0);
+    let btn = egui::Button::new(text)
+        .fill(bg)
+        .stroke(stroke)
+        .rounding(egui::Rounding::ZERO)
+        .min_size(egui::vec2(50.0, 22.0));
+    if ui.add(btn).on_hover_text(tooltip).clicked() {
+        *current = target;
+    }
+}
+
+pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
+    let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
+    let bg = ui.visuals().panel_fill;
+    egui::Frame::none()
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, ink))
+        .inner_margin(egui::Margin::same(10.0))
+}
+
+pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/icon.png");
+
+pub fn load_app_icon_data() -> std::sync::Arc<egui::IconData> {
+    let decoded = image::load_from_memory(DEFAULT_APP_ICON_BYTES)
+        .expect("bundled app icon PNG must decode")
+        .to_rgba8();
+    let (width, height) = decoded.dimensions();
+    std::sync::Arc::new(egui::IconData {
+        rgba: decoded.into_raw(),
+        width,
+        height,
+    })
+}
+
+pub(super) fn apply_app_icon(ctx: &egui::Context) {
+    let icon = load_app_icon_data();
+    ctx.send_viewport_cmd(egui::ViewportCommand::Icon(Some(icon)));
+}
+
+pub fn eink_visuals(theme: types::AppTheme) -> egui::Visuals {
+    let mut visuals = if theme.is_dark() {
+        egui::Visuals::dark()
+    } else {
+        egui::Visuals::light()
+    };
+
+    let (bg, ink, hover_bg, track_bg) = if theme.is_dark() {
+        (
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_gray(38),
+            egui::Color32::from_gray(72),
+        )
+    } else {
+        (
+            egui::Color32::from_rgb(255, 255, 255),
+            egui::Color32::from_rgb(0, 0, 0),
+            egui::Color32::from_gray(232),
+            egui::Color32::from_gray(216),
+        )
+    };
+
+    visuals.dark_mode = theme.is_dark();
+    visuals.override_text_color = None;
+    visuals.button_frame = true;
+    visuals.panel_fill = bg;
+    visuals.window_fill = bg;
+    visuals.window_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.window_rounding = egui::Rounding::ZERO;
+    visuals.window_shadow = egui::Shadow::NONE;
+    visuals.popup_shadow = egui::Shadow::NONE;
+
+    visuals.widgets.noninteractive.bg_fill = bg;
+    visuals.widgets.noninteractive.weak_bg_fill = bg;
+    visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.noninteractive.rounding = egui::Rounding::ZERO;
+    visuals.widgets.noninteractive.expansion = 0.0;
+
+    visuals.widgets.inactive.bg_fill = track_bg;
+    visuals.widgets.inactive.weak_bg_fill = bg;
+    visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.inactive.rounding = egui::Rounding::ZERO;
+    visuals.widgets.inactive.expansion = 0.0;
+
+    visuals.widgets.hovered.bg_fill = hover_bg;
+    visuals.widgets.hovered.weak_bg_fill = hover_bg;
+    visuals.widgets.hovered.bg_stroke = egui::Stroke::new(2.0_f32, ink);
+    visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.hovered.rounding = egui::Rounding::ZERO;
+    visuals.widgets.hovered.expansion = 0.0;
+
+    visuals.widgets.active.bg_fill = hover_bg;
+    visuals.widgets.active.weak_bg_fill = hover_bg;
+    visuals.widgets.active.bg_stroke = egui::Stroke::new(2.0_f32, ink);
+    visuals.widgets.active.fg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.active.rounding = egui::Rounding::ZERO;
+    visuals.widgets.active.expansion = 0.0;
+
+    visuals.widgets.open.bg_fill = bg;
+    visuals.widgets.open.weak_bg_fill = bg;
+    visuals.widgets.open.bg_stroke = egui::Stroke::new(1.5_f32, ink);
+    visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, ink);
+    visuals.widgets.open.rounding = egui::Rounding::ZERO;
+    visuals.widgets.open.expansion = 0.0;
+
+    visuals.selection.bg_fill = ink;
+    visuals.selection.stroke = egui::Stroke::new(1.0_f32, bg);
+
+    visuals.extreme_bg_color = bg;
+    visuals.faint_bg_color = bg;
+    visuals.code_bg_color = bg;
+
+    visuals
+}

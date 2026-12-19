@@ -14,16 +14,12 @@ import {
   FileText,
   Sparkles,
 } from 'lucide-react';
-import iconLineartSquircle from '../../../assets/icon_lineart_squircle.png';
-import iconWoodcutHalftone from '../../../assets/icon_woodcut_halftone.png';
-import iconMinimalSilhouette from '../../../assets/icon_minimal_silhouette.png';
+import appIcon from '../../../assets/icon.png';
 
 export function EInkShowcaseView() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [activeTab, setActiveTab] = useState<'gui' | 'icons'>('gui');
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
-  const [selectedIconIndex, setSelectedIconIndex] = useState<number>(0);
-  const [copiedLog, setCopiedLog] = useState<boolean>(false);
 
   const sampleConsoleEntries = [
     {
@@ -43,42 +39,14 @@ export function EInkShowcaseView() {
     },
   ];
 
-  const handleCopyConsole = () => {
-    const full = sampleConsoleEntries.map((e) => `${e.prefix}${e.size}${e.suffix}`).join('\n');
-    navigator.clipboard?.writeText(full).catch(() => {});
-    setCopiedLog(true);
-    window.setTimeout(() => setCopiedLog(false), 2000);
+  const defaultIcon = {
+    title: 'Nuflow App Icon (Line-Art Squircle)',
+    src: appIcon,
+    file: 'assets/icon.png',
+    desc: 'Fluffy Newfoundland dog pressing down on an accordion-squashed pile of books within a crisp macOS squircle border.',
   };
 
-  const iconOptions = [
-    {
-      id: 'lineart',
-      title: 'Option 1: Modern Line-Art Squircle (Default)',
-      src: iconLineartSquircle,
-      file: 'assets/icon.png & assets/icon_lineart_squircle.png',
-      desc: 'Fluffy Newfoundland dog pressing down on an accordion-squashed pile of books within a crisp macOS squircle border (default app bundle icon).',
-      recommended: true,
-    },
-    {
-      id: 'woodcut',
-      title: 'Option 2: Vintage Linocut & Woodcut Halftone',
-      src: iconWoodcutHalftone,
-      file: 'assets/icon_woodcut_halftone.png',
-      desc: 'Classic bookplate woodcut engraving with tactile cross-hatching and stippled halftone textures.',
-      recommended: false,
-    },
-    {
-      id: 'minimal',
-      title: 'Option 3: Minimalist Outline Silhouette',
-      src: iconMinimalSilhouette,
-      file: 'assets/icon_minimal_silhouette.png',
-      desc: 'Ultra-clean geometric line work harmonized with Arcticons monochrome outline thickness for crisp legibility.',
-      recommended: false,
-    },
-  ];
-
   const isLight = theme === 'light';
-  const activeIcon = iconOptions[selectedIconIndex];
 
   return (
     <div className="space-y-6">
@@ -104,7 +72,7 @@ export function EInkShowcaseView() {
                 : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
             }`}
           >
-            Newfoundland Dog App Icons (3 Styles)
+            App Icon
           </button>
         </div>
 
@@ -145,8 +113,7 @@ export function EInkShowcaseView() {
         <div className="space-y-4">
           <div className="flex items-center justify-between text-xs text-slate-500 px-1">
             <span>
-              Interactive E-Ink Desktop Mockup · Bitter Pro · Crisp 1px borders · Zero rounding · Active Icon:{' '}
-              <strong className="text-slate-800">{activeIcon.title}</strong>
+              Interactive E-Ink Desktop Mockup · Bitter Pro · Crisp 1px borders · Zero rounding
             </span>
             <button
               type="button"
@@ -167,14 +134,14 @@ export function EInkShowcaseView() {
             <div className="flex items-center justify-between pb-2">
               <div className="flex items-center gap-2.5">
                 <img
-                  src={activeIcon.src}
-                  alt={activeIcon.title}
+                  src={defaultIcon.src}
+                  alt={defaultIcon.title}
                   className={`w-6 h-6 border object-cover ${
                     isLight ? 'border-[#000000]' : 'border-[#FFFFFF]'
                   }`}
                 />
                 <span className="font-bold text-base tracking-tight">
-                  Nuflow - EPUB Optimizer v0.9.14
+                  Nuflow - EPUB Optimizer v0.9.15
                 </span>
               </div>
               <div className="flex items-center gap-2">
@@ -318,6 +285,7 @@ export function EInkShowcaseView() {
                 </div>
                 <ul className="text-xs space-y-1.5 opacity-90">
                   <li>[ ] Drop fixed, flex, and grid layout CSS</li>
+                  <li>[ ] Remove unused CSS rules &amp; stylesheets</li>
                   <li>[ ] Repair unclosed HTML entities &amp; OCR markup</li>
                   <li>[ ] Clean invisible chars, spacing &amp; legacy ligatures</li>
                 </ul>
@@ -355,19 +323,6 @@ export function EInkShowcaseView() {
             </div>
 
             <div className={`mt-3 border p-3 ${isLight ? 'border-[#000000]' : 'border-[#FFFFFF]'}`}>
-              <div className="flex justify-end mb-1.5">
-                <button
-                  type="button"
-                  onClick={handleCopyConsole}
-                  className={`px-2 py-0.5 text-[11px] border transition-colors cursor-pointer ${
-                    isLight
-                      ? 'border-[#000000] hover:bg-[#E8E8E8]'
-                      : 'border-[#FFFFFF] hover:bg-[#262626]'
-                  }`}
-                >
-                  {copiedLog ? 'Copied' : 'Copy'}
-                </button>
-              </div>
               <div
                 className={`text-xs leading-snug space-y-1 select-text ${
                   isLight ? 'text-[#16A34A]' : 'text-[#4ADE80]'
@@ -431,33 +386,6 @@ export function EInkShowcaseView() {
                     </div>
                   </div>
 
-                  <div className="space-y-2">
-                    <p className="text-xs font-bold uppercase tracking-wider">
-                      App Icon Style (Default: Option 1)
-                    </p>
-                    <div className="grid grid-cols-3 gap-2">
-                      {iconOptions.map((opt, idx) => (
-                        <button
-                          key={opt.id}
-                          type="button"
-                          onClick={() => setSelectedIconIndex(idx)}
-                          className={`p-2 border text-[11px] flex flex-col items-center gap-1.5 cursor-pointer ${
-                            selectedIconIndex === idx
-                              ? isLight
-                                ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
-                                : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                              : 'border-current'
-                          }`}
-                        >
-                          <img src={opt.src} alt={opt.title} className="w-11 h-11 object-cover border border-current" />
-                          <span className="font-semibold text-center leading-tight">
-                            Option {idx + 1}
-                          </span>
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
                   <div className="pt-2 border-t border-current flex justify-end gap-2">
                     <button
                       type="button"
@@ -477,33 +405,21 @@ export function EInkShowcaseView() {
           </div>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {iconOptions.map((opt, idx) => (
-            <div
-              key={opt.id}
-              onClick={() => setSelectedIconIndex(idx)}
-              className={`bg-white border rounded-xl p-5 space-y-4 cursor-pointer transition-all ${
-                selectedIconIndex === idx
-                  ? 'border-slate-900 ring-2 ring-slate-900'
-                  : 'border-slate-200 hover:border-slate-400'
-              }`}
-            >
-              <div className="aspect-square bg-slate-50 border border-slate-200 rounded-lg p-4 flex items-center justify-center">
-                <img
-                  src={opt.src}
-                  alt={opt.title}
-                  className="w-full h-full object-contain rounded-lg"
-                />
-              </div>
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-sm font-bold text-slate-900">{opt.title}</h3>
-                </div>
-                <p className="text-[11px] font-mono text-slate-500 mt-1">{opt.file}</p>
-                <p className="text-xs text-slate-600 mt-2 leading-relaxed">{opt.desc}</p>
-              </div>
+        <div className="max-w-sm">
+          <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-4">
+            <div className="aspect-square bg-slate-50 border border-slate-200 rounded-lg p-4 flex items-center justify-center">
+              <img
+                src={defaultIcon.src}
+                alt={defaultIcon.title}
+                className="w-full h-full object-contain rounded-lg"
+              />
             </div>
-          ))}
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">{defaultIcon.title}</h3>
+              <p className="text-[11px] font-mono text-slate-500 mt-1">{defaultIcon.file}</p>
+              <p className="text-xs text-slate-600 mt-2 leading-relaxed">{defaultIcon.desc}</p>
+            </div>
+          </div>
         </div>
       )}
     </div>

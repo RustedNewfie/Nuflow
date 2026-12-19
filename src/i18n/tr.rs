@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Varsayılanlar kaydedildi",
     msg_save_failed: "Ayarlar kaydedilemedi",
 
-    log_saved_pct: "tasarruf",
     log_images: "görsel",
     log_resized: "boyutlandırıldı",
     log_alt_removed: "alt kaldırıldı",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "düzen kuralı kaldırıldı",
     log_repair: "varlık onarıldı",
     log_cleanup: "metin temizliği",
-    log_image_report: "Görsel ve metin raporu",
     log_duplicates_removed: "yinelenen kaldırıldı",
     log_unused_removed: "kullanılmayan kaldırıldı",
     log_grayscale: "gri tonlama",
-    log_no_text_issues: "Seçili metin sorunu bulunamadı",
     log_preview_failed: "Önizleme başarısız",
-    log_validated: "Doğrulandı ve kaydedildi",
     log_failed: "Başarısız",
 };

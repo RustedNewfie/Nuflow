@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Valori implicite salvate",
     msg_save_failed: "Nu s-au putut salva configurările",
 
-    log_saved_pct: "economisit",
     log_images: "imagini",
     log_resized: "redimensionate",
     log_alt_removed: "alt eliminate",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "reguli de aspect eliminate",
     log_repair: "entități reparate",
     log_cleanup: "curățări text",
-    log_image_report: "Raport imagini și text",
     log_duplicates_removed: "duplicate eliminate",
     log_unused_removed: "nefolosite eliminate",
     log_grayscale: "tonuri de gri",
-    log_no_text_issues: "Nu s-au găsit probleme de text selectate",
     log_preview_failed: "Previzualizarea a eșuat",
-    log_validated: "Validat și salvat",
     log_failed: "Eșuat",
 };

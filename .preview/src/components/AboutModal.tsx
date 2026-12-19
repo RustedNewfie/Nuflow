@@ -1,5 +1,5 @@
 import { X, ExternalLink, Mail } from 'lucide-react';
-import iconLineartSquircle from '../../../assets/icon_lineart_squircle.png';
+import appIcon from '../../../assets/icon.png';
 
 interface AboutModalProps {
   open: boolean;
@@ -26,15 +26,15 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
         <div className="p-6 space-y-4">
           <div className="flex items-center gap-4">
             <img
-              src={iconLineartSquircle}
-              alt="Nuflow Default App Icon (Option 1 Line-Art Squircle)"
+              src={appIcon}
+              alt="Nuflow App Icon"
               className="w-16 h-16 border border-slate-300 rounded-lg object-cover shrink-0"
             />
             <div>
               <h3 className="text-sm font-bold text-slate-900">Nuflow - EPUB Optimizer</h3>
-              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.9.14 (MIT License)</p>
+              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.9.15 (MIT License)</p>
               <p className="text-xs text-slate-600 mt-1">
-                Native macOS Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography, 44 languages, and selectable app icons.
+                Native macOS Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.
               </p>
             </div>
           </div>

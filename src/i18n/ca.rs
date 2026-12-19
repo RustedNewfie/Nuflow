@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Valors predeterminats desats",
     msg_save_failed: "No s'ha pogut desar la configuració",
 
-    log_saved_pct: "estalviat",
     log_images: "imatges",
     log_resized: "redimensionades",
     log_alt_removed: "alt eliminats",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "regles de disseny eliminades",
     log_repair: "entitats reparades",
     log_cleanup: "neteges de text",
-    log_image_report: "Informe d'imatges i text",
     log_duplicates_removed: "duplicades eliminades",
     log_unused_removed: "sense ús eliminades",
     log_grayscale: "escala de grisos",
-    log_no_text_issues: "No s'han trobat problemes de text seleccionats",
     log_preview_failed: "Ha fallat la previsualització",
-    log_validated: "Validat i desat",
     log_failed: "Ha fallat",
 };

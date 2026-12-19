@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Chaguo-msingi zimehifadhiwa",
     msg_save_failed: "Haikuweza kuhifadhi mipangilio",
 
-    log_saved_pct: "imeokolewa",
     log_images: "picha",
     log_resized: "zimepunguzwa ukubwa",
     log_alt_removed: "img alt zimeondolewa",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "sheria za mpangilio zimeondolewa",
     log_repair: "vyombo vimerekebishwa",
     log_cleanup: "usafishaji wa maandishi",
-    log_image_report: "Ripoti ya picha na maandishi",
     log_duplicates_removed: "nakala zimeondolewa",
     log_unused_removed: "zisizotumika zimeondolewa",
     log_grayscale: "kijivu cha E-Ink",
-    log_no_text_issues: "Hakuna matatizo yaliyochaguliwa ya maandishi yaliyopatikana",
     log_preview_failed: "Hakiki imeshindwa",
-    log_validated: "Imethibitishwa na kuhifadhiwa",
     log_failed: "Imeshindwa",
 };

@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Rhagosodiadau wedi'u cadw",
     msg_save_failed: "Methu â chadw gosodiadau",
 
-    log_saved_pct: "wedi'i arbed",
     log_images: "delwedd",
     log_resized: "wedi'u hailfeintio",
     log_alt_removed: "alt wedi'u tynnu",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "rheolau cynllun wedi'u tynnu",
     log_repair: "endid wedi'u trwsio",
     log_cleanup: "glanhau testun",
-    log_image_report: "Adroddiad delweddau a thestun",
     log_duplicates_removed: "dyblyg wedi'u tynnu",
     log_unused_removed: "heb eu defnyddio wedi'u tynnu",
     log_grayscale: "graddfa lwyd",
-    log_no_text_issues: "Ni chanfuwyd problemau testun dewisol",
     log_preview_failed: "Methodd y rhagolwg",
-    log_validated: "Dilyswyd a chadwyd",
     log_failed: "Methodd",
 };

@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Подразумевана подешавања сачувана",
     msg_save_failed: "Није могуће сачувати подешавања",
 
-    log_saved_pct: "уштеђено",
     log_images: "слика",
     log_resized: "смањено",
     log_alt_removed: "img alt уклоњено",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "правила распореда уклоњено",
     log_repair: "ентитета поправљено",
     log_cleanup: "чишћења текста",
-    log_image_report: "Извештај о сликама и тексту",
     log_duplicates_removed: "дупликата уклоњено",
     log_unused_removed: "некоришћених уклоњено",
     log_grayscale: "сива скала",
-    log_no_text_issues: "Нису пронађени изабрани проблеми у тексту",
     log_preview_failed: "Преглед није успео",
-    log_validated: "Проверено и сачувано",
     log_failed: "Неуспешно",
 };

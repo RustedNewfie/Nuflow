@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Parazgjedhjet u ruajtën",
     msg_save_failed: "Cilësimet nuk u ruajtën dot",
 
-    log_saved_pct: "kursyer",
     log_images: "imazhe",
     log_resized: "ndryshuar madhësia",
     log_alt_removed: "alt të hequra",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "rregulla strukture të hequra",
     log_repair: "entitete të riparuara",
     log_cleanup: "pastrime teksti",
-    log_image_report: "Raporti i imazheve dhe tekstit",
     log_duplicates_removed: "dublikata të hequra",
     log_unused_removed: "të papërdorura të hequra",
     log_grayscale: "shkallë gri",
-    log_no_text_issues: "Nuk u gjetën probleme teksti të zgjedhura",
     log_preview_failed: "Parapamja dështoi",
-    log_validated: "Verifikuar dhe ruajtur",
     log_failed: "Dështoi",
 };

@@ -1,0 +1,283 @@
+use crate::{
+    i18n,
+    types::{OutputFormat, Stats},
+};
+use eframe::egui;
+use std::path::Path;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum LogKind {
+    Info,
+    Success,
+    Error,
+}
+
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct LogLine {
+    pub kind: LogKind,
+    pub text: String,
+    pub bold_range: Option<std::ops::Range<usize>>,
+}
+
+pub fn display_file_name(path: &Path) -> String {
+    path.file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| path.display().to_string())
+}
+
+pub fn format_compact_log_lines_localized(
+    display_path: &Path,
+    orig_bytes: Option<u64>,
+    new_bytes: Option<u64>,
+    s: &Stats,
+    format: OutputFormat,
+    lang: i18n::Language,
+) -> Vec<LogLine> {
+    format_compact_log_lines_inner(display_path, orig_bytes, new_bytes, s, format, lang.tr(), lang)
+}
+
+pub fn format_compact_log_lines(
+    display_path: &Path,
+    orig_bytes: Option<u64>,
+    new_bytes: Option<u64>,
+    s: &Stats,
+    format: OutputFormat,
+    tr: &i18n::Translations,
+) -> Vec<LogLine> {
+    let lang = i18n::Language::ALL
+        .iter()
+        .copied()
+        .find(|l| std::ptr::eq(tr, l.tr()))
+        .unwrap_or(i18n::Language::En);
+    format_compact_log_lines_inner(display_path, orig_bytes, new_bytes, s, format, tr, lang)
+}
+
+fn format_compact_log_lines_inner(
+    display_path: &Path,
+    orig_bytes: Option<u64>,
+    new_bytes: Option<u64>,
+    s: &Stats,
+    format: OutputFormat,
+    tr: &i18n::Translations,
+    lang: i18n::Language,
+) -> Vec<LogLine> {
+    let name = display_file_name(display_path);
+    let mut text = format!("✓ {name}: ");
+    let bold_range = match (orig_bytes, new_bytes) {
+        (Some(a), Some(b)) => {
+            let pct = if a > 0 {
+                100.0 * (a as f64 - b as f64) / a as f64
+            } else {
+                0.0
+            };
+            let size_span = format!("{:.2}→{:.2} MB ({pct:+.1}%)", a as f64 / 1e6, b as f64 / 1e6);
+            let start = text.len();
+            text.push_str(&size_span);
+            let end = text.len();
+            text.push_str(" · ");
+            Some(start..end)
+        }
+        _ => None,
+    };
+
+    let mut parts = vec![format!("{} {} ({})", s.images, tr.log_images, format.label())];
+    if s.resized > 0 {
+        parts.push(format!("{} {}", s.resized, tr.log_resized));
+    }
+    if s.alt_stripped > 0 {
+        parts.push(format!("{} {}", s.alt_stripped, tr.log_alt_removed));
+    }
+    if s.os_artifacts_removed > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.os_artifacts_removed,
+            lang.log_os_artifacts_removed()
+        ));
+    }
+    if s.fonts_removed > 0 {
+        parts.push(format!("{} {}", s.fonts_removed, tr.log_fonts_removed));
+    }
+    if s.layout_rules_removed > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.layout_rules_removed, tr.log_layout_removed
+        ));
+    }
+    if s.unused_stylesheets_removed > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.unused_stylesheets_removed,
+            lang.log_unused_stylesheets_removed()
+        ));
+    }
+    if s.unused_css_rules_removed > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.unused_css_rules_removed,
+            lang.log_unused_css_rules_removed()
+        ));
+    }
+    if s.duplicates > 0 {
+        parts.push(format!("{} {}", s.duplicates, tr.log_duplicates_removed));
+    }
+    if s.unused > 0 {
+        parts.push(format!("{} {}", s.unused, tr.log_unused_removed));
+    }
+    if s.grayscale > 0 {
+        parts.push(format!("{} {}", s.grayscale, tr.log_grayscale));
+    }
+    if s.repair_issues > 0 {
+        parts.push(format!("{} {}", s.repair_issues, tr.log_repair));
+    }
+    if s.clean_issues > 0 {
+        parts.push(format!("{} {}", s.clean_issues, tr.log_cleanup));
+    }
+    text.push_str(&parts.join(", "));
+
+    let mut lines = vec![LogLine {
+        kind: LogKind::Success,
+        text,
+        bold_range,
+    }];
+
+    if !s.details.is_empty() {
+        let details = s
+            .details
+            .iter()
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        lines.push(LogLine {
+            kind: LogKind::Info,
+            text: format!("  {details}"),
+            bold_range: None,
+        });
+    }
+
+    lines
+}
+
+pub fn format_summary_log_line_localized(
+    success_count: usize,
+    total_count: usize,
+    total_orig_bytes: u64,
+    total_new_bytes: u64,
+    lang: i18n::Language,
+) -> LogLine {
+    let saved_bytes = total_orig_bytes as f64 - total_new_bytes as f64;
+    let saved_mb = saved_bytes / 1e6;
+    let pct = if total_orig_bytes > 0 {
+        100.0 * saved_bytes / total_orig_bytes as f64
+    } else {
+        0.0
+    };
+
+    let (prefix, bold_span) =
+        lang.format_batch_summary(success_count, total_count, saved_mb, pct);
+    let start = prefix.len();
+    let text = format!("{prefix}{bold_span}");
+    let end = text.len();
+
+    let kind = if success_count > 0 {
+        LogKind::Success
+    } else {
+        LogKind::Error
+    };
+
+    LogLine {
+        kind,
+        text,
+        bold_range: Some(start..end),
+    }
+}
+
+pub fn format_summary_log_line(
+    success_count: usize,
+    total_count: usize,
+    total_orig_bytes: u64,
+    total_new_bytes: u64,
+) -> LogLine {
+    format_summary_log_line_localized(
+        success_count,
+        total_count,
+        total_orig_bytes,
+        total_new_bytes,
+        i18n::Language::En,
+    )
+}
+
+pub fn format_full_log(lines: &[LogLine]) -> String {
+    lines
+        .iter()
+        .map(|l| l.text.as_str())
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
+    match (kind, is_dark) {
+        (LogKind::Success, true) => egui::Color32::from_rgb(74, 222, 128),
+        (LogKind::Success, false) => egui::Color32::from_rgb(22, 163, 74),
+        (LogKind::Error, true) => egui::Color32::from_rgb(248, 113, 113),
+        (LogKind::Error, false) => egui::Color32::from_rgb(220, 38, 38),
+        (LogKind::Info, true) => egui::Color32::WHITE,
+        (LogKind::Info, false) => egui::Color32::BLACK,
+    }
+}
+
+pub fn build_log_layout_job(
+    lines: &[LogLine],
+    font_id: egui::FontId,
+    wrap_width: f32,
+    is_dark: bool,
+) -> egui::text::LayoutJob {
+    let mut job = egui::text::LayoutJob::default();
+    job.wrap.max_width = wrap_width;
+    let bold_font_id = egui::FontId::new(font_id.size, egui::FontFamily::Name("BitterBold".into()));
+    for (idx, line) in lines.iter().enumerate() {
+        if idx > 0 {
+            job.append(
+                "\n",
+                0.0_f32,
+                egui::TextFormat {
+                    font_id: font_id.clone(),
+                    color: log_line_color(LogKind::Info, is_dark),
+                    ..Default::default()
+                },
+            );
+        }
+        let color = log_line_color(line.kind, is_dark);
+        let normal_fmt = egui::TextFormat {
+            font_id: font_id.clone(),
+            color,
+            ..Default::default()
+        };
+        if let Some(range) = &line.bold_range {
+            if range.start < range.end
+                && range.end <= line.text.len()
+                && line.text.is_char_boundary(range.start)
+                && line.text.is_char_boundary(range.end)
+            {
+                if range.start > 0 {
+                    job.append(&line.text[..range.start], 0.0_f32, normal_fmt.clone());
+                }
+                job.append(
+                    &line.text[range.start..range.end],
+                    0.0_f32,
+                    egui::TextFormat {
+                        font_id: bold_font_id.clone(),
+                        color,
+                        ..Default::default()
+                    },
+                );
+                if range.end < line.text.len() {
+                    job.append(&line.text[range.end..], 0.0_f32, normal_fmt);
+                }
+                continue;
+            }
+        }
+        job.append(&line.text, 0.0_f32, normal_fmt);
+    }
+    job
+}

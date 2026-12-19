@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Prestabbiliti ssejvjati",
     msg_save_failed: "Ma setax jissejva s-settings",
 
-    log_saved_pct: "iffrankat",
     log_images: "immaġnijiet",
     log_resized: "imċekkna",
     log_alt_removed: "alt imneħħija",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "regoli ta' tqassim imneħħija",
     log_repair: "entitajiet imsewwija",
     log_cleanup: "tindif tat-test",
-    log_image_report: "Rapport tal-immaġnijiet u t-test",
     log_duplicates_removed: "duplikati mneħħija",
     log_unused_removed: "mhux użati mneħħija",
     log_grayscale: "griż E-Ink",
-    log_no_text_issues: "Ma nstabu l-ebda problemi tat-test magħżula",
     log_preview_failed: "Il-preview falla",
-    log_validated: "Ivvalidat u ssejvjat",
     log_failed: "Falla",
 };

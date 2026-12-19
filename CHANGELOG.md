@@ -2,6 +2,39 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.9.15] - 2026-12-19
+
+### Changed
+- **Safe incremental modularization (`src/app/`, `src/pipeline/`, public API preserved):**
+  - Split `src/app.rs` into `src/app/{mod,console,theme,flags,dialogs,worker}.rs`, unifying Preview and Convert loops inside `spawn_batch_worker` with consistent metadata byte accumulation and reusing theme-aware `log_line_color` in Settings status/validation messages.
+  - Split `src/pipeline.rs` into `src/pipeline/{mod,validator}.rs`, keeping `process` and `validate` re-exported at the same public module path.
+- **Removed redundant console Copy button (`src/app/mod.rs`, `src/i18n/extra.rs`, `tests/`, `.preview/`):** removed the **Copy** / **Copied** button, `log_copied_at` timer, and now-unused `copy_log_label` / `copied_log_label` helpers while keeping the console output selectable and copyable via mouse drag-selection, context menu, and keyboard shortcuts (`Cmd+A` / `Cmd+C`).
+- **Complete 44-language localization parity (`src/i18n/extra.rs`, `src/i18n/mod.rs`, `src/types.rs`):**
+  - Added exhaustive 44-language helpers in `src/i18n/extra.rs` for `theme_light_label`, `theme_dark_label`, `appearance_heading`, `appearance_desc`, `section_standard_optimizations`, `section_experimental_features`, `label_max_size`, `label_quality_short`, `label_icons_credit`, `chk_remove_unused_css`, `tooltip_remove_unused_css`, `log_os_artifacts_removed`, `log_unused_css_rules_removed`, `log_unused_stylesheets_removed`, and `format_batch_summary` (including localized net-growth wording when an output EPUB grows larger than its source).
+  - Delegated `AppTheme::label` to `lang.theme_light_label()` / `lang.theme_dark_label()`.
+- **Dead code & stale asset cleanup (`assets/`, `src/i18n/`, `src/resources.rs`):**
+  - Deleted obsolete `assets/ARCTICONS-LICENSE.txt` left over from before v0.9.13 switched to Lucide Icons.
+  - Removed unused `Language::flag_emoji` and 4 unused `Translations` fields (`log_saved_pct`, `log_image_report`, `log_no_text_issues`, `log_validated`), slimming all 44 `src/i18n/<lang>.rs` files from 106 to 102 fields.
+  - Replaced both `.unwrap()` calls in `src/resources.rs` with safe `let Some(...) = ... else { ... }` guards.
+- **Single default app icon (`assets/icon.png`, `src/types.rs`, `src/app/`, `tests/`, docs & `.preview/`):** removed the two additional app icon variants (`assets/icon_woodcut_halftone.png`, `assets/icon_minimal_silhouette.png`) and the duplicate `assets/icon_lineart_squircle.png`, keeping only the default 512×512 `assets/icon.png`; removed `AppIconChoice`, `AppPrefs::app_icon`, extra icon textures, and the **App Icon Style** picker from **Settings** (legacy `app_icon=` entries in existing `settings.cfg` files are safely ignored).
+- **Updated E-Ink `.dmg` installer background theme (`assets/dmg_background.png`):** regenerated the `660×440` Bitter Pro header banner in `assets/dmg_background.png` to display `E-Ink Edition for macOS · v0.9.15`.
+- **Dynamic DMG version & version bump to `0.9.15` (`Cargo.toml`, `package.json`, `scripts/build-universal.sh`, docs & `.preview/`):** updated `scripts/build-universal.sh` to read `version` dynamically from `Cargo.toml`, bumped release version from `0.9.14` to `0.9.15` (`CFBundleVersion` `24`), and synchronized DMG packaging targets (`Nuflow-0.9.15-{universal,apple-silicon,intel}.dmg`), `README.md`, `USER_GUIDE.md`, `SKILL.md`, and the `.preview/` UI and source archive (`nuflow-epub-optimizer-v0.9.15-src.zip`).
+
+### Added
+- **EPUB cleanup improvements borrowed from `epubkit` (`src/resources.rs`, `src/css_cleanup.rs`, `src/pipeline/mod.rs`, `src/types.rs`, `src/app/`, `src/i18n/extra.rs`, `.preview/`):**
+  - **Automatic OS junk scrubbing (always ON):** added `resources::is_os_artifact` and `resources::remove_os_artifacts` to automatically strip `__MACOSX/` directories & children, `.DS_Store`, AppleDouble `._*` files (`len > 2`), `Thumbs.db`, and `desktop.ini` (case-insensitive) plus any stray OPF manifest items pointing to them immediately after reading the archive (before image decoding so corrupt AppleDouble files like `._cover.png` are never parsed).
+  - **Opt-in unused CSS cleanup (Experimental Features, OFF by default):** added `css_cleanup::UnusedCssStats` and `css_cleanup::remove_unused_css` plus the localized **Remove unused CSS rules & stylesheets** checkbox and tooltip in the right-hand **EXPERIMENTAL FEATURES** card (keeping the 2-column layout). Pass 1 removes unreferenced `.css` files (following `<link rel="...stylesheet...">`, `<?xml-stylesheet?>`, and `@import` chains via BFS; cleaning OPF manifest items) and Pass 2 prunes unused `.class`/`#id` rules across `.css` and inline HTML/SVG `<style>` blocks using UTF-8-safe scanning while preserving `@font-face`, `@page`, `@keyframes`, `*`, `html`, `body`, `:root`, bare element rules, `[class]`/`[id]`, escapes, and `:not()`/`:is()`/`:where()`/`:has()`. Fails closed immediately if any `.js` file or `<script>` tag exists (and skips file deletion if unresolvable stylesheet links exist).
+  - **Localized compact log metrics:** added `Stats::{os_artifacts_removed, unused_css_rules_removed, unused_stylesheets_removed}` and `format_compact_log_lines_localized` (keeping backward-compatible `format_compact_log_lines`) to report non-zero counts in all 44 languages.
+- **GitHub Actions CI & version-sync verification (`.github/workflows/ci.yml`, `scripts/check-version-sync.sh`):** added macOS CI checks (`cargo fmt --check`, `cargo check --all-targets`, `cargo test`, `cargo clippy --all-targets -- -D warnings`, `bash -n`, and `./scripts/check-version-sync.sh`) plus an Ubuntu web preview job (`npm ci && npm run lint && npm run build`).
+- **Expanded standalone integration tests (`tests/*_tests.rs`, 78 → 91 tests):**
+  - `tests/app_tests.rs` (11 → 14): fixed stale 4-argument `apply_and_save_settings` calls, and added tests for net-growth / localized batch summaries (`format_summary_log_line_localized`), non-zero OS junk & unused CSS compact console output, stale-asset hygiene, and `Cargo.toml` ↔ `package.json` version sync.
+  - `tests/i18n_tests.rs` (4 → 5): updated for 102 `Translations` fields (without `flag_emoji`) and added exhaustive 44-language assertions for all `src/i18n/extra.rs` helpers (including the 5 new OS junk / unused CSS strings), `AppTheme::label`, and savings vs. net-growth batch summaries.
+  - `tests/css_cleanup_tests.rs` (6 → 10): added coverage for nested single/double-quoted inline `style` font removal, generic font-family preservation, `META-INF/encryption.xml` relative path fallback, unreferenced stylesheet pruning (`@import` chaining & `<?xml-stylesheet?>`), UTF-8/protected unused CSS rule pruning, quoted braces/escaped quotes, and `<script>`/`.js`/unresolvable-link fail-closed guards.
+  - `tests/resources_tests.rs` (15 → 17): added unit tests for `is_os_artifact` (macOS/Windows case-insensitive matching) and `remove_os_artifacts` (archive entry + OPF manifest cleanup).
+  - `tests/pipeline_tests.rs` (12 → 15): added tests for corrupt ZIP rejection, missing OPF rejection, non-destructive existing-output refusal, animated GIF first-frame preservation (verified 2×2 2-frame GIF89a fixture), and end-to-end auto OS junk scrubbing (including corrupt `._cover.png`) + opt-in `remove_unused_css: true`.
+
+---
+
 ## [0.9.14] - 2026-12-18
 
 ### Changed

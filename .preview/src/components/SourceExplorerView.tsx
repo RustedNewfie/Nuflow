@@ -3,7 +3,7 @@ import { Check, Copy, FolderCode } from 'lucide-react';
 import { RUST_FILES, RustFileEntry } from '../lib/rustArchive';
 
 export function SourceExplorerView() {
-  const [selectedRustFile, setSelectedRustFile] = useState<string>('src/app.rs');
+  const [selectedRustFile, setSelectedRustFile] = useState<string>('src/app/mod.rs');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
   const currentRustFile = useMemo(
@@ -28,7 +28,7 @@ export function SourceExplorerView() {
       <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <FolderCode className="w-4 h-4 text-slate-600" />
-          <h2 className="text-sm font-semibold text-slate-900">Nuflow - EPUB Optimizer v0.9.14</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Nuflow - EPUB Optimizer v0.9.15</h2>
         </div>
         <p className="text-xs text-slate-600">
           Clean root Rust workspace across <span className="font-mono">src/</span> and standalone
@@ -36,7 +36,7 @@ export function SourceExplorerView() {
           <span className="font-mono">assets/BitterPro-Bold.ttf</span>,{' '}
           <span className="font-mono">assets/BitterPro-Regular.ttf</span>,{' '}
           <span className="font-mono">assets/DejaVuSans.ttf</span>,{' '}
-          <span className="font-mono">assets/icons/</span> (Lucide Icons), 3 selectable app icons, and{' '}
+          <span className="font-mono">assets/icons/</span> (Lucide Icons), the default app icon, and{' '}
           <span className="font-mono">scripts/build-universal.sh</span>.
         </p>
 

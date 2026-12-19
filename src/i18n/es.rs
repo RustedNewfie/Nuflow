@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Valores predeterminados guardados",
     msg_save_failed: "No se pudieron guardar los ajustes",
 
-    log_saved_pct: "ahorrado",
     log_images: "imágenes",
     log_resized: "redimensionadas",
     log_alt_removed: "alt eliminados",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "reglas de diseño eliminadas",
     log_repair: "entidades reparadas",
     log_cleanup: "limpiezas de texto",
-    log_image_report: "Informe de imágenes y texto",
     log_duplicates_removed: "duplicadas eliminadas",
     log_unused_removed: "sin uso eliminadas",
     log_grayscale: "escala de grises",
-    log_no_text_issues: "No se encontraron problemas de texto seleccionados",
     log_preview_failed: "Error en vista previa",
-    log_validated: "Validado y guardado",
     log_failed: "Error",
 };

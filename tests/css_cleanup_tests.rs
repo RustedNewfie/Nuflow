@@ -1,5 +1,5 @@
 use nuflow_epub_optimizer::css_cleanup::{
-    drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts,
+    drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts, remove_unused_css,
     strip_unsupported_layout_css,
 };
 
@@ -233,3 +233,237 @@ fn strip_unsupported_layout_css_preserves_braces_in_quoted_content_strings() {
     assert!(cleaned.contains(r#".quote::before { content: "{flex}"; color: #222; }"#));
     assert!(!cleaned.contains(".bad"));
 }
+
+#[test]
+fn remove_embedded_fonts_handles_nested_quotes_generic_families_and_meta_inf_relative_encryption() {
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="f1" href="Fonts/Nested.otf" media-type="font/otf"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="main.css" media-type="text/css"/></manifest></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "META-INF/encryption.xml".into(),
+            br#"<encryption><EncryptedData><CipherData><CipherReference URI="../OPS/Fonts/Nested.otf"/></CipherData></EncryptedData></encryption>"#.to_vec(),
+            false,
+        ),
+        ("OPS/Fonts/Nested.otf".into(), vec![0, 1, 2, 3], false),
+        (
+            "OPS/main.css".into(),
+            br#"@font-face { font-family: "NestedFont"; src: url('Fonts/Nested.otf'); }
+.a { font-family: "NestedFont", sans-serif; }
+.b { font-family: 'NestedFont', monospace; }
+.c { font-family: cursive; }
+.d { font-family: fantasy; }
+.e { font-family: system-ui; }"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch1.xhtml".into(),
+            Vec::from(
+                r#"<html><body><p style='font-family: "NestedFont", serif; color: #111;'>One</p><p style="font-family: 'NestedFont', sans-serif;">Two</p><p style='font-family: "NestedFont";'>Three</p></body></html>"#,
+            ),
+            false,
+        ),
+    ];
+
+    assert_eq!(remove_embedded_fonts(&mut entries).unwrap(), 1);
+    assert!(!entries.iter().any(|e| e.0 == "META-INF/encryption.xml"));
+
+    let css = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OPS/main.css").unwrap().1);
+    assert!(!css.contains("@font-face"));
+    assert!(!css.contains("NestedFont"));
+    assert!(css.contains(".a { font-family: sans-serif; }"));
+    assert!(css.contains(".b { font-family: monospace; }"));
+    assert!(css.contains(".c { font-family: cursive; }"));
+    assert!(css.contains(".d { font-family: fantasy; }"));
+    assert!(css.contains(".e { font-family: system-ui; }"));
+
+    let xhtml = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OPS/ch1.xhtml").unwrap().1);
+    assert!(!xhtml.contains("NestedFont"));
+    assert!(xhtml.contains("style='font-family: serif; color: #111;'"));
+    assert!(xhtml.contains(r#"style="font-family: sans-serif;""#));
+    assert!(xhtml.contains("<p>Three</p>"));
+}
+
+#[test]
+fn remove_unused_css_prunes_unreferenced_stylesheets_and_respects_imports_and_xml_stylesheet() {
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><manifest>
+  <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="s_main" href="styles/main.css" media-type="text/css"/>
+  <item id="s_imp" href="styles/imported.css" media-type="text/css"/>
+  <item id="s_xml" href="styles/xml_linked.css" media-type="text/css"/>
+  <item id="s_dead" href="styles/orphan.css" media-type="text/css"/>
+  <item id="s_dead2" href="styles/orphan_imported.css" media-type="text/css"/>
+</manifest></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<?xml-stylesheet type="text/css" href="styles/xml_linked.css"?>
+<html><head><link href="styles/main.css" rel="alternate stylesheet"/></head><body><p class="keep">Hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/main.css".into(),
+            br#"@import url("imported.css"); .keep { color: #000; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/imported.css".into(),
+            br#"p { margin: 1em; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/xml_linked.css".into(),
+            br#"body { line-height: 1.5; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/orphan.css".into(),
+            br#"@import "orphan_imported.css"; .dead { display: block; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/orphan_imported.css".into(),
+            br#".dead2 { color: red; }"#.to_vec(),
+            false,
+        ),
+    ];
+
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 2);
+    assert_eq!(stats.rules_removed, 0);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/styles/main.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/styles/imported.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/styles/xml_linked.css"));
+    assert!(!entries.iter().any(|e| e.0 == "OEBPS/styles/orphan.css"));
+    assert!(!entries.iter().any(|e| e.0 == "OEBPS/styles/orphan_imported.css"));
+
+    let opf = String::from_utf8_lossy(&entries[0].1);
+    assert!(opf.contains("id=\"s_main\""));
+    assert!(opf.contains("id=\"s_imp\""));
+    assert!(opf.contains("id=\"s_xml\""));
+    assert!(!opf.contains("id=\"s_dead\""));
+    assert!(!opf.contains("id=\"s_dead2\""));
+}
+
+#[test]
+fn remove_unused_css_prunes_unused_rules_safely_with_utf8_and_protected_selectors() {
+    let mut entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            Vec::from(
+                r#"<html><head><link rel="stylesheet" href="main.css"/><style>.inline-used { color: #111; } .inline-dead { color: #999; }</style></head>
+<!-- <p class="commented-only">hidden</p> -->
+<body><div id="intro" class="rozdział inline-used">Tekst</div></body></html>"#,
+            ),
+            false,
+        ),
+        (
+            "OEBPS/main.css".into(),
+            Vec::from(
+                r#"@font-face { font-family: "Keep"; src: local("Georgia"); }
+@page { margin: 1cm; }
+* { box-sizing: border-box; }
+html, body { color: #000; }
+:root { --accent: #000; }
+p { margin: 0; }
+.rozdział { font-weight: bold; }
+#intro::before { content: "{braces} \"escaped\""; }
+.unused-only { color: red; }
+.rozdział, .unused-partial { letter-spacing: 0.02em; }
+.commented-only { display: none; }
+body:not(.dynamic-flag) { opacity: 1; }
+[class^="dyn-"] { color: blue; }
+@media (min-width: 600px) {
+  .unused-media { margin: 2em; }
+}
+@media (max-width: 600px) {
+  .unused-small { padding: 1em; }
+  .rozdział { font-size: 1.1em; }
+}"#,
+            ),
+            false,
+        ),
+    ];
+
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 0);
+    assert_eq!(stats.rules_removed, 6);
+
+    let css = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/main.css").unwrap().1);
+    assert!(css.contains("@font-face"));
+    assert!(css.contains("@page"));
+    assert!(css.contains("* { box-sizing: border-box; }"));
+    assert!(css.contains("html, body"));
+    assert!(css.contains(":root"));
+    assert!(css.contains("p { margin: 0; }"));
+    assert!(css.contains(".rozdział { font-weight: bold; }"));
+    assert!(css.contains("#intro::before"));
+    assert!(css.contains(r#"content: "{braces} \"escaped\"""#));
+    assert!(css.contains("body:not(.dynamic-flag)"));
+    assert!(css.contains(r#"[class^="dyn-"]"#));
+    assert!(!css.contains(".unused-only"));
+    assert!(!css.contains(".unused-partial"));
+    assert!(css.contains(".rozdział { letter-spacing: 0.02em; }"));
+    assert!(!css.contains(".commented-only"));
+    assert!(!css.contains("min-width: 600px"));
+    assert!(css.contains("max-width: 600px"));
+    assert!(!css.contains(".unused-small"));
+
+    let xhtml = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/ch1.xhtml").unwrap().1);
+    assert!(xhtml.contains(".inline-used"));
+    assert!(!xhtml.contains(".inline-dead"));
+}
+
+#[test]
+fn remove_unused_css_fails_closed_on_scripts_and_unresolvable_links() {
+    let mut with_script = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><script>console.log('x')</script></head><body><p>Hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/orphan.css".into(),
+            br#".dead { color: red; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let s1 = remove_unused_css(&mut with_script).unwrap();
+    assert_eq!(s1.rules_removed, 0);
+    assert_eq!(s1.stylesheets_removed, 0);
+    assert!(with_script.iter().any(|e| e.0 == "OEBPS/orphan.css"));
+
+    let mut with_js = vec![
+        ("OEBPS/app.js".into(), b"document.body.className='dead';".to_vec(), false),
+        ("OEBPS/orphan.css".into(), br#".dead { color: red; }"#.to_vec(), false),
+    ];
+    let s2 = remove_unused_css(&mut with_js).unwrap();
+    assert_eq!(s2.rules_removed, 0);
+    assert_eq!(s2.stylesheets_removed, 0);
+
+    let mut with_bad_link = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" href="/abs/unknown.css"/></head><body><p>Hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/orphan.css".into(),
+            br#".dead { color: red; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let s3 = remove_unused_css(&mut with_bad_link).unwrap();
+    assert_eq!(s3.stylesheets_removed, 0);
+    assert!(with_bad_link.iter().any(|e| e.0 == "OEBPS/orphan.css"));
+    assert_eq!(s3.rules_removed, 1);
+}
+
+

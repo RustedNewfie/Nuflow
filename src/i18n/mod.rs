@@ -1,3 +1,5 @@
+mod extra;
+
 pub mod be;
 pub mod bg;
 pub mod ca;
@@ -237,56 +239,6 @@ impl Language {
         }
     }
 
-    #[allow(dead_code)]
-    pub const fn flag_emoji(self) -> &'static str {
-        match self {
-            Self::En => "\u{1F1EC}\u{1F1E7}",
-            Self::Es => "\u{1F1EA}\u{1F1F8}",
-            Self::Fr => "\u{1F1EB}\u{1F1F7}",
-            Self::Pt => "\u{1F1F5}\u{1F1F9}",
-            Self::De => "\u{1F1E9}\u{1F1EA}",
-            Self::Tr => "\u{1F1F9}\u{1F1F7}",
-            Self::Pl => "\u{1F1F5}\u{1F1F1}",
-            Self::Cs => "\u{1F1E8}\u{1F1FF}",
-            Self::Sv => "\u{1F1F8}\u{1F1EA}",
-            Self::Fi => "\u{1F1EB}\u{1F1EE}",
-            Self::Nb => "\u{1F1F3}\u{1F1F4}",
-            Self::Da => "\u{1F1E9}\u{1F1F0}",
-            Self::Sk => "\u{1F1F8}\u{1F1F0}",
-            Self::Sl => "\u{1F1F8}\u{1F1EE}",
-            Self::Hr => "\u{1F1ED}\u{1F1F7}",
-            Self::It => "\u{1F1EE}\u{1F1F9}",
-            Self::Nl => "\u{1F1F3}\u{1F1F1}",
-            Self::Hu => "\u{1F1ED}\u{1F1FA}",
-            Self::Ro => "\u{1F1F7}\u{1F1F4}",
-            Self::Lt => "\u{1F1F1}\u{1F1F9}",
-            Self::Lv => "\u{1F1F1}\u{1F1FB}",
-            Self::Et => "\u{1F1EA}\u{1F1EA}",
-            Self::Is => "\u{1F1EE}\u{1F1F8}",
-            Self::Ca => "\u{1F1EA}\u{1F1F8}",
-            Self::Eu => "\u{1F1EA}\u{1F1F8}",
-            Self::Gl => "\u{1F1EA}\u{1F1F8}",
-            Self::Cy => "\u{1F3F4}\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}",
-            Self::Ga => "\u{1F1EE}\u{1F1EA}",
-            Self::Mt => "\u{1F1F2}\u{1F1F9}",
-            Self::Sq => "\u{1F1E6}\u{1F1F1}",
-            Self::Vi => "\u{1F1FB}\u{1F1F3}",
-            Self::Id => "\u{1F1EE}\u{1F1E9}",
-            Self::Ms => "\u{1F1F2}\u{1F1FE}",
-            Self::Fil => "\u{1F1F5}\u{1F1ED}",
-            Self::Sw => "\u{1F1F0}\u{1F1EA}",
-            Self::Uk => "\u{1F1FA}\u{1F1E6}",
-            Self::Bg => "\u{1F1E7}\u{1F1EC}",
-            Self::Sr => "\u{1F1F7}\u{1F1F8}",
-            Self::Ru => "\u{1F1F7}\u{1F1FA}",
-            Self::Be => "\u{1F1E7}\u{1F1FE}",
-            Self::Mk => "\u{1F1F2}\u{1F1F0}",
-            Self::El => "\u{1F1EC}\u{1F1F7}",
-            Self::Hy => "\u{1F1E6}\u{1F1F2}",
-            Self::Ka => "\u{1F1EC}\u{1F1EA}",
-        }
-    }
-
     pub fn from_locale(tag: &str) -> Option<Self> {
         let primary = tag
             .trim()
@@ -389,50 +341,6 @@ impl Language {
             Self::El => &el::TR,
             Self::Hy => &hy::TR,
             Self::Ka => &ka::TR,
-        }
-    }
-
-    pub const fn copy_log_label(self) -> &'static str {
-        match self {
-            Self::Pl => "Kopiuj",
-            Self::De => "Kopieren",
-            Self::Fr => "Copier",
-            Self::Es | Self::Pt | Self::Gl => "Copiar",
-            Self::It => "Copia",
-            Self::Cs => "Kopírovat",
-            Self::Sk => "Kopírovať",
-            Self::Uk => "Копіювати",
-            Self::Ru => "Копировать",
-            Self::Nl => "Kopiëren",
-            Self::Sv => "Kopiera",
-            Self::Da | Self::Nb => "Kopiér",
-            Self::Fi => "Kopioi",
-            Self::Tr => "Kopyala",
-            Self::Hu => "Másolás",
-            Self::Ro => "Copiază",
-            _ => "Copy",
-        }
-    }
-
-    pub const fn copied_log_label(self) -> &'static str {
-        match self {
-            Self::Pl => "Skopiowano",
-            Self::De => "Kopiert",
-            Self::Fr => "Copié",
-            Self::Es | Self::Pt | Self::Gl => "Copiado",
-            Self::It => "Copiato",
-            Self::Cs => "Zkopírováno",
-            Self::Sk => "Skopírované",
-            Self::Uk => "Скопійовано",
-            Self::Ru => "Скопировано",
-            Self::Nl => "Gekopieerd",
-            Self::Sv => "Kopierad",
-            Self::Da | Self::Nb => "Kopiert",
-            Self::Fi => "Kopioitu",
-            Self::Tr => "Kopyalandı",
-            Self::Hu => "Másolva",
-            Self::Ro => "Copiat",
-            _ => "Copied",
         }
     }
 }
@@ -589,7 +497,6 @@ pub struct Translations {
     pub msg_saved_defaults: &'static str,
     pub msg_save_failed: &'static str,
 
-    pub log_saved_pct: &'static str,
     pub log_images: &'static str,
     pub log_resized: &'static str,
     pub log_alt_removed: &'static str,
@@ -597,12 +504,9 @@ pub struct Translations {
     pub log_layout_removed: &'static str,
     pub log_repair: &'static str,
     pub log_cleanup: &'static str,
-    pub log_image_report: &'static str,
     pub log_duplicates_removed: &'static str,
     pub log_unused_removed: &'static str,
     pub log_grayscale: &'static str,
-    pub log_no_text_issues: &'static str,
     pub log_preview_failed: &'static str,
-    pub log_validated: &'static str,
     pub log_failed: &'static str,
 }

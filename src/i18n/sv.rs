@@ -99,7 +99,6 @@ pub const TR: Translations = Translations {
     msg_saved_defaults: "Standarder sparade",
     msg_save_failed: "Kunde inte spara inställningar",
 
-    log_saved_pct: "sparat",
     log_images: "bilder",
     log_resized: "omskalade",
     log_alt_removed: "alt borttagna",
@@ -107,12 +106,9 @@ pub const TR: Translations = Translations {
     log_layout_removed: "layoutregler borttagna",
     log_repair: "entiteter reparerade",
     log_cleanup: "textrensningar",
-    log_image_report: "Bild- & textrapport",
     log_duplicates_removed: "dubbletter borttagna",
     log_unused_removed: "oanvända borttagna",
     log_grayscale: "gråskala",
-    log_no_text_issues: "Inga valda textproblem hittades",
     log_preview_failed: "Förhandsgranskning misslyckades",
-    log_validated: "Validerad & sparad",
     log_failed: "Misslyckades",
 };

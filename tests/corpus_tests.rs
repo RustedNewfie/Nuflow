@@ -116,6 +116,7 @@ fn test_corpus_process_and_validate_all_44_languages() {
         limits: Some((800, 1280)),
         remove_fonts: true,
         drop_layout: true,
+        remove_unused_css: false,
         repair: true,
         clean: true,
         categories: [true; 5],
