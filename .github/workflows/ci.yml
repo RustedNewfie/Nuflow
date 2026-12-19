@@ -37,7 +37,7 @@ jobs:
       - name: Validate packaging scripts and version sync
         run: |
           bash -n scripts/build-universal.sh scripts/check-version-sync.sh
-             bash scripts/check-version-sync.sh
+          bash scripts/check-version-sync.sh
 
   preview-web:
     name: Preview App (Web)

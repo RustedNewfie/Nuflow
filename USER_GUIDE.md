@@ -47,7 +47,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.16`), a native macOS desktop appli
    ```
    Or package all three `Nuflow.app` DMGs into `dist/` (clean warning-free packaging with modern `diskutil eject` volume unmounting):
    ```sh
-   chmod +x scripts/build-universal.sh
+   chmod +x scripts/build-universal.sh scripts/check-version-sync.sh
    ./scripts/build-universal.sh
    ```
 
