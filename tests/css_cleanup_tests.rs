@@ -222,7 +222,9 @@ fn drop_unsupported_layout_handles_media_queries_sticky_absolute_and_keeps_relat
     assert!(!css.contains("max-width: 400px"));
     assert!(!css.contains(".grid-only"));
     assert!(!css.contains("position: absolute"));
-    assert!(css.contains(".callout { position: relative; top: 4px; left: 6px; z-index: 2; border: 1px solid #000; }"));
+    assert!(css.contains(
+        ".callout { position: relative; top: 4px; left: 6px; z-index: 2; border: 1px solid #000; }"
+    ));
 }
 
 #[test]
@@ -280,7 +282,8 @@ fn remove_embedded_fonts_handles_nested_quotes_generic_families_and_meta_inf_rel
     assert!(css.contains(".d { font-family: fantasy; }"));
     assert!(css.contains(".e { font-family: system-ui; }"));
 
-    let xhtml = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OPS/ch1.xhtml").unwrap().1);
+    let xhtml =
+        String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OPS/ch1.xhtml").unwrap().1);
     assert!(!xhtml.contains("NestedFont"));
     assert!(xhtml.contains("style='font-family: serif; color: #111;'"));
     assert!(xhtml.contains(r#"style="font-family: sans-serif;""#));
@@ -342,7 +345,9 @@ fn remove_unused_css_prunes_unreferenced_stylesheets_and_respects_imports_and_xm
     assert!(entries.iter().any(|e| e.0 == "OEBPS/styles/imported.css"));
     assert!(entries.iter().any(|e| e.0 == "OEBPS/styles/xml_linked.css"));
     assert!(!entries.iter().any(|e| e.0 == "OEBPS/styles/orphan.css"));
-    assert!(!entries.iter().any(|e| e.0 == "OEBPS/styles/orphan_imported.css"));
+    assert!(!entries
+        .iter()
+        .any(|e| e.0 == "OEBPS/styles/orphan_imported.css"));
 
     let opf = String::from_utf8_lossy(&entries[0].1);
     assert!(opf.contains("id=\"s_main\""));
@@ -416,7 +421,8 @@ body:not(.dynamic-flag) { opacity: 1; }
     assert!(css.contains("max-width: 600px"));
     assert!(!css.contains(".unused-small"));
 
-    let xhtml = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/ch1.xhtml").unwrap().1);
+    let xhtml =
+        String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/ch1.xhtml").unwrap().1);
     assert!(xhtml.contains(".inline-used"));
     assert!(!xhtml.contains(".inline-dead"));
 }
@@ -426,7 +432,8 @@ fn remove_unused_css_fails_closed_on_scripts_and_unresolvable_links() {
     let mut with_script = vec![
         (
             "OEBPS/ch1.xhtml".into(),
-            br#"<html><head><script>console.log('x')</script></head><body><p>Hi</p></body></html>"#.to_vec(),
+            br#"<html><head><script>console.log('x')</script></head><body><p>Hi</p></body></html>"#
+                .to_vec(),
             false,
         ),
         (
@@ -441,8 +448,16 @@ fn remove_unused_css_fails_closed_on_scripts_and_unresolvable_links() {
     assert!(with_script.iter().any(|e| e.0 == "OEBPS/orphan.css"));
 
     let mut with_js = vec![
-        ("OEBPS/app.js".into(), b"document.body.className='dead';".to_vec(), false),
-        ("OEBPS/orphan.css".into(), br#".dead { color: red; }"#.to_vec(), false),
+        (
+            "OEBPS/app.js".into(),
+            b"document.body.className='dead';".to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/orphan.css".into(),
+            br#".dead { color: red; }"#.to_vec(),
+            false,
+        ),
     ];
     let s2 = remove_unused_css(&mut with_js).unwrap();
     assert_eq!(s2.rules_removed, 0);
@@ -465,5 +480,3 @@ fn remove_unused_css_fails_closed_on_scripts_and_unresolvable_links() {
     assert!(with_bad_link.iter().any(|e| e.0 == "OEBPS/orphan.css"));
     assert_eq!(s3.rules_removed, 1);
 }
-
-

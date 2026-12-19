@@ -403,10 +403,15 @@ fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undecl
   <item id="nav" href="images/nav_icon.webp" properties="nav"/>
   <item id="cov_name" href="images/my_cover_alt.webp"/>
   <item id="dead" href="images/orphan.webp"/>
-</manifest></package>"#.to_vec(),
+</manifest></package>"#
+                .to_vec(),
             false,
         ),
-        ("OPS/ch.xhtml".into(), br#"<html><p>Text</p></html>"#.to_vec(), false),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<html><p>Text</p></html>"#.to_vec(),
+            false,
+        ),
         ("OPS/images/nav_icon.webp".into(), vec![1], false),
         ("OPS/images/my_cover_alt.webp".into(), vec![2], false),
         ("OPS/images/undeclared.webp".into(), vec![3], false),
@@ -416,10 +421,18 @@ fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undecl
         optimize(&mut protected_book, OutputFormat::Webp, false, true).unwrap(),
         (0, 1)
     );
-    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/nav_icon.webp"));
-    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/my_cover_alt.webp"));
-    assert!(protected_book.iter().any(|e| e.0 == "OPS/images/undeclared.webp"));
-    assert!(!protected_book.iter().any(|e| e.0 == "OPS/images/orphan.webp"));
+    assert!(protected_book
+        .iter()
+        .any(|e| e.0 == "OPS/images/nav_icon.webp"));
+    assert!(protected_book
+        .iter()
+        .any(|e| e.0 == "OPS/images/my_cover_alt.webp"));
+    assert!(protected_book
+        .iter()
+        .any(|e| e.0 == "OPS/images/undeclared.webp"));
+    assert!(!protected_book
+        .iter()
+        .any(|e| e.0 == "OPS/images/orphan.webp"));
 }
 
 #[test]
@@ -517,4 +530,3 @@ fn remove_os_artifacts_scrubs_entries_and_stray_opf_manifest_items() {
     assert!(!opf.contains("junk1"));
     assert!(!opf.contains("junk2"));
 }
-

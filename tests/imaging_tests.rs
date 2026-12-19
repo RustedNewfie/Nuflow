@@ -233,10 +233,16 @@ fn convert_entries_rejects_corrupt_bytes_and_encodes_lossy_webp_with_clamped_jpe
         );
     }
 
-    let mut bad_entries: Vec<Entry> = vec![("OEBPS/broken.png".into(), b"not-a-png".to_vec(), false)];
+    let mut bad_entries: Vec<Entry> =
+        vec![("OEBPS/broken.png".into(), b"not-a-png".to_vec(), false)];
     let mut names: HashSet<String> = HashSet::from(["OEBPS/broken.png".into()]);
     let mut stats = Stats::default();
-    let err = convert_entries(&mut bad_entries, &mut names, Settings::default(), &mut stats)
-        .unwrap_err();
+    let err = convert_entries(
+        &mut bad_entries,
+        &mut names,
+        Settings::default(),
+        &mut stats,
+    )
+    .unwrap_err();
     assert!(err.to_string().contains("Decode OEBPS/broken.png"));
 }

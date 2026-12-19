@@ -175,7 +175,10 @@ fn locale_aliases_whitespace_and_empty_apple_languages_edge_cases() {
     assert_eq!(Language::from_locale("cz"), Some(Language::Cs));
     assert_eq!(Language::from_locale("se-SE"), Some(Language::Sv));
     assert_eq!(Language::from_locale("no"), Some(Language::Nb));
-    assert_eq!(Language::from_locale("  \"PL_pl.UTF-8\", "), Some(Language::Pl));
+    assert_eq!(
+        Language::from_locale("  \"PL_pl.UTF-8\", "),
+        Some(Language::Pl)
+    );
     assert_eq!(Language::from_locale(""), None);
     assert_eq!(Language::from_locale("   "), None);
     assert_eq!(Language::from_locale("()"), None);
@@ -199,7 +202,11 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(!lang.theme_dark_label().trim().is_empty(), "{lang:?}");
         assert_eq!(AppTheme::Light.label(lang), lang.theme_light_label());
         assert_eq!(AppTheme::Dark.label(lang), lang.theme_dark_label());
-        assert_ne!(lang.theme_light_label(), lang.theme_dark_label(), "{lang:?}");
+        assert_ne!(
+            lang.theme_light_label(),
+            lang.theme_dark_label(),
+            "{lang:?}"
+        );
 
         assert!(!lang.appearance_heading().trim().is_empty(), "{lang:?}");
         assert!(!lang.appearance_desc().trim().is_empty(), "{lang:?}");
@@ -242,4 +249,3 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert_ne!(sb, gb, "{lang:?} savings vs growth should differ");
     }
 }
-

@@ -288,7 +288,8 @@ fn made_with_layout_job_colors_only_heart_section_and_load_app_icon_data_decodes
     let font_id = FontId::new(13.0, FontFamily::Proportional);
     let text_color = Color32::BLACK;
 
-    let job_middle = made_with_layout_job("Made with ❤️ by RustedNewfie", font_id.clone(), text_color);
+    let job_middle =
+        made_with_layout_job("Made with ❤️ by RustedNewfie", font_id.clone(), text_color);
     assert_eq!(job_middle.sections.len(), 3);
     assert_eq!(job_middle.sections[0].format.color, text_color);
     assert_eq!(job_middle.sections[1].format.color, ABOUT_HEART_COLOR);
@@ -344,7 +345,9 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
     );
     assert_eq!(pl_lines.len(), 1);
     assert_eq!(pl_lines[0].kind, LogKind::Success);
-    assert!(pl_lines[0].text.starts_with("✓ Lewis C. S. - Opowieści z Narnii 06"));
+    assert!(pl_lines[0]
+        .text
+        .starts_with("✓ Lewis C. S. - Opowieści z Narnii 06"));
     assert!(!pl_lines[0].text.contains("/Users/"));
     assert!(!pl_lines[0].text.contains("test-source/"));
     assert!(pl_lines[0].text.contains("10.08→2.59 MB (+74.3%)"));
@@ -435,7 +438,10 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
         "2 out of 2 successfully converted - Saved 12.63 MB (71.8%)"
     );
     assert_eq!(
-        summary.bold_range.as_ref().map(|r| &summary.text[r.clone()]),
+        summary
+            .bold_range
+            .as_ref()
+            .map(|r| &summary.text[r.clone()]),
         Some("Saved 12.63 MB (71.8%)")
     );
 
@@ -592,8 +598,10 @@ fn compact_console_log_reports_os_artifacts_and_unused_css_only_when_nonzero() {
         i18n::Language::Pl.tr(),
     );
     assert!(pl_lines[0].text.contains("3 śmieci systemowe usunięte"));
-    assert!(pl_lines[0].text.contains("1 nieużywane arkusze CSS usunięte"));
-    assert!(pl_lines[0].text.contains("5 nieużywane reguły CSS usunięte"));
+    assert!(pl_lines[0]
+        .text
+        .contains("1 nieużywane arkusze CSS usunięte"));
+    assert!(pl_lines[0]
+        .text
+        .contains("5 nieużywane reguły CSS usunięte"));
 }
-
-
