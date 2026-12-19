@@ -53,7 +53,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 
 - **macOS** (Apple Silicon or Intel)
 - **Xcode Command Line Tools:** `xcode-select --install`
-- **Rust toolchain:** [https://rustup.rs](https://rustup.rs)
+- **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.85+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)
 - **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), and the default Newfoundland dog compressing books E-Ink app icon (`assets/icon.png`) are embedded at compile time via `include_bytes!`.
 
 ```sh
@@ -88,15 +88,15 @@ The codebase includes **91 standalone integration tests** across 9 per-module fi
 - `tests/app_tests.rs` (14 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), default 512×512 E-Ink app icon (`assets/icon.png` / `load_app_icon_data`), Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, compact filename-only console logs (including non-zero OS junk & unused CSS counts) + copyable `LayoutJob` parity, conversion efficiency & net-growth/localized summary lines, asset hygiene & `Cargo.toml` ↔ `package.json` version sync, Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, and valid/invalid/reset Settings state updates.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` alongside an Ubuntu preview web lint/build job. Run checks locally on macOS before creating release `v0.9.16`:
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` (with Cargo caching and `--locked` builds) alongside an Ubuntu preview web lint/build job (`npm ci` against the committed `package-lock.json`); Dependabot (`.github/dependabot.yml`) proposes weekly Cargo/npm/GitHub Actions updates. Run checks locally on macOS before creating release `v0.9.16`:
 
 ```sh
 cargo fmt --check
-cargo check --all-targets
-cargo test
-cargo clippy --all-targets -- -D warnings
+cargo check --locked --all-targets
+cargo test --locked
+cargo clippy --locked --all-targets -- -D warnings
 bash -n scripts/build-universal.sh scripts/check-version-sync.sh
-./scripts/check-version-sync.sh
+bash scripts/check-version-sync.sh
 ```
 
 After verifying builds, inspect representative output EPUBs with **EPUBCheck**, **Apple Books**, **Sigil**, and **Calibre**.
@@ -117,8 +117,14 @@ After verifying builds, inspect representative output EPUBs with **EPUBCheck**, 
 ```text
 Nuflow/
 ├── .github/
-│   └── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync) + web preview CI
+│   ├── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync, --locked) + web preview CI
+│   └── dependabot.yml        # Weekly Cargo/npm/GitHub Actions dependency updates
+├── .preview/                 # Web preview UI (React/Vite) mirroring the desktop app
 ├── Cargo.toml                # Defines [lib] nuflow_epub_optimizer + [[bin]] nuflow-epub-optimizer
+├── Cargo.lock                # Pinned Rust dependencies for reproducible builds
+├── package.json              # Web preview dependencies & scripts (version synced with Cargo.toml)
+├── package-lock.json         # Pinned preview dependencies for `npm ci`
+├── metadata.json             # Project metadata for preview/tooling
 ├── CHANGELOG.md
 ├── LICENSE
 ├── README.md
@@ -155,7 +161,8 @@ Nuflow/
 │   │   └── *.rs              # 44 language modules (be, bg, ca, cs, cy, da, de, el, en, es, et, eu, fi, fil, fr, ga, gl, hr, hu, hy, id, is, it, ka, lt, lv, mk, ms, mt, nb, nl, pl, pt, ro, ru, sk, sl, sq, sr, sv, sw, tr, uk, vi)
 │   ├── imaging.rs            # WebP/JPEG/PNG encoding, resizing, 4-level E-Ink grayscale
 │   ├── html_cleanup.rs       # Standard <img> alt cleanup & experimental text-node cleanup
-│   ├── css_cleanup.rs        # Font removal, reflow CSS cleanup & opt-in unused CSS cleaner
+│   ├── css_cleanup.rs        # Facade re-exporting the CSS cleanup public API
+│   ├── css_cleanup/          # fonts.rs (embedded fonts), layout.rs (reflow CSS), unused.rs (opt-in unused CSS), shared.rs
 │   ├── resources.rs          # OS junk scrubbing, URI rewriting, cover protection & OPF sync
 │   └── pipeline/             # Modularized EPUB processor & structural validator
 │       ├── mod.rs            # ZIP processing, cleanup orchestration, atomic non-destructive save
