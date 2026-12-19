@@ -425,9 +425,20 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
         job_dark.sections[0].format.color,
         log_line_color(LogKind::Success, true)
     );
+    // egui merges adjacent same-format sections, so the Info line (with its
+    // surrounding newlines) is one section; locate it by content, not index.
+    let info_section = job_dark
+        .sections
+        .iter()
+        .find(|s| job_dark.text[s.byte_range.start.0..s.byte_range.end.0].contains("unclosed"))
+        .expect("Info section present");
     assert_eq!(
-        job_dark.sections[4].format.color,
+        info_section.format.color,
         log_line_color(LogKind::Info, true)
+    );
+    assert_eq!(
+        job_dark.sections.last().unwrap().format.color,
+        log_line_color(LogKind::Error, true)
     );
 }
 
