@@ -59,6 +59,10 @@ Read `README.md`, `USER_GUIDE.md`, `CHANGELOG.md`, `Cargo.toml`, `LICENSE`, `src
 5. Keep `assets/BitterPro-Regular.ttf`, `assets/BitterPro-Bold.ttf`, `assets/DejaVuSans.ttf`, `assets/FONT-LICENSE.txt`, `assets/dmg_background.png`, `assets/icons/*.png`, `assets/LUCIDE-LICENSE.txt`, and `assets/icon.png` in `assets/` when building locally or tagging releases (do not restore obsolete `ARCTICONS-LICENSE.txt`).
 
 ## Release changelog summary
+- **v0.9.16**:
+  - Bumped version to `0.9.16` (`CFBundleVersion` `25`) across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, all `.md` files, `.preview/` (`nuflow-epub-optimizer-v0.9.16-src.zip`), and `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.9.16`).
+  - Repository & CI hardening: fixed README clone URL, committed `Cargo.lock`/`package-lock.json`, added `rust-version`, `repository`, and `[profile.release]` (lto/codegen-units/strip), Dependabot, CI concurrency + Cargo cache + `--locked` builds, refreshed `metadata.json`, and fixed pre-existing `cargo fmt`/Clippy findings so full CI is green.
+  - Split `src/css_cleanup.rs` into `src/css_cleanup/{fonts,layout,unused,shared}.rs` behind a facade preserving the public API.
 - **v0.9.15**:
   - Modularized `src/app.rs` → `src/app/{mod,console,theme,flags,dialogs,worker}.rs` (unified `spawn_batch_worker`, theme-aware Settings status colors) and `src/pipeline.rs` → `src/pipeline/{mod,validator}.rs` while preserving public APIs.
   - Removed the redundant console **Copy** button, `log_copied_at` timer, and unused `copy_log_label`/`copied_log_label` helpers while retaining mouse selection, context menu, and keyboard copy (`Cmd+A`/`Cmd+C`) in `egui::TextEdit::multiline` and `.preview/`.
