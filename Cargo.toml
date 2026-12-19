@@ -18,7 +18,7 @@ name = "nuflow-epub-optimizer"
 path = "src/main.rs"
 
 [dependencies]
-eframe = "0.29"
+eframe = "0.38"
 rfd = "0.18"
 zip = { version = "9.9", features = ["deflate"] }
 image = "0.25"

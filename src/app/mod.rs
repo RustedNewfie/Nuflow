@@ -114,15 +114,21 @@ impl App {
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
             "eink_bitter_regular".into(),
-            egui::FontData::from_static(include_bytes!("../../assets/BitterPro-Regular.ttf")),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../../assets/BitterPro-Regular.ttf"
+            ))),
         );
         fonts.font_data.insert(
             "eink_bitter_bold".into(),
-            egui::FontData::from_static(include_bytes!("../../assets/BitterPro-Bold.ttf")),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../../assets/BitterPro-Bold.ttf"
+            ))),
         );
         fonts.font_data.insert(
             "unicode".into(),
-            egui::FontData::from_static(include_bytes!("../../assets/DejaVuSans.ttf")),
+            std::sync::Arc::new(egui::FontData::from_static(include_bytes!(
+                "../../assets/DejaVuSans.ttf"
+            ))),
         );
 
         let prop = fonts
@@ -148,7 +154,7 @@ impl App {
         mono.insert(0, "unicode".into());
 
         cc.egui_ctx.set_fonts(fonts);
-        cc.egui_ctx.style_mut(|style| {
+        cc.egui_ctx.all_styles_mut(|style| {
             style.text_styles.insert(
                 egui::TextStyle::Heading,
                 egui::FontId::new(16.0, egui::FontFamily::Name("BitterBold".into())),
@@ -179,6 +185,7 @@ impl App {
             DEFAULT_APP_ICON_BYTES,
         ));
 
+        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
         let mut app = Self {
             icons: Some(AppIcons::load(&cc.egui_ctx)),
             app_icon_texture,
@@ -309,7 +316,8 @@ impl App {
 }
 
 impl eframe::App for App {
-    fn update(&mut self, ctx: &egui::Context, _: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
+        let ctx = &ui.ctx().clone();
         #[cfg(target_os = "macos")]
         if let Some(menu) = &self.native_menu {
             for action in menu.poll_actions() {
@@ -324,7 +332,7 @@ impl eframe::App for App {
             i.raw
                 .dropped_files
                 .iter()
-                .filter_map(|f| f.path.clone())
+                .map(|f| f.path().to_path_buf())
                 .collect()
         });
         if !self.busy {
@@ -342,11 +350,11 @@ impl eframe::App for App {
 
         let tr = self.lang.tr();
 
-        egui::CentralPanel::default().show(ctx, |ui| {
+        egui::CentralPanel::default().show(ui, |ui| {
             ui.horizontal(|ui| {
                 if let Some(handle) = self.app_icon_texture.as_ref() {
                     let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
-                    egui::Frame::none()
+                    egui::Frame::NONE
                         .stroke(egui::Stroke::new(1.0_f32, ink))
                         .show(ui, |ui| {
                             let sized =
@@ -403,10 +411,10 @@ impl eframe::App for App {
             };
             let queue_stroke = if is_dragging_files { 2.0_f32 } else { 1.0_f32 };
             let mut remove_idx = None;
-            egui::Frame::none()
+            egui::Frame::NONE
                 .fill(queue_bg)
                 .stroke(egui::Stroke::new(queue_stroke, queue_ink))
-                .inner_margin(egui::Margin::symmetric(12.0, 9.0))
+                .inner_margin(egui::Margin::symmetric(12, 9))
                 .show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
@@ -502,7 +510,7 @@ impl eframe::App for App {
                                                 )
                                                 .fill(queue_bg)
                                                 .stroke(egui::Stroke::new(1.0_f32, queue_ink))
-                                                .rounding(egui::Rounding::ZERO)
+                                                .corner_radius(egui::CornerRadius::ZERO)
                                                 .min_size(egui::vec2(20.0, 20.0));
                                                 if ui
                                                     .add_enabled(!self.busy, btn)
@@ -843,19 +851,20 @@ impl eframe::App for App {
                     .stick_to_bottom(true)
                     .show(ui, |ui| {
                         let mut log_slice: &str = &full_log;
-                        let mut layouter = |ui: &egui::Ui, _text: &str, wrap_width: f32| {
-                            let job = build_log_layout_job(
-                                log_lines,
-                                font_id.clone(),
-                                wrap_width,
-                                is_dark,
-                            );
-                            ui.fonts(|f| f.layout_job(job))
-                        };
+                        let mut layouter =
+                            |ui: &egui::Ui, _text: &dyn egui::TextBuffer, wrap_width: f32| {
+                                let job = build_log_layout_job(
+                                    log_lines,
+                                    font_id.clone(),
+                                    wrap_width,
+                                    is_dark,
+                                );
+                                ui.fonts_mut(|f| f.layout_job(job))
+                            };
                         ui.add(
                             egui::TextEdit::multiline(&mut log_slice)
-                                .id(egui::Id::new("console_log_text"))
-                                .frame(false)
+                                .id(egui::Id::unique("console_log_text"))
+                                .frame(egui::Frame::NONE)
                                 .desired_width(f32::INFINITY)
                                 .desired_rows(5)
                                 .layouter(&mut layouter),

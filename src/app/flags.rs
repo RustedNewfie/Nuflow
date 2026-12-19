@@ -7,7 +7,7 @@ pub(super) fn paint_flag_icon(ui: &mut egui::Ui, lang: i18n::Language) {
         return;
     }
     let p = ui.painter();
-    let r = egui::Rounding::same(1.5);
+    let r = egui::CornerRadius::same(2);
     let band_h = |top: f32, bot: f32| {
         egui::Rect::from_min_max(
             egui::pos2(rect.left(), rect.top() + rect.height() * top),
@@ -411,5 +411,6 @@ pub(super) fn paint_flag_icon(ui: &mut egui::Ui, lang: i18n::Language) {
         rect,
         r,
         egui::Stroke::new(0.6_f32, egui::Color32::from_gray(135)),
+        egui::StrokeKind::Middle,
     );
 }
