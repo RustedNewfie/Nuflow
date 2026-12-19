@@ -702,7 +702,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     }
     {
         let mut first = zip.by_index(0)?;
-        if first.name() != "mimetype" || first.compression() != CompressionMethod::Stored {
+        if first.name()? != "mimetype" || first.compression() != CompressionMethod::Stored {
             bail!("Invalid mimetype entry");
         }
         let mut s = String::new();
@@ -716,7 +716,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     let mut text_entries = BTreeMap::new();
     for i in 0..zip.len() {
         let mut f = zip.by_index(i)?;
-        let name = f.name().to_owned();
+        let name = f.name()?.into_owned();
         if name.starts_with('/') || name.split('/').any(|p| p == "..") {
             bail!("Unsafe ZIP entry path: {name}");
         }

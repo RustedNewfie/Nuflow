@@ -21,7 +21,7 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     let mut names = HashSet::new();
     for i in 0..archive.len() {
         let mut f = archive.by_index(i)?;
-        let name = f.name().to_owned();
+        let name = f.name()?.into_owned();
         if name.starts_with('/')
             || name.split('/').any(|p| p == "..")
             || !names.insert(name.clone())

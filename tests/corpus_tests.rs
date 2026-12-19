@@ -73,7 +73,7 @@ fn test_corpus_mimetype_and_container_conformance() {
             );
 
             let mut m0 = archive.by_index(0).unwrap();
-            assert_eq!(m0.name(), "mimetype");
+            assert_eq!(m0.name().unwrap(), "mimetype");
             assert_eq!(
                 m0.compression(),
                 zip::CompressionMethod::Stored,
