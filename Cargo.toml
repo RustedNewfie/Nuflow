@@ -2,10 +2,12 @@
 name = "nuflow-epub-optimizer"
 version = "0.9.15"
 edition = "2021"
+rust-version = "1.85"
 description = "Batch-optimize EPUB images to WebP, JPEG, or PNG, strip embedded fonts, and clean reflow layout on macOS"
 authors = ["RustedNewfie <RustedNewfie@iCloud.com>"]
 license = "MIT"
 homepage = "https://RustedNewfie.github.io"
+repository = "https://github.com/RustedNewfie/Nuflow"
 
 [lib]
 name = "nuflow_epub_optimizer"
@@ -33,3 +35,8 @@ muda = "0.15"
 name = "Nuflow"
 identifier = "io.github.rustednewfie.nuflow-epub-optimizer"
 short_description = "Batch-optimize EPUB images, strip embedded fonts, and clean XHTML/CSS for e-readers"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true

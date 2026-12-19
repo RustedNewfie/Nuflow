@@ -1,8 +1,6 @@
 {
-  "name": "E-Ink Reader & Desktop GUI",
-  "description": "A high-fidelity E-Ink themed e-reader and desktop workspace featuring customizable e-ink themes, app icon selection, and a 132-book multilingual open-source corpus.",
+  "name": "Nuflow - EPUB Optimizer",
+  "description": "A native macOS desktop GUI written in Rust (eframe/egui) that batch-optimizes EPUB images to WebP, JPEG, or PNG, strips embedded fonts, and cleans reflow-breaking CSS layouts for e-readers.",
   "permissions": [],
-  "capabilities": [
-    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
-  ]
+  "capabilities": []
 }
