@@ -1,7 +1,10 @@
 #[cfg(target_os = "macos")]
 use eframe::egui;
 #[cfg(target_os = "macos")]
-use std::sync::mpsc::{self, Receiver};
+use std::sync::{
+    mpsc::{self, Receiver},
+    Arc,
+};
 
 #[cfg(target_os = "macos")]
 pub enum MenuAction {
@@ -89,10 +92,10 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
 
     let (tx, rx) = mpsc::channel();
     let egui_ctx = ctx.clone();
-    MenuEvent::set_event_handler(Some(move |event| {
+    let _ = MenuEvent::set_event_handler(Some(Arc::new(move |event| {
         let _ = tx.send(event);
         egui_ctx.request_repaint();
-    }));
+    })));
 
     Some(NativeMenu {
         _menu: menu,
