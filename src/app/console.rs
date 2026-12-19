@@ -34,7 +34,15 @@ pub fn format_compact_log_lines_localized(
     format: OutputFormat,
     lang: i18n::Language,
 ) -> Vec<LogLine> {
-    format_compact_log_lines_inner(display_path, orig_bytes, new_bytes, s, format, lang.tr(), lang)
+    format_compact_log_lines_inner(
+        display_path,
+        orig_bytes,
+        new_bytes,
+        s,
+        format,
+        lang.tr(),
+        lang,
+    )
 }
 
 pub fn format_compact_log_lines(
@@ -71,7 +79,11 @@ fn format_compact_log_lines_inner(
             } else {
                 0.0
             };
-            let size_span = format!("{:.2}→{:.2} MB ({pct:+.1}%)", a as f64 / 1e6, b as f64 / 1e6);
+            let size_span = format!(
+                "{:.2}→{:.2} MB ({pct:+.1}%)",
+                a as f64 / 1e6,
+                b as f64 / 1e6
+            );
             let start = text.len();
             text.push_str(&size_span);
             let end = text.len();
@@ -81,7 +93,12 @@ fn format_compact_log_lines_inner(
         _ => None,
     };
 
-    let mut parts = vec![format!("{} {} ({})", s.images, tr.log_images, format.label())];
+    let mut parts = vec![format!(
+        "{} {} ({})",
+        s.images,
+        tr.log_images,
+        format.label()
+    )];
     if s.resized > 0 {
         parts.push(format!("{} {}", s.resized, tr.log_resized));
     }
@@ -173,8 +190,7 @@ pub fn format_summary_log_line_localized(
         0.0
     };
 
-    let (prefix, bold_span) =
-        lang.format_batch_summary(success_count, total_count, saved_mb, pct);
+    let (prefix, bold_span) = lang.format_batch_summary(success_count, total_count, saved_mb, pct);
     let start = prefix.len();
     let text = format!("{prefix}{bold_span}");
     let end = text.len();

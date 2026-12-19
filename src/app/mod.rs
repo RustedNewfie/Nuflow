@@ -19,7 +19,6 @@ use crate::{
     types::{self, OutputFormat, Settings},
 };
 use eframe::egui;
-use flags::paint_flag_icon;
 use std::{path::PathBuf, sync::mpsc::Receiver};
 use theme::{
     apply_app_icon, draw_icon, eink_card_frame, format_toggle_button, load_icon_texture,
@@ -301,10 +300,7 @@ impl App {
         }
     }
 
-    pub(super) fn refresh_native_menu(
-        &mut self,
-        #[allow(unused_variables)] ctx: &egui::Context,
-    ) {
+    pub(super) fn refresh_native_menu(&mut self, #[allow(unused_variables)] ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
         {
             self.native_menu = menu::setup_macos_menu(ctx, self.lang.tr());
@@ -837,7 +833,6 @@ impl eframe::App for App {
             ui.add_space(6.0);
             eink_card_frame(ui).show(ui, |ui| {
                 ui.set_min_width(ui.available_width());
-
 
                 let is_dark = self.theme.is_dark();
                 let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);

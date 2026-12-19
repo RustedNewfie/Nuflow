@@ -1,0 +1,332 @@
+use super::shared::{apply_to_html_style_blocks_and_attrs, find_matching_brace, is_css_file};
+use crate::{html_cleanup, types::Entry};
+use regex::{Captures, Regex};
+use std::sync::OnceLock;
+
+fn meta_tag_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?is)<meta\b[^>]*>"#).unwrap())
+}
+
+fn meta_name_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?is)\bname\s*=\s*["']([^"']+)["']"#).unwrap())
+}
+
+fn meta_content_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?is)\bcontent\s*=\s*["']([^"']+)["']"#).unwrap())
+}
+
+fn viewport_width_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?i)\bwidth\s*=\s*\d+"#).unwrap())
+}
+
+fn rendition_layout_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r#"(?is)(<meta\b[^>]*\bproperty\s*=\s*["']rendition:layout["'][^>]*>)\s*pre-paginated\s*(</meta>)"#)
+            .unwrap()
+    })
+}
+
+fn split_declarations(decls: &str) -> Vec<&str> {
+    let bytes = decls.as_bytes();
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    let mut quote: Option<u8> = None;
+    let mut paren = 0usize;
+    for (i, &ch) in bytes.iter().enumerate() {
+        match quote {
+            Some(q) if ch == q => quote = None,
+            Some(_) => {}
+            None if ch == b'"' || ch == b'\'' => quote = Some(ch),
+            None if ch == b'(' => paren += 1,
+            None if ch == b')' => paren = paren.saturating_sub(1),
+            None if ch == b';' && paren == 0 => {
+                out.push(&decls[start..i]);
+                start = i + 1;
+            }
+            None => {}
+        }
+    }
+    if start < decls.len() {
+        out.push(&decls[start..]);
+    }
+    out
+}
+
+fn is_fixed_position_decl(prop: &str, val: &str) -> bool {
+    if prop != "position" {
+        return false;
+    }
+    let clean_val = val
+        .split('!')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    matches!(clean_val.as_str(), "fixed" | "absolute" | "sticky")
+}
+
+fn is_unsupported_layout_decl(prop: &str, val: &str, has_fixed_position: bool) -> bool {
+    let clean_val = val
+        .split('!')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+
+    if is_fixed_position_decl(prop, val) {
+        return true;
+    }
+    if has_fixed_position
+        && matches!(
+            prop,
+            "top"
+                | "right"
+                | "bottom"
+                | "left"
+                | "inset"
+                | "inset-block"
+                | "inset-inline"
+                | "z-index"
+        )
+    {
+        return true;
+    }
+    if prop == "display"
+        && matches!(
+            clean_val.as_str(),
+            "flex"
+                | "inline-flex"
+                | "grid"
+                | "inline-grid"
+                | "-webkit-box"
+                | "-webkit-inline-box"
+                | "-webkit-flex"
+                | "-webkit-inline-flex"
+                | "-ms-flexbox"
+                | "-ms-grid"
+        )
+    {
+        return true;
+    }
+
+    prop.starts_with("flex")
+        || prop.starts_with("-webkit-flex")
+        || prop.starts_with("-ms-flex")
+        || prop.starts_with("-webkit-box-")
+        || prop.starts_with("grid")
+        || prop.starts_with("-ms-grid")
+        || matches!(
+            prop,
+            "justify-content"
+                | "justify-items"
+                | "justify-self"
+                | "align-content"
+                | "align-items"
+                | "align-self"
+                | "place-content"
+                | "place-items"
+                | "place-self"
+                | "gap"
+                | "row-gap"
+                | "column-gap"
+                | "order"
+        )
+}
+
+fn clean_declaration_block(block: &str) -> (String, usize) {
+    let items = split_declarations(block);
+    let parsed: Vec<(&str, String, String)> = items
+        .into_iter()
+        .filter_map(|raw| {
+            let trimmed = raw.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            let (prop, val) = trimmed.split_once(':')?;
+            Some((
+                trimmed,
+                prop.trim().to_ascii_lowercase(),
+                val.trim().to_ascii_lowercase(),
+            ))
+        })
+        .collect();
+
+    let has_fixed_pos = parsed
+        .iter()
+        .any(|(_, prop, val)| is_fixed_position_decl(prop, val));
+
+    let mut kept = Vec::new();
+    let mut removed = 0usize;
+    for (raw, prop, val) in parsed {
+        if is_unsupported_layout_decl(&prop, &val, has_fixed_pos) {
+            removed += 1;
+        } else {
+            kept.push(raw);
+        }
+    }
+
+    if removed == 0 {
+        return (block.to_owned(), 0);
+    }
+    if kept.is_empty() {
+        (String::new(), removed)
+    } else {
+        (format!("{};", kept.join("; ")), removed)
+    }
+}
+
+/// Remove fixed, flex, and grid CSS rules from stylesheets or inline style strings.
+/// Leaves normal typography, chapters, body text, and TOC untouched.
+pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usize) {
+    if is_inline {
+        return clean_declaration_block(css);
+    }
+
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    let mut seg_start = 0usize;
+    let mut total_removed = 0usize;
+
+    while i < len {
+        // Skip comments (check ASCII bytes first so `i` never slices mid-UTF-8 character)
+        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(end) = css[i + 2..].find("*/") {
+                i = i + 2 + end + 2;
+                continue;
+            }
+            break;
+        }
+        // Skip quotes
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            i += 1;
+            while i < len && bytes[i] != q {
+                i += 1;
+            }
+            if i < len {
+                i += 1;
+            }
+            continue;
+        }
+        if bytes[i] == b'{' {
+            let selector = &css[seg_start..i];
+            if let Some(end_brace) = find_matching_brace(bytes, i) {
+                let body = &css[i + 1..end_brace];
+                // At-rules like @media { ... } contain nested rules rather than declarations
+                if body.contains('{') {
+                    let (inner_cleaned, inner_removed) = strip_unsupported_layout_css(body, false);
+                    total_removed += inner_removed;
+                    if !inner_cleaned.trim().is_empty() {
+                        out.push_str(selector);
+                        out.push('{');
+                        out.push_str(&inner_cleaned);
+                        out.push('}');
+                    }
+                } else {
+                    let (cleaned_body, removed) = clean_declaration_block(body);
+                    total_removed += removed;
+                    if !cleaned_body.trim().is_empty() {
+                        out.push_str(selector);
+                        out.push('{');
+                        if removed > 0 {
+                            out.push(' ');
+                            out.push_str(&cleaned_body);
+                            out.push(' ');
+                        } else {
+                            out.push_str(&cleaned_body);
+                        }
+                        out.push('}');
+                    }
+                }
+                i = end_brace + 1;
+                seg_start = i;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    if seg_start < len {
+        out.push_str(&css[seg_start..]);
+    }
+    (out, total_removed)
+}
+
+fn is_fixed_viewport_meta(tag: &str) -> bool {
+    let is_viewport = meta_name_re()
+        .captures(tag)
+        .is_some_and(|c| c[1].trim().eq_ignore_ascii_case("viewport"));
+    if !is_viewport {
+        return false;
+    }
+    meta_content_re()
+        .captures(tag)
+        .is_some_and(|c| viewport_width_re().is_match(&c[1]))
+}
+
+pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
+    let mut removed_count = 0usize;
+    let rendition_re = rendition_layout_re();
+
+    for (name, bytes, dir) in entries.iter_mut() {
+        if *dir {
+            continue;
+        }
+        if is_css_file(name) {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                let (cleaned, n) = strip_unsupported_layout_css(text, false);
+                if n > 0 {
+                    removed_count += n;
+                    *bytes = cleaned.into_bytes();
+                }
+            }
+        } else if html_cleanup::is_html_file(name) {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                let mut local_n = 0usize;
+                let updated_styles =
+                    apply_to_html_style_blocks_and_attrs(text, |css, is_inline| {
+                        let (cleaned, n) = strip_unsupported_layout_css(css, is_inline);
+                        local_n += n;
+                        cleaned
+                    });
+                let mut vp_hits = 0usize;
+                let updated = meta_tag_re()
+                    .replace_all(&updated_styles, |c: &Captures| {
+                        let tag = &c[0];
+                        if is_fixed_viewport_meta(tag) {
+                            vp_hits += 1;
+                            String::new()
+                        } else {
+                            tag.to_owned()
+                        }
+                    })
+                    .into_owned();
+                local_n += vp_hits;
+                if local_n > 0 {
+                    removed_count += local_n;
+                    *bytes = updated.into_bytes();
+                }
+            }
+        } else if name.ends_with(".opf") {
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                let n = rendition_re.find_iter(text).count();
+                if n > 0 {
+                    removed_count += n;
+                    let updated = rendition_re
+                        .replace_all(text, "${1}reflowable${2}")
+                        .into_owned();
+                    *bytes = updated.into_bytes();
+                }
+            }
+        }
+    }
+
+    removed_count
+}

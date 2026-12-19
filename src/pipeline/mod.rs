@@ -36,8 +36,10 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         entries.push((name, bytes, dir));
     }
 
-    let mut stats = Stats::default();
-    stats.os_artifacts_removed = crate::resources::remove_os_artifacts(&mut entries)?;
+    let mut stats = Stats {
+        os_artifacts_removed: crate::resources::remove_os_artifacts(&mut entries)?,
+        ..Default::default()
+    };
     names.retain(|n| !crate::resources::is_os_artifact(n));
 
     let refs = imaging::convert_entries(&mut entries, &mut names, settings, &mut stats)?;

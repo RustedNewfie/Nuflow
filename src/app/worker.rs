@@ -47,10 +47,12 @@ pub(super) fn spawn_batch_worker(
                     let new_bytes = out.metadata().ok().map(|m| m.len());
                     Ok((p.clone(), new_bytes, stats))
                 })(),
-                BatchMode::Convert(dir) => pipeline::process(&p, settings, dir).map(|(out, stats)| {
-                    let new_bytes = out.metadata().ok().map(|m| m.len());
-                    (out, new_bytes, stats)
-                }),
+                BatchMode::Convert(dir) => {
+                    pipeline::process(&p, settings, dir).map(|(out, stats)| {
+                        let new_bytes = out.metadata().ok().map(|m| m.len());
+                        (out, new_bytes, stats)
+                    })
+                }
             };
 
             match outcome {

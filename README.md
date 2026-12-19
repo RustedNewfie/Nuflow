@@ -57,8 +57,8 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 - **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), and the default Newfoundland dog compressing books E-Ink app icon (`assets/icon.png`) are embedded at compile time via `include_bytes!`.
 
 ```sh
-git clone https://github.com/RustedNewfie/nuflow-epub-optimizer.git
-cd nuflow-epub-optimizer
+git clone https://github.com/RustedNewfie/Nuflow.git
+cd Nuflow
 cargo run --release
 ```
 
@@ -115,7 +115,7 @@ After verifying builds, inspect representative output EPUBs with **EPUBCheck**, 
 ## Repository structure
 
 ```text
-nuflow-epub-optimizer/
+Nuflow/
 ├── .github/
 │   └── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync) + web preview CI
 ├── Cargo.toml                # Defines [lib] nuflow_epub_optimizer + [[bin]] nuflow-epub-optimizer

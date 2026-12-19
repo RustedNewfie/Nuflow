@@ -708,4 +708,3 @@ pub fn remove_os_artifacts(entries: &mut Vec<Entry>) -> Result<usize> {
     remove_opf_items(entries, &removed)?;
     Ok(removed.len())
 }
-

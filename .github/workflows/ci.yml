@@ -5,6 +5,10 @@ on:
     branches: [main, master]
   pull_request:
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   rust-macos:
     name: Rust & Packaging (macOS)
@@ -16,22 +20,24 @@ jobs:
         with:
           components: rustfmt, clippy
 
+      - uses: Swatinem/rust-cache@v2
+
       - name: Check formatting
         run: cargo fmt --check
 
       - name: Check all targets
-        run: cargo check --all-targets
+        run: cargo check --locked --all-targets
 
       - name: Run standalone tests
-        run: cargo test
+        run: cargo test --locked
 
       - name: Run Clippy
-        run: cargo clippy --all-targets -- -D warnings
+        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Validate packaging scripts and version sync
         run: |
           bash -n scripts/build-universal.sh scripts/check-version-sync.sh
-          ./scripts/check-version-sync.sh
+             bash scripts/check-version-sync.sh
 
   preview-web:
     name: Preview App (Web)

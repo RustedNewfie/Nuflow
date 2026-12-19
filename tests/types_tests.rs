@@ -1,8 +1,8 @@
 use nuflow_epub_optimizer::{
     i18n::Language,
     types::{
-        default_settings_path, load_saved_prefs_from, save_prefs_to, validate_dimensions,
-        AppPrefs, AppTheme, OutputFormat, Settings, Stats, DIMENSION_RANGE_INFO,
+        default_settings_path, load_saved_prefs_from, save_prefs_to, validate_dimensions, AppPrefs,
+        AppTheme, OutputFormat, Settings, Stats, DIMENSION_RANGE_INFO,
     },
 };
 
@@ -43,13 +43,13 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
 
     assert_eq!(load_saved_prefs_from(&cfg_path), AppPrefs::default());
 
-    let err_low_w = save_prefs_to(&cfg_path, "239", "1280", Some(Language::Pl), None, pl_tr)
-        .unwrap_err();
+    let err_low_w =
+        save_prefs_to(&cfg_path, "239", "1280", Some(Language::Pl), None, pl_tr).unwrap_err();
     assert!(err_low_w.contains("240–4,320"));
     assert!(!cfg_path.exists());
 
-    let err_high_h = save_prefs_to(&cfg_path, "800", "7681", Some(Language::Pl), None, pl_tr)
-        .unwrap_err();
+    let err_high_h =
+        save_prefs_to(&cfg_path, "800", "7681", Some(Language::Pl), None, pl_tr).unwrap_err();
     assert!(err_high_h.contains("320–7,680"));
     assert!(!cfg_path.exists());
 
