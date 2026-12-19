@@ -39,6 +39,48 @@ jobs:
           bash -n scripts/build-universal.sh scripts/check-version-sync.sh
           bash scripts/check-version-sync.sh
 
+  rust-windows:
+    name: Rust & Packaging (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check all targets
+        run: cargo check --locked --all-targets
+
+      - name: Run standalone tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Validate Windows installer script and assets
+        shell: pwsh
+        run: |
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "scripts/build-windows.ps1"),
+            [ref]$null,
+            [ref]$errors
+          )
+          if ($errors -and $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          foreach ($f in @("build.rs", "assets/icon.ico", "installer/windows/nuflow.iss", "scripts/build-windows.ps1")) {
+            if (-not (Test-Path $f)) {
+              Write-Error "Missing required Windows file: $f"
+              exit 1
+            }
+          }
+          Write-Host "OK: Windows packaging script and assets validated."
+
   preview-web:
     name: Preview App (Web)
     runs-on: ubuntu-latest

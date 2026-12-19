@@ -360,6 +360,101 @@ pub fn parse_macos_apple_languages(output: &str) -> Option<Language> {
     None
 }
 
+pub fn decode_utf16_nul_terminated(buf: &[u16]) -> String {
+    let end = buf.iter().position(|&c| c == 0).unwrap_or(buf.len());
+    String::from_utf16_lossy(&buf[..end])
+}
+
+pub fn parse_utf16_multi_sz(buf: &[u16]) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut start = 0usize;
+    for (idx, &ch) in buf.iter().enumerate() {
+        if ch == 0 {
+            if idx == start {
+                break;
+            }
+            let s = String::from_utf16_lossy(&buf[start..idx]);
+            if !s.trim().is_empty() {
+                out.push(s);
+            }
+            start = idx + 1;
+        }
+    }
+    if start < buf.len() {
+        let tail = String::from_utf16_lossy(&buf[start..]);
+        if !tail.trim().is_empty() {
+            out.push(tail);
+        }
+    }
+    out
+}
+
+pub fn parse_windows_locale_name(raw: &str) -> Option<Language> {
+    Language::from_locale(raw.trim_end_matches('\0'))
+}
+
+pub fn detect_language_from_candidates(candidates: &[&str]) -> Option<Language> {
+    candidates.iter().find_map(|c| Language::from_locale(c))
+}
+
+#[cfg(target_os = "windows")]
+fn detect_windows_language() -> Option<Language> {
+    const MUI_LANGUAGE_NAME: u32 = 0x8;
+    const LOCALE_NAME_MAX_LENGTH: usize = 85;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetUserPreferredUILanguages(
+            dw_flags: u32,
+            pul_num_languages: *mut u32,
+            pwsz_languages_buffer: *mut u16,
+            pcch_languages_buffer: *mut u32,
+        ) -> i32;
+        fn GetUserDefaultLocaleName(lp_locale_name: *mut u16, cch_locale_name: i32) -> i32;
+    }
+
+    let mut num_langs: u32 = 0;
+    let mut buf_len: u32 = 0;
+    // SAFETY: Querying required buffer length with a null output pointer is documented by Win32.
+    let ok = unsafe {
+        GetUserPreferredUILanguages(
+            MUI_LANGUAGE_NAME,
+            &mut num_langs,
+            std::ptr::null_mut(),
+            &mut buf_len,
+        )
+    };
+    if ok != 0 && buf_len > 0 {
+        let mut buf = vec![0u16; buf_len as usize];
+        // SAFETY: `buf` has capacity `buf_len` UTF-16 code units matching the queried size.
+        let filled = unsafe {
+            GetUserPreferredUILanguages(
+                MUI_LANGUAGE_NAME,
+                &mut num_langs,
+                buf.as_mut_ptr(),
+                &mut buf_len,
+            )
+        };
+        if filled != 0 {
+            for tag in parse_utf16_multi_sz(&buf) {
+                if let Some(lang) = parse_windows_locale_name(&tag) {
+                    return Some(lang);
+                }
+            }
+        }
+    }
+
+    let mut locale_buf = [0u16; LOCALE_NAME_MAX_LENGTH];
+    // SAFETY: `locale_buf` holds `LOCALE_NAME_MAX_LENGTH` UTF-16 code units as required by Win32.
+    let written =
+        unsafe { GetUserDefaultLocaleName(locale_buf.as_mut_ptr(), LOCALE_NAME_MAX_LENGTH as i32) };
+    if written > 0 {
+        let name = decode_utf16_nul_terminated(&locale_buf[..written as usize]);
+        return parse_windows_locale_name(&name);
+    }
+    None
+}
+
 pub fn detect_system_language() -> Language {
     #[cfg(target_os = "macos")]
     {
@@ -387,15 +482,19 @@ pub fn detect_system_language() -> Language {
         }
     }
 
-    for key in ["LC_ALL", "LC_MESSAGES", "LANG"] {
-        if let Ok(val) = std::env::var(key) {
-            if let Some(lang) = Language::from_locale(&val) {
-                return lang;
-            }
+    #[cfg(target_os = "windows")]
+    {
+        if let Some(lang) = detect_windows_language() {
+            return lang;
         }
     }
 
-    Language::En
+    let env_vals: Vec<String> = ["LC_ALL", "LC_MESSAGES", "LANG"]
+        .into_iter()
+        .filter_map(|key| std::env::var(key).ok())
+        .collect();
+    let refs: Vec<&str> = env_vals.iter().map(String::as_str).collect();
+    detect_language_from_candidates(&refs).unwrap_or(Language::En)
 }
 
 pub struct Translations {

@@ -1,5 +1,6 @@
 import JSZip from 'jszip';
 import cargoTomlRaw from '../../../Cargo.toml?raw';
+import buildRsRaw from '../../../build.rs?raw';
 import libRsRaw from '../../../src/lib.rs?raw';
 import mainRsRaw from '../../../src/main.rs?raw';
 import appModRsRaw from '../../../src/app/mod.rs?raw';
@@ -99,8 +100,11 @@ import iconTranslateUrl from '../../../assets/icons/translate.png?url';
 import iconSlidersUrl from '../../../assets/icons/sliders.png?url';
 import iconSparklesUrl from '../../../assets/icons/sparkles.png?url';
 import iconPngUrl from '../../../assets/icon.png?url';
+import iconIcoUrl from '../../../assets/icon.ico?url';
 import dmgBackgroundUrl from '../../../assets/dmg_background.png?url';
 import buildUniversalShRaw from '../../../scripts/build-universal.sh?raw';
+import buildWindowsPs1Raw from '../../../scripts/build-windows.ps1?raw';
+import nuflowIssRaw from '../../../installer/windows/nuflow.iss?raw';
 import checkVersionSyncShRaw from '../../../scripts/check-version-sync.sh?raw';
 import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
 import ciWorkflowYmlRaw from '../../../.github/workflows/ci.yml?raw';
@@ -126,7 +130,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.9.17 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.10.0 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+  },
+  {
+    path: 'build.rs',
+    group: 'Manifest & Docs',
+    content: buildRsRaw,
+    summary: 'Windows-only build script embedding assets/icon.ico and VERSIONINFO metadata via rc.exe or windres (zero build-dependencies).',
   },
   {
     path: 'src/lib.rs',
@@ -138,13 +148,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/main.rs',
     group: 'Rust Modules',
     content: mainRsRaw,
-    summary: 'Thin binary launcher delegating to nuflow_epub_optimizer::app::run().',
+    summary: 'Thin binary launcher (Windows GUI subsystem in release) delegating to nuflow_epub_optimizer::app::run().',
   },
   {
     path: 'src/app/mod.rs',
     group: 'Rust Modules',
     content: appModRsRaw,
-    summary: 'egui GUI shell (v0.9.17): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
+    summary: 'egui GUI shell (v0.10.0): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
   },
   {
     path: 'src/app/console.rs',
@@ -228,7 +238,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/i18n/mod.rs',
     group: 'Rust Modules',
     content: i18nModRsRaw,
-    summary: '44-language registry, macOS/POSIX system locale detector, and 102-field Translations schema with tooltips.',
+    summary: '44-language registry, macOS/Windows/POSIX system locale detector, and 102-field Translations schema with tooltips.',
   },
   {
     path: 'src/i18n/extra.rs',
@@ -284,7 +294,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '14 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 17 Lucide icons + ISC license, default app icon, contrast, red heart, compact copyable console (incl. OS junk & unused CSS), summaries, asset hygiene & version sync.',
+    summary: '17 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 17 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene & version sync.',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -296,19 +306,19 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '10 tests: embedded font removal, reflow CSS cleanup, viewport removal, and opt-in unused CSS stylesheet/rule pruning with fail-closed guards.',
+    summary: '11 tests: embedded font removal, reflow CSS cleanup, CRLF handling, viewport removal, and opt-in unused CSS stylesheet/rule pruning with fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: htmlCleanupTestsRsRaw,
-    summary: '13 tests: standard <img> alt cleanup, CDATA/<style>/<script> protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
+    summary: '14 tests: standard <img> alt cleanup, CRLF handling, CDATA/<style>/<script> protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
   },
   {
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '5 tests: 102-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, and AppleLanguages/POSIX locale alias edge cases.',
+    summary: '7 tests: 102-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
   },
   {
     path: 'tests/imaging_tests.rs',
@@ -320,37 +330,37 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/pipeline_tests.rs',
     group: 'Standalone Tests',
     content: pipelineTestsRsRaw,
-    summary: '15 tests: end-to-end EPUB optimization, auto OS junk scrubbing + opt-in unused CSS cleanup, animated GIF preservation, corrupt ZIP/missing OPF/no-overwrite guards, and validator checks.',
+    summary: '17 tests: end-to-end EPUB optimization, auto OS junk scrubbing (incl. Windows CRLF/junk) + opt-in unused CSS cleanup, animated GIF preservation, traversal/drive-path rejections, and validator checks.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '17 tests: OS junk detection & removal, multi-script URI resolution, external/escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
+    summary: '18 tests: OS junk detection (incl. Windows backslash paths) & removal, multi-script URI resolution, escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '5 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults, dimension bounds, and partial/corrupt prefs persistence.',
+    summary: '7 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, cross-platform settings path resolution, and partial/corrupt prefs persistence.',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.9.17 (modular Rust layout, OS junk/unused CSS cleanups, 44-language parity, macOS CI & on-demand releases, 91 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.0 (macOS & Windows 11 support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 103 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
     group: 'Manifest & Docs',
     content: userGuideMdRaw,
-    summary: 'Detailed end-user guide: installation, scrollable queue, image formats, cleanups, tooltips, Settings, and validation.',
+    summary: 'Detailed end-user guide: macOS & Windows 11 installation, scrollable queue, image formats, cleanups, tooltips, Settings, and validation.',
   },
   {
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.9.17.',
+    summary: 'Release changelog covering v0.9.0 through v0.10.0.',
   },
   {
     path: 'LICENSE',
@@ -362,7 +372,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting modular src/app/ & src/pipeline/, OS junk/unused CSS cleanups, 102-field Translations + extra.rs, CI, and 91 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS & Windows 11 support, Inno Setup installer, CI/release workflows, and 103 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
@@ -371,10 +381,22 @@ export const RUST_FILES: RustFileEntry[] = [
     summary: 'macOS E-Ink .dmg builder deriving version from Cargo.toml (warning-free packaging, diskutil eject, universal/arm64/x86_64 DMGs).',
   },
   {
+    path: 'scripts/build-windows.ps1',
+    group: 'Manifest & Docs',
+    content: buildWindowsPs1Raw,
+    summary: 'Windows x64 builder producing portable ZIP, Inno Setup .exe installer, and SHA-256 checksums.',
+  },
+  {
+    path: 'installer/windows/nuflow.iss',
+    group: 'Manifest & Docs',
+    content: nuflowIssRaw,
+    summary: 'Inno Setup 6 script defining the standard Windows 11 x64 setup installer (24 languages, LZMA2/max, per-user or all-users).',
+  },
+  {
     path: 'scripts/check-version-sync.sh',
     group: 'Manifest & Docs',
     content: checkVersionSyncShRaw,
-    summary: 'Cross-file version sync and stale-asset verification script run in CI.',
+    summary: 'Cross-file version sync (Cargo, lockfiles, package.json, nuflow.iss, docs) and Windows/asset presence guard run in CI.',
   },
   {
     path: 'scripts/generate-corpus.py',
@@ -386,13 +408,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: '.github/workflows/ci.yml',
     group: 'Manifest & Docs',
     content: ciWorkflowYmlRaw,
-    summary: 'GitHub Actions CI running macOS Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
+    summary: 'GitHub Actions CI running macOS & Windows Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
   },
   {
     path: '.github/workflows/release.yml',
     group: 'Manifest & Docs',
     content: releaseWorkflowYmlRaw,
-    summary: 'On-demand macOS GitHub Release workflow packaging 3 ad-hoc signed DMGs and SHA-256 checksum files.',
+    summary: '4-job on-demand GitHub Release workflow packaging 3 macOS DMGs + Windows Setup .exe + portable ZIP + unified SHA256SUMS.txt.',
   },
   {
     path: 'tests/corpus/CORPUS.md',
@@ -442,6 +464,7 @@ const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
   { path: 'assets/icons/sliders.png', url: iconSlidersUrl },
   { path: 'assets/icons/sparkles.png', url: iconSparklesUrl },
   { path: 'assets/icon.png', url: iconPngUrl },
+  { path: 'assets/icon.ico', url: iconIcoUrl },
   { path: 'assets/dmg_background.png', url: dmgBackgroundUrl },
   ...Object.entries(corpusEpubGlob).map(([rawPath, url]) => ({
     path: rawPath.replace(/^\.\.\/\.\.\/\.\.\//, ''),
@@ -472,7 +495,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.9.17-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.10.0-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

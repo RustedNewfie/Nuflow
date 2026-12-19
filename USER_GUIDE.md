@@ -1,13 +1,13 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.9.17`), a native macOS desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 11/10** desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
 ## Table of Contents
 
 1. [Key Guarantees](#1-key-guarantees)
-2. [Installation & Launching on macOS](#2-installation--launching-on-macos)
+2. [Installation & Launching (macOS & Windows)](#2-installation--launching-macos--windows)
 3. [Quick Start](#3-quick-start)
 4. [Managing Your EPUB Queue](#4-managing-your-epub-queue)
 5. [Output Image Formats & Quality](#5-output-image-formats--quality)
@@ -30,20 +30,20 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.17`), a native macOS desktop appli
 
 ---
 
-## 2. Installation & Launching on macOS
+## 2. Installation & Launching (macOS & Windows)
 
-### Option A: Using a Pre-Built `.dmg` Installer
-1. Download the `.dmg` matching your Mac (`Nuflow-0.9.17-universal.dmg`, `Nuflow-0.9.17-apple-silicon.dmg`, or `Nuflow-0.9.17-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
+### macOS — Option A: Pre-Built `.dmg` Installer
+1. Download the `.dmg` matching your Mac (`Nuflow-0.10.0-universal.dmg`, `Nuflow-0.10.0-apple-silicon.dmg`, or `Nuflow-0.10.0-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
 2. Optional checksum verification in Terminal:
    ```sh
-   shasum -a 256 -c Nuflow-0.9.17-universal.dmg.sha256
+   shasum -a 256 -c Nuflow-0.10.0-universal.dmg.sha256
    ```
-3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.17`) and drag `Nuflow.app` across the arrow into the `Applications` box.
+3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.10.0`) and drag `Nuflow.app` across the arrow into the `Applications` box.
 4. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
-### Option B: Building from Source
+### macOS — Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.17-universal.dmg`, `Nuflow-0.9.17-apple-silicon.dmg`, `Nuflow-0.9.17-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.10.0-universal.dmg`, `Nuflow-0.10.0-apple-silicon.dmg`, `Nuflow-0.10.0-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
    cd Nuflow
@@ -54,6 +54,27 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.17`), a native macOS desktop appli
    chmod +x scripts/build-universal.sh scripts/check-version-sync.sh
    ./scripts/build-universal.sh
    ```
+
+### Windows 11 / 10 (x64) — Option A: Standard Setup `.exe` Installer
+1. Download `Nuflow-0.10.0-windows-x64-setup.exe` from GitHub Releases (along with `Nuflow-0.10.0-windows-x64-setup.exe.sha256` or `SHA256SUMS.txt`).
+2. Optional checksum verification in PowerShell:
+   ```powershell
+   Get-FileHash .\Nuflow-0.10.0-windows-x64-setup.exe -Algorithm SHA256
+   ```
+3. Run the installer (Inno Setup 6 wizard supporting 24 languages). By default it installs per-user without requiring Administrator rights; you can also choose all-users install if prompted.
+4. Because the Windows binary is unsigned, **Windows SmartScreen** may show a prompt on first launch — click **More info** → **Run anyway**.
+
+### Windows 11 / 10 (x64) — Option B: Portable `.zip`
+1. Download `Nuflow-0.10.0-windows-x64-portable.zip` and verify its SHA-256 checksum with `Get-FileHash` if desired.
+2. Extract the archive anywhere and launch `nuflow-epub-optimizer.exe` directly (no installation required).
+
+### Windows 11 / 10 (x64) — Option C: Building from Source
+1. Install **Visual Studio Build Tools** (C++ workload for `rc.exe`), **Rust 1.92+** (`x86_64-pc-windows-msvc`), and **Inno Setup 6** (`choco install innosetup`).
+2. Run:
+   ```powershell
+   pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
+   ```
+   This outputs `dist\Nuflow-0.10.0-windows-x64-setup.exe`, `dist\Nuflow-0.10.0-windows-x64-portable.zip`, `.sha256` files, and `SHA256SUMS-windows.txt`.
 
 ---
 
@@ -201,7 +222,7 @@ Clicking either theme applies an **immediate live preview** to the application. 
 - Click **Reset defaults** to restore `800 × 1280 px`, the Light theme, and revert the language preference back to automatic OS detection.
 
 ### Language Support (44 Languages)
-- On first launch, Nuflow checks your OS language (`AppleLanguages` / `AppleLocale` on macOS, or `LC_ALL` / `LC_MESSAGES` / `LANG`), falling back to **English** if unsupported.
+- On first launch, Nuflow checks your OS language (`AppleLanguages` / `AppleLocale` on macOS, `GetUserPreferredUILanguages` / `GetUserDefaultLocaleName` on Windows, or `LC_ALL` / `LC_MESSAGES` / `LANG` on POSIX), falling back to **English** if unsupported.
 - In **Settings**, open the **App language** dropdown (showing painted 18×12 flags and native language names) to switch both the GUI and macOS native menu immediately. Click **Save as default** to remember your choice across launches.
 - Supported languages:
   - **Western & Northern Europe:** English, Español, Français, Português, Deutsch, Nederlands, Italiano, Svenska, Suomi, Norsk, Dansk, Íslenska, Català, Euskara, Galego, Cymraeg, Gaeilge, Malti
@@ -210,7 +231,8 @@ Clicking either theme applies an **immediate live preview** to the application. 
 
 ### Where Preferences Are Saved
 - **macOS:** `~/Library/Application Support/io.github.rustednewfie.nuflow-epub-optimizer/settings.cfg`
-- **Linux:** `~/.config/nuflow-epub-optimizer/settings.cfg`
+- **Windows:** `%APPDATA%\nuflow-epub-optimizer\settings.cfg` (fallback: `%LOCALAPPDATA%` or `%USERPROFILE%\AppData\Roaming\nuflow-epub-optimizer\settings.cfg`)
+- **Linux:** `$XDG_CONFIG_HOME/nuflow-epub-optimizer/settings.cfg` (fallback: `~/.config/nuflow-epub-optimizer/settings.cfg`)
 
 Settings file stores:
 - `default_width=<number>` (default `800`)
@@ -227,7 +249,7 @@ Before saving any output file, Nuflow runs `pipeline::validate()`:
 - Verifies **UTF-8** validity and **XML/XHTML well-formedness** across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, `.xml`, and legacy `.html`/`.htm` (tolerating HTML void tags like `<br>`, `<img>`, `<meta>`).
 - Verifies OPF `<manifest>` ID uniqueness, a non-empty `<spine>`, valid `<itemref idref="...">` and `toc` references, valid `<meta name="cover">` and `<guide><reference>` targets, and matching image `media-type` values.
 - Scans HTML/XHTML, CSS (`url(...)`, `@import`), SVG, and NCX references (ignoring comments, `<script>` bodies, external URLs, and `#fragments`) to ensure no broken internal file links exist.
-- Nuflow's automated regression suite (**91 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, OS junk scrubbing, unused CSS pruning, font stripping, layout cleanup, image conversion, animated GIF first-frame preservation, fail-closed safety guards, UI/settings state, 44-language parity, asset hygiene, and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
+- Nuflow's automated regression suite (**103 standalone integration tests** across 9 test files in `tests/`, including `tests/corpus_tests.rs`) also verifies packaging, OS junk scrubbing, Windows backslash/drive-letter traversal guards, CRLF handling, unused CSS pruning, font stripping, layout cleanup, image conversion, animated GIF first-frame preservation, fail-closed safety guards, UI/settings state, cross-platform settings paths, 44-language parity + Win32 locale parsing, asset hygiene (`assets/icon.ico` + cross-file version sync), and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
 
 > **Important:** Nuflow's built-in validator catches packaging, XML, OPF, and broken-link errors quickly, but it is **not** a substitute for full W3C/IDPF conformance testing. For publishing workflows, double-check final files with **EPUBCheck**, **Sigil**, **Calibre**, and **Apple Books**.
 

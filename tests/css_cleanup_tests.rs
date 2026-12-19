@@ -480,3 +480,26 @@ fn remove_unused_css_fails_closed_on_scripts_and_unresolvable_links() {
     assert!(with_bad_link.iter().any(|e| e.0 == "OEBPS/orphan.css"));
     assert_eq!(s3.rules_removed, 1);
 }
+
+#[test]
+fn remove_unused_css_handles_crlf_stylesheets_and_media_queries() {
+    let mut entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            b"<html>\r\n<head>\r\n<link rel=\"stylesheet\" href=\"main.css\"/>\r\n</head>\r\n<body><p class=\"live\">Hi</p></body>\r\n</html>".to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/main.css".into(),
+            b".live { color: #000; }\r\n.dead { color: #f00; }\r\n@media screen {\r\n  .live { margin: 0; }\r\n  .dead-media { padding: 4px; }\r\n}\r\n".to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 0);
+    assert_eq!(stats.rules_removed, 2);
+    let css = String::from_utf8_lossy(&entries[1].1);
+    assert!(css.contains(".live"));
+    assert!(!css.contains(".dead"));
+    assert!(!css.contains(".dead-media"));
+}

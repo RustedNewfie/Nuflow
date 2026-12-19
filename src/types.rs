@@ -219,26 +219,71 @@ pub fn validate_dimensions(width: &str, height: &str) -> Result<(u32, u32), Stri
     validate_dimensions_localized(width, height, Language::En.tr())
 }
 
+fn non_empty_path(val: Option<&std::ffi::OsStr>) -> Option<PathBuf> {
+    let raw = val?;
+    if raw.is_empty() {
+        return None;
+    }
+    if let Some(s) = raw.to_str() {
+        if s.trim().is_empty() {
+            return None;
+        }
+    }
+    Some(PathBuf::from(raw))
+}
+
+pub fn resolve_settings_path(
+    os: &str,
+    home: Option<&std::ffi::OsStr>,
+    appdata: Option<&std::ffi::OsStr>,
+    localappdata: Option<&std::ffi::OsStr>,
+    userprofile: Option<&std::ffi::OsStr>,
+    xdg_config_home: Option<&std::ffi::OsStr>,
+) -> Option<PathBuf> {
+    match os {
+        "macos" => {
+            let base = non_empty_path(home)?;
+            Some(
+                base.join("Library")
+                    .join("Application Support")
+                    .join("io.github.rustednewfie.nuflow-epub-optimizer")
+                    .join("settings.cfg"),
+            )
+        }
+        "windows" => {
+            let base = non_empty_path(appdata)
+                .or_else(|| non_empty_path(localappdata))
+                .or_else(|| {
+                    non_empty_path(userprofile).map(|p| p.join("AppData").join("Roaming"))
+                })?;
+            Some(
+                base.join("io.github.rustednewfie.nuflow-epub-optimizer")
+                    .join("settings.cfg"),
+            )
+        }
+        _ => {
+            let config_base = non_empty_path(xdg_config_home)
+                .filter(|p| p.is_absolute())
+                .or_else(|| non_empty_path(home).map(|h| h.join(".config")))?;
+            Some(config_base.join("nuflow-epub-optimizer").join("settings.cfg"))
+        }
+    }
+}
+
 pub fn default_settings_path() -> Option<PathBuf> {
-    let home = std::env::var_os("HOME")?;
-    let base = PathBuf::from(home);
-    #[cfg(target_os = "macos")]
-    {
-        Some(
-            base.join("Library")
-                .join("Application Support")
-                .join("io.github.rustednewfie.nuflow-epub-optimizer")
-                .join("settings.cfg"),
-        )
-    }
-    #[cfg(not(target_os = "macos"))]
-    {
-        Some(
-            base.join(".config")
-                .join("nuflow-epub-optimizer")
-                .join("settings.cfg"),
-        )
-    }
+    let home = std::env::var_os("HOME");
+    let appdata = std::env::var_os("APPDATA");
+    let localappdata = std::env::var_os("LOCALAPPDATA");
+    let userprofile = std::env::var_os("USERPROFILE");
+    let xdg = std::env::var_os("XDG_CONFIG_HOME");
+    resolve_settings_path(
+        std::env::consts::OS,
+        home.as_deref(),
+        appdata.as_deref(),
+        localappdata.as_deref(),
+        userprofile.as_deref(),
+        xdg.as_deref(),
+    )
 }
 
 pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {

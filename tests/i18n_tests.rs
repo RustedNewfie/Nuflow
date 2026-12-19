@@ -1,5 +1,8 @@
 use nuflow_epub_optimizer::{
-    i18n::{parse_macos_apple_languages, Language},
+    i18n::{
+        decode_utf16_nul_terminated, detect_language_from_candidates, parse_macos_apple_languages,
+        parse_utf16_multi_sz, parse_windows_locale_name, Language,
+    },
     types::AppTheme,
 };
 use std::collections::HashSet;
@@ -248,4 +251,45 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(gb.contains("0.50") && gb.contains("10.0"), "{lang:?}: {gb}");
         assert_ne!(sb, gb, "{lang:?} savings vs growth should differ");
     }
+}
+
+#[test]
+fn windows_utf16_locale_and_multi_sz_parsing() {
+    let single: Vec<u16> = "pl-PL\0junk".encode_utf16().collect();
+    assert_eq!(decode_utf16_nul_terminated(&single), "pl-PL");
+    assert_eq!(decode_utf16_nul_terminated(&[]), "");
+
+    let no_nul: Vec<u16> = "en-US".encode_utf16().collect();
+    assert_eq!(decode_utf16_nul_terminated(&no_nul), "en-US");
+
+    let multi: Vec<u16> = "ja-JP\0sr-Latn-RS\0en-US\0\0".encode_utf16().collect();
+    assert_eq!(
+        parse_utf16_multi_sz(&multi),
+        vec!["ja-JP", "sr-Latn-RS", "en-US"]
+    );
+    assert!(parse_utf16_multi_sz(&[0, 0]).is_empty());
+    assert!(parse_utf16_multi_sz(&[]).is_empty());
+
+    let no_term: Vec<u16> = "de-DE\0fr-FR".encode_utf16().collect();
+    assert_eq!(parse_utf16_multi_sz(&no_term), vec!["de-DE", "fr-FR"]);
+
+    assert_eq!(parse_windows_locale_name("pl-PL\0"), Some(Language::Pl));
+    assert_eq!(parse_windows_locale_name("sr-Latn-RS"), Some(Language::Sr));
+    assert_eq!(parse_windows_locale_name("pt-BR"), Some(Language::Pt));
+    assert_eq!(parse_windows_locale_name("nb-NO"), Some(Language::Nb));
+    assert_eq!(parse_windows_locale_name("zh-CN"), None);
+    assert_eq!(parse_windows_locale_name("\0"), None);
+}
+
+#[test]
+fn detect_language_from_candidates_priority_and_fallback() {
+    assert_eq!(
+        detect_language_from_candidates(&["", "ja-JP", "uk_UA.UTF-8", "en-US"]),
+        Some(Language::Uk)
+    );
+    assert_eq!(
+        detect_language_from_candidates(&["   ", "zh-TW", "ko-KR"]),
+        None
+    );
+    assert_eq!(detect_language_from_candidates(&[]), None);
 }

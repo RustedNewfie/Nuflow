@@ -1072,3 +1072,105 @@ fn process_auto_scrubs_os_artifacts_and_applies_opt_in_unused_css_cleanup() {
     assert!(!opf.contains("id=\"junk\""));
     assert!(!opf.contains("id=\"s2\""));
 }
+
+#[test]
+fn validate_and_process_reject_windows_backslash_traversal_and_drive_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    for bad_path in [
+        "..\\evil.xml",
+        "OEBPS\\..\\..\\secret.txt",
+        "\\root.xml",
+        "C:\\Windows\\win.ini",
+    ] {
+        let epub = tmp.path().join("bad_win_path.epub");
+        let file = File::create(&epub).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(
+            br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        )
+        .unwrap();
+        zip.start_file(bad_path, opts).unwrap();
+        zip.write_all(b"bad").unwrap();
+        zip.finish().unwrap();
+
+        assert!(
+            validate(&epub, OutputFormat::Webp).is_err(),
+            "validate should reject {bad_path}"
+        );
+        assert!(
+            process(&epub, Settings::default(), &out_dir).is_err(),
+            "process should reject {bad_path}"
+        );
+    }
+}
+
+#[test]
+fn process_handles_windows_crlf_opf_xhtml_css_and_windows_junk() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("crlf_book.epub");
+    let cover_png = tiny_png(10, 80, 140, 255);
+    write_custom_epub(
+        &src,
+        &[
+            (
+                "OEBPS/package.opf",
+                b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n\
+<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">\r\n\
+  <manifest>\r\n\
+    <item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\r\n\
+    <item id=\"s1\" href=\"style.css\" media-type=\"text/css\"/>\r\n\
+    <item id=\"cov\" href=\"cover.png\" media-type=\"image/png\" properties=\"cover-image\"/>\r\n\
+  </manifest>\r\n\
+  <spine><itemref idref=\"ch1\"/></spine>\r\n\
+</package>",
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n\
+<html xmlns=\"http://www.w3.org/1999/xhtml\">\r\n\
+<head><link rel=\"stylesheet\" href=\"style.css\"/></head>\r\n\
+<body>\r\n\
+  <p class=\"keep\">Hello&nbsp world</p>\r\n\
+  <img src=\"cover.png\"\r\n       alt=\"stale.png\"/>\r\n\
+</body>\r\n\
+</html>",
+            ),
+            (
+                "OEBPS/style.css",
+                b".keep { color: #000; }\r\n.unused { color: red; }\r\n",
+            ),
+            ("OEBPS/cover.png", &cover_png),
+            ("OEBPS/Thumbs.db", b"win-thumb"),
+            ("OEBPS/Desktop.INI", b"[ShellClassInfo]\r\n"),
+        ],
+    );
+
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        repair: true,
+        remove_unused_css: true,
+        ..Default::default()
+    };
+    let (out_epub, stats) = process(&src, settings, &out_dir).unwrap();
+    assert_eq!(stats.os_artifacts_removed, 2);
+    assert_eq!(stats.alt_stripped, 1);
+    assert_eq!(stats.unused_css_rules_removed, 1);
+    assert!(validate(&out_epub, OutputFormat::Png).is_ok());
+
+    let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+    assert!(zip.by_name("OEBPS/Thumbs.db").is_err());
+    assert!(zip.by_name("OEBPS/Desktop.INI").is_err());
+}

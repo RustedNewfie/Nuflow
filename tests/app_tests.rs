@@ -562,6 +562,46 @@ fn asset_hygiene_and_cross_file_version_sync() {
         pkg_json.contains(&format!("\"version\": \"{cargo_ver}\"")),
         "package.json version must match Cargo.toml ({cargo_ver})"
     );
+
+    let iss = include_str!("../installer/windows/nuflow.iss");
+    assert!(
+        iss.contains(&format!("#define AppVersion \"{cargo_ver}\"")),
+        "nuflow.iss fallback AppVersion must match Cargo.toml ({cargo_ver})"
+    );
+    assert!(std::path::Path::new("build.rs").exists());
+    assert!(std::path::Path::new("scripts/build-windows.ps1").exists());
+    assert!(std::path::Path::new("assets/icon.ico").exists());
+
+    let ico = include_bytes!("../assets/icon.ico");
+    assert!(ico.len() > 10_000, "icon.ico should be multi-resolution");
+    assert_eq!(&ico[0..4], &[0, 0, 1, 0], "icon.ico must have valid ICO header");
+    let ico_count = u16::from_le_bytes([ico[4], ico[5]]);
+    assert!(
+        ico_count >= 5,
+        "icon.ico should contain at least 5 icon resolutions, got {ico_count}"
+    );
+
+    if let Ok(cargo_lock) = std::fs::read_to_string("Cargo.lock") {
+        let root_ver = cargo_lock
+            .split("[[package]]")
+            .find(|blk| blk.contains("name = \"nuflow-epub-optimizer\""))
+            .and_then(|blk| {
+                blk.lines()
+                    .find_map(|l| l.strip_prefix("version = \"").and_then(|r| r.strip_suffix('"')))
+            });
+        assert_eq!(
+            root_ver,
+            Some(cargo_ver),
+            "Cargo.lock root package version must match Cargo.toml ({cargo_ver})"
+        );
+    }
+
+    if let Ok(pkg_lock) = std::fs::read_to_string("package-lock.json") {
+        assert!(
+            pkg_lock.contains(&format!("\"version\": \"{cargo_ver}\"")),
+            "package-lock.json root version must match Cargo.toml ({cargo_ver})"
+        );
+    }
 }
 
 #[test]
@@ -617,4 +657,66 @@ fn compact_console_log_reports_os_artifacts_and_unused_css_only_when_nonzero() {
     assert!(pl_lines[0]
         .text
         .contains("5 nieużywane reguły CSS usunięte"));
+}
+
+#[test]
+fn display_file_name_handles_plain_nested_unicode_and_root_paths() {
+    assert_eq!(
+        display_file_name(std::path::Path::new("novel.epub")),
+        "novel.epub"
+    );
+    assert_eq!(
+        display_file_name(std::path::Path::new("/a/b/Książka.epub")),
+        "Książka.epub"
+    );
+    assert_eq!(display_file_name(std::path::Path::new("/")), "/");
+    #[cfg(target_os = "windows")]
+    assert_eq!(
+        display_file_name(std::path::Path::new("C:\\Users\\Ada\\Books\\novel.epub")),
+        "novel.epub"
+    );
+}
+
+#[test]
+fn compact_console_log_handles_missing_sizes_and_all_optional_counters() {
+    let stats = types::Stats {
+        images: 4,
+        fonts_removed: 2,
+        layout_rules_removed: 3,
+        unused: 1,
+        grayscale: 4,
+        clean_issues: 6,
+        ..Default::default()
+    };
+    for format in [
+        types::OutputFormat::Webp,
+        types::OutputFormat::Jpeg,
+        types::OutputFormat::Png,
+    ] {
+        let lines = format_compact_log_lines(
+            std::path::Path::new("book.epub"),
+            None,
+            None,
+            &stats,
+            format,
+            i18n::Language::En.tr(),
+        );
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].bold_range, None);
+        assert!(lines[0].text.contains(format.label()));
+        assert!(lines[0].text.contains("2 fonts removed"));
+        assert!(lines[0].text.contains("3 layout rules removed"));
+        assert!(lines[0].text.contains("1 unused removed"));
+        assert!(lines[0].text.contains("4 E-Ink grayscale"));
+        assert!(lines[0].text.contains("6 cleaned"));
+    }
+}
+
+#[test]
+fn format_summary_log_line_handles_zero_orig_bytes_without_nan() {
+    let line = format_summary_log_line(1, 1, 0, 500_000);
+    assert_eq!(line.kind, LogKind::Success);
+    assert!(!line.text.contains("NaN"));
+    assert!(!line.text.contains("inf"));
+    assert!(line.text.contains("0.0%"));
 }

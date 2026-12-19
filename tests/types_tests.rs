@@ -1,10 +1,12 @@
 use nuflow_epub_optimizer::{
     i18n::Language,
     types::{
-        default_settings_path, load_saved_prefs_from, save_prefs_to, validate_dimensions, AppPrefs,
-        AppTheme, OutputFormat, Settings, Stats, DIMENSION_RANGE_INFO,
+        default_settings_path, load_saved_prefs_from, resolve_settings_path, save_prefs_to,
+        validate_dimensions, AppPrefs, AppTheme, OutputFormat, Settings, Stats,
+        DIMENSION_RANGE_INFO,
     },
 };
+use std::{ffi::OsStr, path::Path};
 
 #[test]
 fn dimension_bounds_accept_valid_and_reject_out_of_range() {
@@ -186,4 +188,138 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
             Some("settings.cfg")
         );
     }
+}
+
+#[test]
+fn resolve_settings_path_macos_windows_and_linux_fallbacks() {
+    let mac = resolve_settings_path("macos", Some(OsStr::new("/Users/ada")), None, None, None, None)
+        .unwrap();
+    assert_eq!(
+        mac,
+        Path::new("/Users/ada")
+            .join("Library")
+            .join("Application Support")
+            .join("io.github.rustednewfie.nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+    assert_eq!(
+        resolve_settings_path("macos", Some(OsStr::new("   ")), None, None, None, None),
+        None
+    );
+
+    let win_appdata = resolve_settings_path(
+        "windows",
+        None,
+        Some(OsStr::new("C:\\Users\\Ada\\AppData\\Roaming")),
+        Some(OsStr::new("C:\\Users\\Ada\\AppData\\Local")),
+        Some(OsStr::new("C:\\Users\\Ada")),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        win_appdata,
+        Path::new("C:\\Users\\Ada\\AppData\\Roaming")
+            .join("io.github.rustednewfie.nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+
+    let win_local = resolve_settings_path(
+        "windows",
+        None,
+        Some(OsStr::new("")),
+        Some(OsStr::new("C:\\Users\\Ada\\AppData\\Local")),
+        Some(OsStr::new("C:\\Users\\Ada")),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        win_local,
+        Path::new("C:\\Users\\Ada\\AppData\\Local")
+            .join("io.github.rustednewfie.nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+
+    let win_profile = resolve_settings_path(
+        "windows",
+        None,
+        None,
+        Some(OsStr::new("  ")),
+        Some(OsStr::new("C:\\Users\\Ada")),
+        None,
+    )
+    .unwrap();
+    assert_eq!(
+        win_profile,
+        Path::new("C:\\Users\\Ada")
+            .join("AppData")
+            .join("Roaming")
+            .join("io.github.rustednewfie.nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+    assert_eq!(
+        resolve_settings_path("windows", Some(OsStr::new("/home/ada")), None, None, None, None),
+        None
+    );
+
+    let linux_xdg = resolve_settings_path(
+        "linux",
+        Some(OsStr::new("/home/ada")),
+        None,
+        None,
+        None,
+        Some(OsStr::new("/custom/xdg")),
+    )
+    .unwrap();
+    assert_eq!(
+        linux_xdg,
+        Path::new("/custom/xdg")
+            .join("nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+
+    // Relative XDG_CONFIG_HOME must be ignored per XDG spec in favor of $HOME/.config
+    let linux_home = resolve_settings_path(
+        "linux",
+        Some(OsStr::new("/home/ada")),
+        None,
+        None,
+        None,
+        Some(OsStr::new("relative/config")),
+    )
+    .unwrap();
+    assert_eq!(
+        linux_home,
+        Path::new("/home/ada")
+            .join(".config")
+            .join("nuflow-epub-optimizer")
+            .join("settings.cfg")
+    );
+    assert_eq!(
+        resolve_settings_path("linux", None, None, None, None, None),
+        None
+    );
+}
+
+#[test]
+fn settings_crlf_and_remove_unused_css_default_false() {
+    assert!(!Settings::default().remove_unused_css);
+    assert!(validate_dimensions("   ", "1280").is_err());
+    assert!(validate_dimensions("800", "   ").is_err());
+
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("crlf.cfg");
+    std::fs::write(
+        &cfg_path,
+        "default_width=1024\r\ndefault_height=1448\r\nlanguage=pl\r\ntheme=dark\r\n",
+    )
+    .unwrap();
+    assert_eq!(
+        load_saved_prefs_from(&cfg_path),
+        AppPrefs {
+            default_width: 1024,
+            default_height: 1448,
+            language: Some(Language::Pl),
+            theme: Some(AppTheme::Dark),
+        }
+    );
 }

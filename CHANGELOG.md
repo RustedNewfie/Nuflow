@@ -2,6 +2,36 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.0] - 2026-12-19
+
+### Added
+- **Windows 11 / 10 x64 desktop support (zero new Cargo dependencies so `Cargo.lock` remains valid for `--locked` CI):**
+  - `src/main.rs`: hides the console window in Windows release builds (`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`).
+  - `assets/icon.ico` & `build.rs`: generated multi-resolution Windows icon (256, 128, 64, 48, 32, 24, 16 px) from `assets/icon.png` and added a zero-dependency `build.rs` that embeds `icon.ico` and `VERSIONINFO` metadata via `rc.exe` (`windows-msvc`) or `windres` (`windows-gnu`).
+  - `src/types.rs`: added pure, testable `resolve_settings_path` (`%APPDATA%` → `%LOCALAPPDATA%` → `%USERPROFILE%\AppData\Roaming\nuflow-epub-optimizer\settings.cfg` on Windows; absolute `$XDG_CONFIG_HOME` → `$HOME/.config/nuflow-epub-optimizer/settings.cfg` on Linux; `$HOME/Library/Application Support/io.github.rustednewfie.nuflow-epub-optimizer/settings.cfg` on macOS).
+  - `src/i18n/mod.rs`: added native Win32 locale auto-detection (`kernel32!GetUserPreferredUILanguages` + `GetUserDefaultLocaleName`) with testable UTF-16 multi-sz and locale-name parsers and candidate priority fallback.
+  - `src/pipeline/mod.rs` & `src/pipeline/validator.rs`: hardened ZIP entry checks against Windows backslash traversal (`\`), leading `\`, and drive-letter prefixes (e.g., `C:`).
+- **Standard Windows `.exe` installer & portable `.zip` packaging (`installer/windows/nuflow.iss`, `scripts/build-windows.ps1`):**
+  - Added Inno Setup 6 script (`#define AppVersion "0.10.0"`, `x64compatible`, `PrivilegesRequired=lowest` with dialog override, `lzma2/max`, 24 stock official Inno Setup 6 languages, Start Menu + optional Desktop shortcut, `LICENSE`/`README.md`/`USER_GUIDE.md`, `CloseApplications=yes`).
+  - Added PowerShell build script reading version from `Cargo.toml`, building `cargo build --release --locked`, creating `dist\Nuflow-0.10.0-windows-x64-portable.zip`, running `ISCC.exe` to produce `dist\Nuflow-0.10.0-windows-x64-setup.exe`, and generating lowercase `.sha256` + `SHA256SUMS-windows.txt`.
+- **Expanded standalone integration tests (`tests/*_tests.rs`, 91 → 103 tests):**
+  - `tests/types_tests.rs` (5 → 7): added `resolve_settings_path` macOS/Windows/Linux fallback tests and CRLF/`remove_unused_css` default `false` persistence checks.
+  - `tests/i18n_tests.rs` (5 → 7): added Windows UTF-16 locale / multi-sz parsing and candidate priority/fallback tests.
+  - `tests/app_tests.rs` (14 → 17): extended asset hygiene/version sync checks (`nuflow.iss`, `build.rs`, `build-windows.ps1`, multi-res `assets/icon.ico`, `Cargo.lock` & `package-lock.json` root versions) and added `display_file_name`, compact log edge-case, and zero-byte summary tests.
+  - `tests/pipeline_tests.rs` (15 → 17): added Windows backslash traversal / drive-letter rejection and CRLF OPF/XHTML/CSS + Windows junk end-to-end tests.
+  - `tests/resources_tests.rs` (17 → 18): added Windows backslash `is_os_artifact` and false-positive checks.
+  - `tests/css_cleanup_tests.rs` (10 → 11): added CRLF stylesheet & media-query unused CSS cleanup test.
+  - `tests/html_cleanup_tests.rs` (13 → 14): added CRLF `strip_img_alt` & `transform_html` test.
+
+### Changed
+- **Multi-platform CI & 4-job release workflows (`.github/workflows/ci.yml`, `.github/workflows/release.yml`, `scripts/check-version-sync.sh`):**
+  - Added `rust-windows` (`windows-latest`) job to `ci.yml` (`cargo check/test/clippy --locked`, PowerShell AST parse check on `scripts/build-windows.ps1`, and Windows packaging file presence checks) alongside `rust-macos` and `preview-web`.
+  - Upgraded `release.yml` to a 4-job pipeline (`validate` → `build-macos` + `build-windows` → `publish-release`) using `actions/upload-artifact@v7`, `actions/download-artifact@v8`, and least-privilege `contents: write` on `publish-release`; attaches all 3 ad-hoc signed macOS DMGs, Windows Setup `.exe`, Windows portable `.zip`, unified `SHA256SUMS.txt`, and per-file `.sha256` checksums with Gatekeeper & SmartScreen notes.
+  - Extended `scripts/check-version-sync.sh` to enforce `installer/windows/nuflow.iss` `#define AppVersion` and verify presence of `build.rs`, `assets/icon.ico`, and `scripts/build-windows.ps1`.
+- **Version bump to `0.10.0` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.9.17` to `0.10.0` (`CFBundleVersion` `27`), updated `Cargo.toml` description to include Windows, regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.0`), updated all 4 `.md` docs, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.0-src.zip`, including `build.rs`, `scripts/build-windows.ps1`, `installer/windows/nuflow.iss`, and `assets/icon.ico`).
+
+---
+
 ## [0.9.17] - 2026-12-19
 
 ### Changed

@@ -530,3 +530,26 @@ fn remove_os_artifacts_scrubs_entries_and_stray_opf_manifest_items() {
     assert!(!opf.contains("junk1"));
     assert!(!opf.contains("junk2"));
 }
+
+#[test]
+fn is_os_artifact_handles_windows_backslash_and_avoids_false_positives() {
+    for junk in [
+        "OEBPS\\Thumbs.db",
+        "OEBPS\\images\\DESKTOP.INI",
+        "__MACOSX\\OEBPS\\._cover.png",
+        "OEBPS\\._chapter.xhtml",
+    ] {
+        assert!(is_os_artifact(junk), "expected junk: {junk}");
+    }
+    for keep in [
+        "OEBPS/images/my_thumbs.db.png",
+        "OEBPS/text/desktop.ini.xhtml",
+        "OEBPS/text/ds_store_notes.xhtml",
+        "OEBPS/._",
+        "/",
+        "\\",
+        "",
+    ] {
+        assert!(!is_os_artifact(keep), "expected keep: {keep}");
+    }
+}

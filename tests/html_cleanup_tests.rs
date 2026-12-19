@@ -236,3 +236,24 @@ fn transform_html_cleans_all_invisibles_ligatures_tabs_and_nbsp() {
     assert_eq!(counts.get("Repeated spaces/tabs"), Some(&1));
     assert_eq!(counts.get("U+00A0 non-breaking space"), Some(&1));
 }
+
+#[test]
+fn strip_img_alt_and_transform_html_handle_windows_crlf_endings() {
+    let input = "<html>\r\n<body>\r\n<img\r\n  src=\"cover.png\"\r\n  alt=\"stale.png\"\r\n/>\r\n<p>A&nbsp ﬁne  line</p>\r\n<pre>keep  ﬁ\r\nline</pre>\r\n</body>\r\n</html>";
+    let (no_alt, removed) = strip_img_alt(input);
+    assert_eq!(removed, 1);
+    assert!(!no_alt.contains("alt="));
+    assert!(no_alt.contains("src=\"cover.png\""));
+
+    let settings = Settings {
+        repair: true,
+        clean: true,
+        categories: [true; 5],
+        ..Default::default()
+    };
+    let (out, counts) = transform_html(&no_alt, settings);
+    assert!(out.contains("<p>A&nbsp; fine line</p>"));
+    assert!(out.contains("<pre>keep  ﬁ\r\nline</pre>"));
+    assert_eq!(counts.get("HTML: unclosed &nbsp"), Some(&1));
+    assert_eq!(counts.get("Ligature ﬁ → fi"), Some(&1));
+}
