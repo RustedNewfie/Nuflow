@@ -19,7 +19,6 @@ use crate::{
     types::{self, OutputFormat, Settings},
 };
 use eframe::egui;
-use flags::paint_flag_icon;
 use std::{path::PathBuf, sync::mpsc::Receiver};
 use theme::{
     apply_app_icon, draw_icon, eink_card_frame, format_toggle_button, load_icon_texture,
