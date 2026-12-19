@@ -29,7 +29,7 @@ tempfile = "3"
 regex = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-muda = "0.15"
+muda = "0.22"
 
 [package.metadata.bundle]
 name = "Nuflow"
