@@ -53,7 +53,7 @@ A native macOS desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB
 
 - **macOS** (Apple Silicon or Intel)
 - **Xcode Command Line Tools:** `xcode-select --install`
-- **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.85+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)
+- **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.92+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)
 - **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), and the default Newfoundland dog compressing books E-Ink app icon (`assets/icon.png`) are embedded at compile time via `include_bytes!`.
 
 ```sh

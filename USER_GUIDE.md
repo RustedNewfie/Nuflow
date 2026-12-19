@@ -38,7 +38,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.16`), a native macOS desktop appli
 3. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### Option B: Building from Source
-1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.85+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
+1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
 2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.9.16-universal.dmg`, `Nuflow-0.9.16-apple-silicon.dmg`, `Nuflow-0.9.16-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
