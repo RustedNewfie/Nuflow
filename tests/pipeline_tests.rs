@@ -119,7 +119,7 @@ fn end_to_end_epub_conversion_all_formats_alt_cleanup_and_unicode() {
         let mut out_zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
         {
             let first = out_zip.by_index(0).unwrap();
-            assert_eq!(first.name(), "mimetype");
+            assert_eq!(first.name().unwrap(), "mimetype");
             assert_eq!(first.compression(), CompressionMethod::Stored);
         }
 
