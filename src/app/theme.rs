@@ -162,7 +162,7 @@ pub(super) fn secondary_icon_button(
     egui::Button::opt_image_and_text(img, Some(text.into()))
         .fill(bg)
         .stroke(egui::Stroke::new(1.0_f32, border))
-        .rounding(egui::Rounding::ZERO)
+        .corner_radius(egui::CornerRadius::ZERO)
 }
 
 pub(super) fn primary_icon_button(
@@ -209,7 +209,7 @@ pub(super) fn primary_icon_button(
     egui::Button::opt_image_and_text(img, Some(text.into()))
         .fill(fill)
         .stroke(egui::Stroke::new(1.0_f32, border))
-        .rounding(egui::Rounding::ZERO)
+        .corner_radius(egui::CornerRadius::ZERO)
 }
 
 pub(super) fn format_toggle_button(
@@ -255,7 +255,7 @@ pub(super) fn format_toggle_button(
     let btn = egui::Button::new(text)
         .fill(bg)
         .stroke(stroke)
-        .rounding(egui::Rounding::ZERO)
+        .corner_radius(egui::CornerRadius::ZERO)
         .min_size(egui::vec2(50.0, 22.0));
     if ui.add(btn).on_hover_text(tooltip).clicked() {
         *current = target;
@@ -265,10 +265,10 @@ pub(super) fn format_toggle_button(
 pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
     let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
     let bg = ui.visuals().panel_fill;
-    egui::Frame::none()
+    egui::Frame::NONE
         .fill(bg)
         .stroke(egui::Stroke::new(1.0_f32, ink))
-        .inner_margin(egui::Margin::same(10.0))
+        .inner_margin(egui::Margin::same(10))
 }
 
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/icon.png");
@@ -319,7 +319,7 @@ pub fn eink_visuals(theme: types::AppTheme) -> egui::Visuals {
     visuals.panel_fill = bg;
     visuals.window_fill = bg;
     visuals.window_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.window_rounding = egui::Rounding::ZERO;
+    visuals.window_corner_radius = egui::CornerRadius::ZERO;
     visuals.window_shadow = egui::Shadow::NONE;
     visuals.popup_shadow = egui::Shadow::NONE;
 
@@ -327,35 +327,35 @@ pub fn eink_visuals(theme: types::AppTheme) -> egui::Visuals {
     visuals.widgets.noninteractive.weak_bg_fill = bg;
     visuals.widgets.noninteractive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
     visuals.widgets.noninteractive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.noninteractive.rounding = egui::Rounding::ZERO;
+    visuals.widgets.noninteractive.corner_radius = egui::CornerRadius::ZERO;
     visuals.widgets.noninteractive.expansion = 0.0;
 
     visuals.widgets.inactive.bg_fill = track_bg;
     visuals.widgets.inactive.weak_bg_fill = bg;
     visuals.widgets.inactive.bg_stroke = egui::Stroke::new(1.0_f32, ink);
     visuals.widgets.inactive.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.inactive.rounding = egui::Rounding::ZERO;
+    visuals.widgets.inactive.corner_radius = egui::CornerRadius::ZERO;
     visuals.widgets.inactive.expansion = 0.0;
 
     visuals.widgets.hovered.bg_fill = hover_bg;
     visuals.widgets.hovered.weak_bg_fill = hover_bg;
     visuals.widgets.hovered.bg_stroke = egui::Stroke::new(2.0_f32, ink);
     visuals.widgets.hovered.fg_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.widgets.hovered.rounding = egui::Rounding::ZERO;
+    visuals.widgets.hovered.corner_radius = egui::CornerRadius::ZERO;
     visuals.widgets.hovered.expansion = 0.0;
 
     visuals.widgets.active.bg_fill = hover_bg;
     visuals.widgets.active.weak_bg_fill = hover_bg;
     visuals.widgets.active.bg_stroke = egui::Stroke::new(2.0_f32, ink);
     visuals.widgets.active.fg_stroke = egui::Stroke::new(1.5_f32, ink);
-    visuals.widgets.active.rounding = egui::Rounding::ZERO;
+    visuals.widgets.active.corner_radius = egui::CornerRadius::ZERO;
     visuals.widgets.active.expansion = 0.0;
 
     visuals.widgets.open.bg_fill = bg;
     visuals.widgets.open.weak_bg_fill = bg;
     visuals.widgets.open.bg_stroke = egui::Stroke::new(1.5_f32, ink);
     visuals.widgets.open.fg_stroke = egui::Stroke::new(1.0_f32, ink);
-    visuals.widgets.open.rounding = egui::Rounding::ZERO;
+    visuals.widgets.open.corner_radius = egui::CornerRadius::ZERO;
     visuals.widgets.open.expansion = 0.0;
 
     visuals.selection.bg_fill = ink;
@@ -363,7 +363,6 @@ pub fn eink_visuals(theme: types::AppTheme) -> egui::Visuals {
 
     visuals.extreme_bg_color = bg;
     visuals.faint_bg_color = bg;
-    visuals.code_bg_color = bg;
 
     visuals
 }

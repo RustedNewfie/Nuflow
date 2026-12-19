@@ -294,7 +294,8 @@ fn made_with_layout_job_colors_only_heart_section_and_load_app_icon_data_decodes
     assert_eq!(job_middle.sections[0].format.color, text_color);
     assert_eq!(job_middle.sections[1].format.color, ABOUT_HEART_COLOR);
     assert_eq!(
-        &job_middle.text[job_middle.sections[1].byte_range.clone()],
+        &job_middle.text
+            [job_middle.sections[1].byte_range.start.0..job_middle.sections[1].byte_range.end.0],
         "\u{2764}\u{FE0F}"
     );
     assert_eq!(job_middle.sections[2].format.color, text_color);
@@ -405,7 +406,8 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
         FontId::new(12.0, FontFamily::Name("BitterBold".into()))
     );
     assert_eq!(
-        &job_light.text[job_light.sections[1].byte_range.clone()],
+        &job_light.text
+            [job_light.sections[1].byte_range.start.0..job_light.sections[1].byte_range.end.0],
         "2.00→1.00 MB (+50.0%)"
     );
     assert_eq!(
@@ -468,7 +470,7 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
         FontId::new(12.0, FontFamily::Name("BitterBold".into()))
     );
     assert_eq!(
-        &job.text[job.sections[1].byte_range.clone()],
+        &job.text[job.sections[1].byte_range.start.0..job.sections[1].byte_range.end.0],
         "Saved 12.63 MB (71.8%)"
     );
 }
@@ -510,7 +512,7 @@ fn format_summary_log_line_handles_net_growth_and_localization() {
     let job = build_log_layout_job(&[grown], font_id, 600.0, true);
     assert_eq!(job.sections.len(), 2);
     assert_eq!(
-        &job.text[job.sections[1].byte_range.clone()],
+        &job.text[job.sections[1].byte_range.start.0..job.sections[1].byte_range.end.0],
         "Larger by 0.50 MB (+25.0%)"
     );
 }
