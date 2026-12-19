@@ -11,6 +11,9 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 - **Dependency updates (Dependabot, all merged with green CI):** eframe/egui `0.29.1` → `0.38.1` (GUI migrated to the 0.38 API: `CornerRadius`, `App::ui`, `Arc<FontData>`), zip `2.6.1` → `9.9.0` (`ZipFile::name()` now returns `Result`), quick-xml `0.37.5` → `0.41.0` (removes the O(N²) attribute iteration in `BytesStart::attributes()`; `unescape_value()` replaced with `normalized_value()`), muda `0.15.3` → `0.22.2` (menu handler now `Option<Arc<dyn Fn>>`; requires Rust 1.92), rfd `0.15.4` → `0.18.0`, vite `6.4.6` → `8.4.4` with @vitejs/plugin-react `4.7.0` → `6.3.1`, typescript `5.9.3` → `7.0.2`, lucide-react `0.475.0` → `1.93.0`, and GitHub Actions `actions/checkout` / `actions/setup-node` v4 → v7.
 
+### Added
+- **On-demand macOS GitHub Release workflow (`.github/workflows/release.yml`):** triggered manually via **Actions → Release (macOS DMGs) → Run workflow** (with optional `draft` and `prerelease` booleans) or on pushing a matching `v<version>` tag; verifies `check-version-sync.sh`, tag/release non-collision, `cargo fmt --check`, `cargo check --locked --all-targets`, `cargo test --locked`, and `cargo clippy --locked --all-targets -- -D warnings`, builds all three ad-hoc signed installers (`Nuflow-<version>-{universal,apple-silicon,intel}.dmg`) via `scripts/build-universal.sh`, generates & verifies `SHA256SUMS.txt` plus per-DMG `*.dmg.sha256` checksums, and creates the GitHub Release with extracted `CHANGELOG.md` notes and Gatekeeper install instructions.
+
 ## [0.9.15] - 2026-12-19
 
 ### Changed

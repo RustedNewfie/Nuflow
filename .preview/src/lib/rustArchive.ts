@@ -104,6 +104,7 @@ import buildUniversalShRaw from '../../../scripts/build-universal.sh?raw';
 import checkVersionSyncShRaw from '../../../scripts/check-version-sync.sh?raw';
 import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
 import ciWorkflowYmlRaw from '../../../.github/workflows/ci.yml?raw';
+import releaseWorkflowYmlRaw from '../../../.github/workflows/release.yml?raw';
 import corpusMdRaw from '../../../tests/corpus/CORPUS.md?raw';
 import licenseCorpusMdRaw from '../../../tests/corpus/LICENSE-CORPUS.md?raw';
 
@@ -386,6 +387,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Manifest & Docs',
     content: ciWorkflowYmlRaw,
     summary: 'GitHub Actions CI running macOS Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
+  },
+  {
+    path: '.github/workflows/release.yml',
+    group: 'Manifest & Docs',
+    content: releaseWorkflowYmlRaw,
+    summary: 'On-demand macOS GitHub Release workflow packaging 3 ad-hoc signed DMGs and SHA-256 checksum files.',
   },
   {
     path: 'tests/corpus/CORPUS.md',

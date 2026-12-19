@@ -88,7 +88,11 @@ The codebase includes **91 standalone integration tests** across 9 per-module fi
 - `tests/app_tests.rs` (14 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), default 512×512 E-Ink app icon (`assets/icon.png` / `load_app_icon_data`), Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, compact filename-only console logs (including non-zero OS junk & unused CSS counts) + copyable `LayoutJob` parity, conversion efficiency & net-growth/localized summary lines, asset hygiene & `Cargo.toml` ↔ `package.json` version sync, Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, and valid/invalid/reset Settings state updates.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
-GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` (with Cargo caching and `--locked` builds, Rust `1.92+` per `Cargo.toml` / `muda 0.22`) alongside an Ubuntu preview web lint/build job (`npm ci` against the committed `package-lock.json`); Dependabot (`.github/dependabot.yml`) proposes weekly Cargo/npm/GitHub Actions updates. Run checks locally on macOS before creating release `v0.9.16`:
+GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` (with Cargo caching and `--locked` builds, Rust `1.92+` per `Cargo.toml` / `muda 0.22`) alongside an Ubuntu preview web lint/build job (`npm ci` against the committed `package-lock.json`); Dependabot (`.github/dependabot.yml`) proposes weekly Cargo/npm/GitHub Actions updates.
+
+For on-demand GitHub Releases, `.github/workflows/release.yml` (**Actions → Release (macOS DMGs) → Run workflow**, with optional `draft` / `prerelease` flags, or pushing a matching `v<version>` tag) re-runs all verification gates on `macos-latest`, packages all three **ad-hoc signed** installers (`Nuflow-<version>-universal.dmg`, `Nuflow-<version>-apple-silicon.dmg`, `Nuflow-<version>-intel.dmg`), generates `SHA256SUMS.txt` and per-DMG `*.dmg.sha256` checksums, and attaches all 7 assets to the GitHub Release alongside notes extracted from `CHANGELOG.md`.
+
+Run checks locally on macOS before creating release `v0.9.16`:
 
 ```sh
 cargo fmt --check
@@ -117,7 +121,9 @@ After verifying builds, inspect representative output EPUBs with **EPUBCheck**, 
 ```text
 Nuflow/
 ├── .github/
-│   ├── workflows/ci.yml      # macOS Rust CI (fmt/check/test/clippy/version-sync, --locked) + web preview CI
+│   ├── workflows/
+│   │   ├── ci.yml            # macOS Rust CI (fmt/check/test/clippy/version-sync, --locked) + web preview CI
+│   │   └── release.yml       # On-demand macOS release workflow (3 ad-hoc signed DMGs + SHA-256 checksums)
 │   └── dependabot.yml        # Weekly Cargo/npm/GitHub Actions dependency updates
 ├── .preview/                 # Web preview UI (React/Vite) mirroring the desktop app
 ├── Cargo.toml                # Defines [lib] nuflow_epub_optimizer + [[bin]] nuflow-epub-optimizer

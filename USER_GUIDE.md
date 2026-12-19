@@ -33,9 +33,13 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.9.16`), a native macOS desktop appli
 ## 2. Installation & Launching on macOS
 
 ### Option A: Using a Pre-Built `.dmg` Installer
-1. Download or build the `.dmg` matching your Mac (`Nuflow-0.9.16-universal.dmg`, `Nuflow-0.9.16-apple-silicon.dmg`, or `Nuflow-0.9.16-intel.dmg` for macOS 11.0+).
-2. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.16`) and drag `Nuflow.app` across the arrow into the `Applications` box.
-3. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
+1. Download the `.dmg` matching your Mac (`Nuflow-0.9.16-universal.dmg`, `Nuflow-0.9.16-apple-silicon.dmg`, or `Nuflow-0.9.16-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
+2. Optional checksum verification in Terminal:
+   ```sh
+   shasum -a 256 -c Nuflow-0.9.16-universal.dmg.sha256
+   ```
+3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.9.16`) and drag `Nuflow.app` across the arrow into the `Applications` box.
+4. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
