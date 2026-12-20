@@ -1,5 +1,7 @@
 pub(crate) fn skip_css_comment(css: &str, start: usize) -> Option<usize> {
-    css[start + 2..].find("*/").map(|end_rel| start + 2 + end_rel + 2)
+    css[start + 2..]
+        .find("*/")
+        .map(|end_rel| start + 2 + end_rel + 2)
 }
 
 pub(super) fn skip_quoted_string(css: &str, start: usize) -> Option<usize> {

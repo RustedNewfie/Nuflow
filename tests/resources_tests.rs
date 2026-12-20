@@ -590,12 +590,15 @@ fn resources_handles_uppercase_opf_and_skips_xml_comments() {
     assert!(!entries.iter().any(|e| e.0 == "OEBPS/img/dead.webp"));
 
     let opf = String::from_utf8_lossy(&entries[0].1);
-    assert!(opf.contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#));
+    assert!(
+        opf.contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#)
+    );
     assert!(!opf.contains(r#"id="i_dead""#));
 
     reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
     let opf_after = String::from_utf8_lossy(&entries[0].1);
-    assert!(opf_after.contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#));
+    assert!(opf_after
+        .contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#));
     assert!(opf_after.contains(r#"id="i_live""#));
 }
 
@@ -618,7 +621,10 @@ fn reconcile_manifest_drops_image_item_colliding_with_later_non_image_id() {
 
     reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
     let opf = String::from_utf8(entries[0].1.clone()).unwrap();
-    assert!(opf.contains(r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#));
+    assert!(opf
+        .contains(r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#));
     assert!(!opf.contains(r#"id="dup" href="images/pic.webp""#));
-    assert!(opf.contains(r#"<item id="img_added_0" href="images/pic.webp" media-type="image/webp"/>"#));
+    assert!(
+        opf.contains(r#"<item id="img_added_0" href="images/pic.webp" media-type="image/webp"/>"#)
+    );
 }

@@ -435,7 +435,8 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
 
 #[test]
 fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings() {
-    let summary = format_summary_log_line_localized(2, 2, 17_600_000, 4_970_000, i18n::Language::En);
+    let summary =
+        format_summary_log_line_localized(2, 2, 17_600_000, 4_970_000, i18n::Language::En);
     assert_eq!(summary.kind, LogKind::Success);
     assert_eq!(
         summary.text,
@@ -919,7 +920,10 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         zip.start_file("OEBPS/package.opf", opts).unwrap();
         zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>"#).unwrap();
+        zip.write_all(
+            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>"#,
+        )
+        .unwrap();
         zip.finish().unwrap();
     }
     std::fs::write(&corrupt_epub, b"not a zip archive").unwrap();
@@ -946,8 +950,12 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         BatchMode::Preview,
     ));
     assert!(preview_done);
-    assert!(preview_logs.iter().any(|l| l.kind == LogKind::Success && l.text.contains("valid.epub")));
-    assert!(preview_logs.iter().any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
+    assert!(preview_logs
+        .iter()
+        .any(|l| l.kind == LogKind::Success && l.text.contains("valid.epub")));
+    assert!(preview_logs
+        .iter()
+        .any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
     assert!(preview_logs.iter().any(|l| l.text.contains("1 out of 2")));
     assert!(!tmp.path().join("valid_webp.epub").exists());
 
@@ -958,8 +966,12 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         BatchMode::Convert(out_dir.clone()),
     ));
     assert!(convert_done);
-    assert!(convert_logs.iter().any(|l| l.kind == LogKind::Success && l.text.contains("valid_webp.epub")));
-    assert!(convert_logs.iter().any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
+    assert!(convert_logs
+        .iter()
+        .any(|l| l.kind == LogKind::Success && l.text.contains("valid_webp.epub")));
+    assert!(convert_logs
+        .iter()
+        .any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
     assert!(convert_logs.iter().any(|l| l.text.contains("1 out of 2")));
     assert!(out_dir.join("valid_webp.epub").exists());
 }
