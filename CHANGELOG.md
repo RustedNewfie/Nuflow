@@ -6,6 +6,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ### Changed
 - Version bump to 0.10.3 (`CFBundleVersion` `30`) after the v0.10.2 release (first with Linux AppImages).
+- README: aligned structure and tone with the companion [Nufolio](https://github.com/RustedNewfie/Nufolio) README (sister-project link in the intro, new `## Documentation` section); no information removed.
 
 ## [0.10.2] - 2026-12-20
 

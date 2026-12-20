@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer
 
-A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
+A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals. Nuflow has a companion app, [Nufolio](https://github.com/RustedNewfie/Nufolio), a Sigil-compatible EPUB metadata & cover editor sharing the same E-Ink design system.
 
 > **v0.10.3 release status:** Patch release building on `v0.10.1` / `v0.10.0` (native **macOS**, **Windows 11/10 x64**, and **Linux `x86_64` & `aarch64` `.AppImage`**, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI, 5-job release workflow, **115 standalone integration tests**). Synchronizes version `0.10.3` (`CFBundleVersion` `30`) across manifests, lockfiles, `installer/windows/nuflow.iss`, `installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop`, regenerated `assets/dmg_background.png` (`v0.10.3`), docs, and `.preview/`, adds Linux `x86_64` / `aarch64` `.AppImage` packaging (`scripts/build-linux.sh`, `.with_app_id`), and removes duplicated Rust/test/doc definitions introduced during an earlier snapshot merge. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
@@ -223,6 +223,12 @@ Nuflow/
     ├── resources_tests.rs          # OS junk scrubbing, comments, ID collisions, multi-script URI & OPF tests
     └── types_tests.rs              # Dimension bounds and persistent preferences tests
 ```
+
+## Documentation
+
+- [USER_GUIDE.md](USER_GUIDE.md) — End-user guide covering macOS, Windows 11 & Linux installation, formats & troubleshooting.
+- [CHANGELOG.md](CHANGELOG.md) — Version history and release notes.
+- [SKILL.md](SKILL.md) — Architecture, conventions, and contributor/agent reference.
 
 ## License
 
