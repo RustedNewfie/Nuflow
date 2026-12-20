@@ -390,7 +390,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'installer/windows/nuflow.iss',
     group: 'Manifest & Docs',
     content: nuflowIssRaw,
-    summary: 'Inno Setup 6 script defining the standard Windows 11 x64 setup installer (24 languages, LZMA2/max, per-user or all-users).',
+    summary: 'Inno Setup 6 script defining the standard Windows 11 x64 setup installer (21 languages, LZMA2/max, per-user or all-users).',
   },
   {
     path: 'scripts/check-version-sync.sh',

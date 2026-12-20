@@ -61,7 +61,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 1
    ```powershell
    Get-FileHash .\Nuflow-0.10.0-windows-x64-setup.exe -Algorithm SHA256
    ```
-3. Run the installer (Inno Setup 6 wizard supporting 24 languages). By default it installs per-user without requiring Administrator rights; you can also choose all-users install if prompted.
+3. Run the installer (Inno Setup 6 wizard supporting 21 languages). By default it installs per-user without requiring Administrator rights; you can also choose all-users install if prompted.
 4. Because the Windows binary is unsigned, **Windows SmartScreen** may show a prompt on first launch — click **More info** → **Run anyway**.
 
 ### Windows 11 / 10 (x64) — Option B: Portable `.zip`

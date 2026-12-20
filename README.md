@@ -161,7 +161,7 @@ Nuflow/
 │   └── icon.png                    # Default macOS bundle & window icon (Line-Art Squircle, 512x512)
 ├── installer/
 │   └── windows/
-│       └── nuflow.iss              # Inno Setup 6 x64 installer script (24 languages, LZMA2/max, per-user default)
+│       └── nuflow.iss              # Inno Setup 6 x64 installer script (21 languages, LZMA2/max, per-user default)
 ├── scripts/
 │   ├── build-universal.sh          # macOS E-Ink .dmg builder reading version from Cargo.toml
 │   ├── build-windows.ps1           # Windows x64 Setup .exe + portable .zip + SHA-256 builder

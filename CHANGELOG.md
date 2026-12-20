@@ -12,7 +12,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
   - `src/i18n/mod.rs`: added native Win32 locale auto-detection (`kernel32!GetUserPreferredUILanguages` + `GetUserDefaultLocaleName`) with testable UTF-16 multi-sz and locale-name parsers and candidate priority fallback.
   - `src/pipeline/mod.rs` & `src/pipeline/validator.rs`: hardened ZIP entry checks against Windows backslash traversal (`\`), leading `\`, and drive-letter prefixes (e.g., `C:`).
 - **Standard Windows `.exe` installer & portable `.zip` packaging (`installer/windows/nuflow.iss`, `scripts/build-windows.ps1`):**
-  - Added Inno Setup 6 script (`#define AppVersion "0.10.0"`, `x64compatible`, `PrivilegesRequired=lowest` with dialog override, `lzma2/max`, 24 stock official Inno Setup 6 languages, Start Menu + optional Desktop shortcut, `LICENSE`/`README.md`/`USER_GUIDE.md`, `CloseApplications=yes`).
+  - Added Inno Setup 6 script (`#define AppVersion "0.10.0"`, `x64compatible`, `PrivilegesRequired=lowest` with dialog override, `lzma2/max`, 21 stock official Inno Setup 6 languages, Start Menu + optional Desktop shortcut, `LICENSE`/`README.md`/`USER_GUIDE.md`, `CloseApplications=yes`).
   - Added PowerShell build script reading version from `Cargo.toml`, building `cargo build --release --locked`, creating `dist\Nuflow-0.10.0-windows-x64-portable.zip`, running `ISCC.exe` to produce `dist\Nuflow-0.10.0-windows-x64-setup.exe`, and generating lowercase `.sha256` + `SHA256SUMS-windows.txt`.
 - **Expanded standalone integration tests (`tests/*_tests.rs`, 91 → 103 tests):**
   - `tests/types_tests.rs` (5 → 7): added `resolve_settings_path` macOS/Windows/Linux fallback tests and CRLF/`remove_unused_css` default `false` persistence checks.
