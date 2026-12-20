@@ -231,7 +231,7 @@ Clicking either theme applies an **immediate live preview** to the application. 
 
 ### Where Preferences Are Saved
 - **macOS:** `~/Library/Application Support/io.github.rustednewfie.nuflow-epub-optimizer/settings.cfg`
-- **Windows:** `%APPDATA%\nuflow-epub-optimizer\settings.cfg` (fallback: `%LOCALAPPDATA%` or `%USERPROFILE%\AppData\Roaming\nuflow-epub-optimizer\settings.cfg`)
+- **Windows:** `%APPDATA%\io.github.rustednewfie.nuflow-epub-optimizer\settings.cfg` (fallback: `%LOCALAPPDATA%` or `%USERPROFILE%\AppData\Roaming\io.github.rustednewfie.nuflow-epub-optimizer\settings.cfg`)
 - **Linux:** `$XDG_CONFIG_HOME/nuflow-epub-optimizer/settings.cfg` (fallback: `~/.config/nuflow-epub-optimizer/settings.cfg`)
 
 Settings file stores:

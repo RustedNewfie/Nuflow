@@ -8,7 +8,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 - **Windows 11 / 10 x64 desktop support (zero new Cargo dependencies so `Cargo.lock` remains valid for `--locked` CI):**
   - `src/main.rs`: hides the console window in Windows release builds (`#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]`).
   - `assets/icon.ico` & `build.rs`: generated multi-resolution Windows icon (256, 128, 64, 48, 32, 24, 16 px) from `assets/icon.png` and added a zero-dependency `build.rs` that embeds `icon.ico` and `VERSIONINFO` metadata via `rc.exe` (`windows-msvc`) or `windres` (`windows-gnu`).
-  - `src/types.rs`: added pure, testable `resolve_settings_path` (`%APPDATA%` → `%LOCALAPPDATA%` → `%USERPROFILE%\AppData\Roaming\nuflow-epub-optimizer\settings.cfg` on Windows; absolute `$XDG_CONFIG_HOME` → `$HOME/.config/nuflow-epub-optimizer/settings.cfg` on Linux; `$HOME/Library/Application Support/io.github.rustednewfie.nuflow-epub-optimizer/settings.cfg` on macOS).
+  - `src/types.rs`: added pure, testable `resolve_settings_path` (`%APPDATA%` → `%LOCALAPPDATA%` → `%USERPROFILE%\AppData\Roaming\io.github.rustednewfie.nuflow-epub-optimizer\settings.cfg` on Windows; absolute `$XDG_CONFIG_HOME` → `$HOME/.config/nuflow-epub-optimizer/settings.cfg` on Linux; `$HOME/Library/Application Support/io.github.rustednewfie.nuflow-epub-optimizer/settings.cfg` on macOS).
   - `src/i18n/mod.rs`: added native Win32 locale auto-detection (`kernel32!GetUserPreferredUILanguages` + `GetUserDefaultLocaleName`) with testable UTF-16 multi-sz and locale-name parsers and candidate priority fallback.
   - `src/pipeline/mod.rs` & `src/pipeline/validator.rs`: hardened ZIP entry checks against Windows backslash traversal (`\`), leading `\`, and drive-letter prefixes (e.g., `C:`).
 - **Standard Windows `.exe` installer & portable `.zip` packaging (`installer/windows/nuflow.iss`, `scripts/build-windows.ps1`):**
@@ -30,10 +30,10 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
   - Extended `scripts/check-version-sync.sh` to enforce `installer/windows/nuflow.iss` `#define AppVersion` and verify presence of `build.rs`, `assets/icon.ico`, and `scripts/build-windows.ps1`.
 - **Version bump to `0.10.0` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.9.17` to `0.10.0` (`CFBundleVersion` `27`), updated `Cargo.toml` description to include Windows, regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.0`), updated all 4 `.md` docs, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.0-src.zip`, including `build.rs`, `scripts/build-windows.ps1`, `installer/windows/nuflow.iss`, and `assets/icon.ico`).
 
----
-
 ### Fixed
 - **CI green on macOS + Windows (PR #17):** switched the eframe renderer from the default `wgpu` to `glow` (OpenGL) because `wgpu-hal` fails to compile on Windows with two `windows` crate versions (0.58/0.62) in `Cargo.lock`; fixed `parse_utf16_multi_sz` appending a trailing NUL string to the Windows locale list; POSIX-absolute `XDG_CONFIG_HOME` paths are now treated as absolute on any host; `cargo fmt` applied across the 0.10.0 code; stale test expectations updated after log-label renames.
+
+---
 
 ## [0.9.17] - 2026-12-19
 
