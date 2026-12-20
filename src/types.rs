@@ -263,7 +263,7 @@ pub fn resolve_settings_path(
         }
         _ => {
             let config_base = non_empty_path(xdg_config_home)
-                .filter(|p| p.is_absolute())
+                .filter(|p| p.is_absolute() || p.to_string_lossy().starts_with('/'))
                 .or_else(|| non_empty_path(home).map(|h| h.join(".config")))?;
             Some(
                 config_base
