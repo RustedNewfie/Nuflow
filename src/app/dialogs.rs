@@ -1,7 +1,7 @@
 use super::{
     console::{log_line_color, LogKind},
     flags::paint_flag_icon,
-    theme::{draw_icon, eink_visuals, primary_icon_button},
+    theme::{draw_icon, eink_visuals, primary_icon_button, render_app_icon},
     App,
 };
 use crate::{i18n, types};
@@ -69,16 +69,7 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_min_width(310.0);
                 ui.horizontal(|ui| {
-                    if let Some(handle) = self.app_icon_texture.as_ref() {
-                        let sized =
-                            egui::load::SizedTexture::new(handle.id(), egui::vec2(32.0, 32.0));
-                        ui.add(
-                            egui::Image::from_texture(sized)
-                                .fit_to_exact_size(egui::vec2(32.0, 32.0)),
-                        );
-                    } else {
-                        draw_icon(ui, self.icons.as_ref().map(|i| &i.ebook_converter), 22.0);
-                    }
+                    render_app_icon(ui, self.app_icon_texture.as_ref(), 32.0, false);
                     ui.heading("Nuflow - EPUB Optimizer");
                 });
                 let version_line = format!("{} {}", tr.label_version, env!("CARGO_PKG_VERSION"));
@@ -192,9 +183,7 @@ impl App {
                                     .inner;
                                 if clicked && self.settings_lang != candidate {
                                     self.settings_lang = candidate;
-                                    self.lang = candidate;
                                     self.settings_status = None;
-                                    refresh_menu = true;
                                 }
                             }
                         })
@@ -206,22 +195,20 @@ impl App {
                 ui.separator();
                 ui.horizontal(|ui| {
                     draw_icon(ui, self.icons.as_ref().map(|i| &i.layout), 17.0);
-                    ui.heading(self.settings_lang.appearance_heading());
+                    ui.heading(self.lang.appearance_heading());
                 });
-                ui.label(self.settings_lang.appearance_desc());
+                ui.label(self.lang.appearance_desc());
                 ui.add_space(4.0);
 
                 ui.horizontal(|ui| {
                     for candidate in types::AppTheme::ALL {
                         let selected = self.settings_theme == candidate;
                         if ui
-                            .selectable_label(selected, candidate.label(self.settings_lang))
+                            .selectable_label(selected, candidate.label(self.lang))
                             .clicked()
                             && self.settings_theme != candidate
                         {
                             self.settings_theme = candidate;
-                            self.theme = candidate;
-                            ctx.set_visuals(eink_visuals(candidate));
                             self.settings_status = None;
                         }
                     }
@@ -257,26 +244,49 @@ impl App {
                         .on_hover_text(self.lang.tr().tooltip_save_default)
                         .clicked()
                     {
+                        let prev_lang = self.lang;
+                        let prev_theme = self.theme;
                         self.apply_and_save_settings(
                             None,
                             Some(self.settings_lang),
                             Some(self.settings_theme),
                         );
-                        ctx.set_visuals(eink_visuals(self.theme));
-                        refresh_menu = true;
+                        if self.theme != prev_theme {
+                            ctx.set_visuals(eink_visuals(self.theme));
+                        }
+                        if self.lang != prev_lang {
+                            refresh_menu = true;
+                        }
                     }
                     if ui
                         .button(self.lang.tr().btn_reset_defaults)
                         .on_hover_text(self.lang.tr().tooltip_reset_defaults)
                         .clicked()
                     {
-                        self.settings_width = types::DEFAULT_MAX_WIDTH.to_string();
-                        self.settings_height = types::DEFAULT_MAX_HEIGHT.to_string();
-                        self.settings_theme = types::AppTheme::Light;
-                        self.theme = types::AppTheme::Light;
-                        ctx.set_visuals(eink_visuals(types::AppTheme::Light));
+                        let prev_lang = self.lang;
+                        let prev_theme = self.theme;
+                        let prev_width = std::mem::replace(
+                            &mut self.settings_width,
+                            types::DEFAULT_MAX_WIDTH.to_string(),
+                        );
+                        let prev_height = std::mem::replace(
+                            &mut self.settings_height,
+                            types::DEFAULT_MAX_HEIGHT.to_string(),
+                        );
+                        let prev_settings_theme = self.settings_theme;
                         self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
-                        refresh_menu = true;
+                        if matches!(&self.settings_status, Some((true, _))) {
+                            if self.theme != prev_theme {
+                                ctx.set_visuals(eink_visuals(self.theme));
+                            }
+                            if self.lang != prev_lang {
+                                refresh_menu = true;
+                            }
+                        } else {
+                            self.settings_width = prev_width;
+                            self.settings_height = prev_height;
+                            self.settings_theme = prev_settings_theme;
+                        }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button(self.lang.tr().btn_close).clicked() {

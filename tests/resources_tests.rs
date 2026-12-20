@@ -553,3 +553,72 @@ fn is_os_artifact_handles_windows_backslash_and_avoids_false_positives() {
         assert!(!is_os_artifact(keep), "expected keep: {keep}");
     }
 }
+
+#[test]
+fn resources_handles_uppercase_opf_and_skips_xml_comments() {
+    let map = HashMap::from([("OEBPS/img/a.png".into(), "OEBPS/img/a.webp".into())]);
+    let rewritten = rewrite(
+        "OEBPS/ch1.xhtml",
+        r#"<!-- <img src="img/a.png"/> --><img src="img/a.png"/>"#,
+        &map,
+    );
+    assert_eq!(
+        rewritten,
+        r#"<!-- <img src="img/a.png"/> --><img src="img/a.webp"/>"#
+    );
+
+    let mut entries = vec![
+        (
+            "OEBPS/CONTENT.OPF".into(),
+            br#"<package><metadata><!-- <meta name="cover" content="missing_cov"/> --></metadata><manifest><!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> --><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i_live" href="img/live.webp" media-type="image/webp"/><item id="i_dead" href="img/dead.webp" media-type="image/webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><body><!-- <img src="img/dead.webp"/> --><img src="img/live.webp"/></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/img/live.webp".into(), vec![1, 2], false),
+        ("OEBPS/img/dead.webp".into(), vec![3, 4], false),
+    ];
+
+    let (dups, unused) = optimize(&mut entries, OutputFormat::Webp, true, true).unwrap();
+    assert_eq!((dups, unused), (0, 1));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/img/live.webp"));
+    assert!(!entries.iter().any(|e| e.0 == "OEBPS/img/dead.webp"));
+
+    let opf = String::from_utf8_lossy(&entries[0].1);
+    assert!(opf.contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#));
+    assert!(!opf.contains(r#"id="i_dead""#));
+
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf_after = String::from_utf8_lossy(&entries[0].1);
+    assert!(opf_after.contains(r#"<!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> -->"#));
+    assert!(opf_after.contains(r#"id="i_live""#));
+}
+
+#[test]
+fn reconcile_manifest_drops_image_item_colliding_with_later_non_image_id() {
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="dup" href="images/pic.webp" media-type="image/jpeg"/><item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/images/pic.webp".into(), vec![1, 2, 3], false),
+        (
+            "OPS/text/ch1.xhtml".into(),
+            br#"<html><body><p>Hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+    ];
+
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#));
+    assert!(!opf.contains(r#"id="dup" href="images/pic.webp""#));
+    assert!(opf.contains(r#"<item id="img_added_0" href="images/pic.webp" media-type="image/webp"/>"#));
+}

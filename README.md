@@ -2,7 +2,7 @@
 
 A native **macOS & Windows 11/10** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.10.1 release status:** Patch release building on `v0.10.0` (native **Windows 11/10 x64** + macOS support, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI, 4-job release workflow, **103 standalone integration tests**). Synchronizes version `0.10.1` (`CFBundleVersion` `28`) across manifests, lockfiles, `installer/windows/nuflow.iss`, regenerated `assets/dmg_background.png` (`v0.10.1`), docs, and `.preview/`, and includes documentation/release-notes fixes (correct Windows `settings.cfg` folder, PR #17 `### Fixed` block moved above `---` in `CHANGELOG.md`, and 21 Inno Setup languages). See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.10.1 release status:** Patch release building on `v0.10.0` (native **Windows 11/10 x64** + macOS support, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI, 4-job release workflow, **114 standalone integration tests**). Synchronizes version `0.10.1` (`CFBundleVersion` `28`) across manifests, lockfiles, `installer/windows/nuflow.iss`, regenerated `assets/dmg_background.png` (`v0.10.1`), docs, and `.preview/`, includes documentation/release-notes fixes (correct Windows `settings.cfg` folder, PR #17 `### Fixed` block moved above `---` in `CHANGELOG.md`, and 21 Inno Setup languages), and includes code cleanup, dead-code/asset removal, modularization (`scanner.rs`, `options.rs`, `queue.rs`, split pipeline tests), and correctness/safety hardening. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -11,7 +11,7 @@ A native **macOS & Windows 11/10** desktop GUI written in Rust (`eframe`/`egui`)
   - **Inverted (Dark)**: pure `#000000` background, crisp white (`#FFFFFF`) typography, borders, and active highlights with high-contrast inverted text.
   Switch themes live inside **Settings** with instant GUI preview and persistent storage in `settings.cfg`.
 - **Default E-Ink Newfoundland dog app icon:** uses a single custom 512×512 monochrome line-art icon depicting a fluffy Newfoundland dog pressing down on an accordion-squashed stack of books (`assets/icon.png`, bundled into `Nuflow.app/Contents/Resources/icon.icns`, shown in the main header and About dialog, and converted to a 7-resolution `assets/icon.ico` embedded into `nuflow-epub-optimizer.exe` via `build.rs`).
-- **Native desktop integration & Lucide E-Ink icon set:** macOS `About Nuflow - EPUB Optimizer`, `Settings…`, `Hide Nuflow - EPUB Optimizer`, and `Quit Nuflow - EPUB Optimizer` application menu (`muda`), Windows console-free release binary with embedded `VERSIONINFO` metadata, Settings and About dialogs with clickable links (`RustedNewfie.github.io`, `RustedNewfie@iCloud.com`), and 17 crisp **Lucide** monochrome E-Ink icons (`assets/icons/`, theme-adaptive Light/Dark tinting, ISC licensed) across headers, buttons, queue rows, and options.
+- **Native desktop integration & Lucide E-Ink icon set:** macOS `About Nuflow - EPUB Optimizer`, `Settings…`, `Hide Nuflow - EPUB Optimizer`, and `Quit Nuflow - EPUB Optimizer` application menu (`muda`), Windows console-free release binary with embedded `VERSIONINFO` metadata, Settings and About dialogs with clickable links (`RustedNewfie.github.io`, `RustedNewfie@iCloud.com`), and 13 crisp **Lucide** monochrome E-Ink icons (`assets/icons/`, theme-adaptive Light/Dark tinting, ISC licensed) across headers, buttons, queue rows, and options.
 - **44-language self-explanatory UI & hover tooltips:** automatically detects the OS language on first launch (`AppleLanguages` / `AppleLocale` on macOS, `GetUserPreferredUILanguages` / `GetUserDefaultLocaleName` on Windows, `LC_ALL` / `LANG` on POSIX, falling back to English), lets you switch and save any of 44 languages in **Settings** from a dropdown displaying native names prefixed with painted country/region flags (`English`, `Español`, `Français`, `Português`, `Deutsch`, `Türkçe`, `Polski`, `Čeština`, `Svenska`, `Suomi`, `Norsk`, `Dansk`, `Slovenčina`, `Slovenščina`, `Hrvatski`, `Italiano`, `Nederlands`, `Magyar`, `Română`, `Lietuvių`, `Latviešu`, `Eesti`, `Íslenska`, `Català`, `Euskara`, `Galego`, `Cymraeg`, `Gaeilge`, `Malti`, `Shqip`, `Tiếng Việt`, `Bahasa Indonesia`, `Bahasa Melayu`, `Filipino`, `Kiswahili`, `Українська`, `Български`, `Српски`, `Русский`, `Беларуская`, `Македонски`, `Ελληνικά`, `Հայերեն`, `ქართული`), and provides descriptive hover tooltips, theme labels, section headers, and batch savings/growth summaries across all 44 `src/i18n/<lang>.rs` files plus `src/i18n/extra.rs`.
 - **Batch & drag-and-drop scrollable queue:** drop `.epub` files or folders (non-recursive) anywhere onto the highlighted drop-zone card with numbered, truncatable rows, per-item `×` removal, and an always-visible solid E-Ink scrollbar whenever more than 4 books are queued; all UTF-8 Unicode filenames and EPUB paths across all languages and scripts are preserved end-to-end (with `BitterPro-Regular.ttf` + `DejaVuSans.ttf` bundled for Latin, Extended European/Polish, Greek, Cyrillic, Armenian, Georgian, and Southeast Asian UI rendering).
 - **Selectable output format** (positioned directly above the quality slider):
@@ -55,7 +55,7 @@ A native **macOS & Windows 11/10** desktop GUI written in Rust (`eframe`/`egui`)
 - **macOS** 11.0+ (Apple Silicon or Intel)
 - **Xcode Command Line Tools:** `xcode-select --install`
 - **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.92+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)
-- **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 17 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), `assets/icon.png` (macOS), and `assets/icon.ico` (Windows) are embedded at compile time.
+- **Bundled font & E-Ink icon assets:** `assets/BitterPro-Bold.ttf`, `assets/BitterPro-Regular.ttf`, `assets/DejaVuSans.ttf` (`assets/FONT-LICENSE.txt`), 13 monochrome Lucide PNG icons in `assets/icons/` (`assets/LUCIDE-LICENSE.txt`), `assets/icon.png` (macOS), and `assets/icon.ico` (Windows) are embedded at compile time.
 
 ```sh
 git clone https://github.com/RustedNewfie/Nuflow.git
@@ -88,16 +88,17 @@ This builds `nuflow-epub-optimizer.exe` (`--release --locked`, GUI subsystem, em
 
 ## Unit and regression tests
 
-The codebase includes **103 standalone integration tests** across 9 per-module files in `tests/`:
+The codebase includes **114 standalone integration tests** across 10 per-module files in `tests/` (sharing `tests/common/mod.rs`):
 
 - `tests/html_cleanup_tests.rs` (14 tests): `is_html_file` detection, `<img>` `alt` removal (`alt="cover.png"`, `alt='image.jpg'`, `alt=""`, unquoted/boolean/`alt`-only, missing `alt`, `data-alt` preservation, multiple images per XHTML, Polish filenames, comment/CDATA/`<script>`/`<style>`/`<image>` skipping), all 6 unclosed entities + tag-attribute protection, nested `<pre><code>` / `<script>` / `<style>` / self-closing `<script/>` protection (without prefix confusion), all invisible chars, ligatures, tabs, and `U+00A0` toggles, and Windows CRLF line-ending handling.
-- `tests/css_cleanup_tests.rs` (11 tests): `is_font_file`/`is_css_file` checks, embedded font file removal + no-font no-op + OPF/partial-`META-INF/encryption.xml`/relative `META-INF/` fallback/SVG `<style>`/`@font-face`/`font-family` cleanup, `fixed`/`sticky`/`absolute`/`flex`/`grid` CSS cleanup, attribute-order-independent `<meta name="viewport">` removal, opt-in unused CSS cleanup (unreferenced `.css` + OPF sync, `@import` chaining, `<?xml-stylesheet?>`, UTF-8 selectors, quoted braces/escapes, protected at-rules/selectors, `<script>`/`.js`/unresolvable-link fail-closed guards), and Windows CRLF stylesheets/media queries.
-- `tests/resources_tests.rs` (18 tests): multi-script UTF-8 percent-encoded URI resolution/round-trip, invalid/escaping/external URI rejections, directory collisions, query + `#fragment` preservation, quoted/unquoted CSS `url()` & `@import`, `srcset`, `poster`, `data`, SVG `href`/`xlink:href`, byte-exact deduplication, fail-closed `.js`/unresolved-cover guards, EPUB2/EPUB3 cover & `nav` & `cover`-name protection, multi-rendition OPF handling, `<spine toc>` preference, `img_added_*` ID collision avoidance, and macOS/Windows OS junk detection & removal (including Windows backslash paths without false positives).
+- `tests/css_cleanup_tests.rs` (14 tests): `is_font_file`/`is_css_file` checks, embedded font file removal + no-font no-op + OPF/partial-`META-INF/encryption.xml`/relative `META-INF/` fallback/SVG `<style>`/`@font-face`/`font-family` cleanup, `fixed`/`sticky`/`absolute`/`flex`/`grid` CSS cleanup, attribute-order-independent `<meta name="viewport">` removal, comments/escaped quotes (`/* } */`, `\"}\"`), opt-in unused CSS cleanup (unreferenced `.css` + OPF sync, `@import` chaining & cycles, `<?xml-stylesheet?>`, SVG `<style>`, empty `@supports`, UTF-8 selectors, quoted braces/escapes, protected at-rules/selectors, `<script>`/`.js`/non-UTF-8/unresolvable-link fail-closed guards), and Windows CRLF stylesheets/media queries.
+- `tests/resources_tests.rs` (20 tests): multi-script UTF-8 percent-encoded URI resolution/round-trip, invalid/escaping/external URI rejections, directory collisions, query + `#fragment` preservation, quoted/unquoted CSS `url()` & `@import`, `srcset`, `poster`, `data`, SVG `href`/`xlink:href`, byte-exact deduplication, uppercase `CONTENT.OPF` & XML comment skipping, image/non-image manifest ID collision handling, fail-closed `.js`/unresolved-cover guards, EPUB2/EPUB3 cover & `nav` & `cover`-name protection, multi-rendition OPF handling, `<spine toc>` preference, `img_added_*` ID collision avoidance, and macOS/Windows OS junk detection & removal (including Windows backslash paths without false positives).
 - `tests/imaging_tests.rs` (7 tests): `is_convertible_image` extension checks, WebP (lossless & lossy)/JPEG (including clamped quality)/PNG encoding magic headers, 4-level E-Ink grayscale quantization, proportional oversized image resizing (`limits: None` & non-upscaling), directory/SVG skipping, case-only extension normalization, case-insensitive target collision checks, and corrupt byte decoding errors.
-- `tests/pipeline_tests.rs` (17 tests): end-to-end synthetic EPUB `process()` + `validate()` across all output formats (plus `limits: None` + experimental repair/clean stats), automatic OS junk scrubbing + opt-in unused CSS cleanup end-to-end, Windows CRLF OPF/XHTML/CSS + Windows junk handling, animated GIF first-frame preservation, corrupt ZIP / missing OPF / existing-output no-overwrite guards, zero dangling references after deduplication, font + reflow layout cleanup end-to-end, unquoted CSS `url()`/`srcset`/SVG `xlink:href` + duplicate EPUB2 cover ID preservation, UTF-8 BOM + XML/XHTML well-formedness, OPF manifest ID / `<spine>` / `toc` / `cover` / `<guide>` / image MIME cross-checks, `< 3`-entry / container `mimetype` / POSIX & Windows backslash/drive-letter ZIP traversal rejections, and post-rewrite internal link/CSS/SVG/SMIL/NCX/inline-`<script>` target checks.
+- `tests/pipeline_process_tests.rs` (11 tests): end-to-end synthetic EPUB `process()` across all output formats (plus `limits: None` + experimental repair/clean stats), fail-fast existing-output refusal (before ZIP parsing), uppercase `CONTENT.OPF` end-to-end, automatic OS junk scrubbing + opt-in unused CSS cleanup end-to-end, Windows CRLF OPF/XHTML/CSS + Windows junk handling, animated GIF first-frame preservation, corrupt ZIP / missing OPF guards, zero dangling references after deduplication, font + reflow layout cleanup end-to-end, unquoted CSS `url()`/`srcset`/SVG `xlink:href`, and duplicate EPUB2 cover ID preservation.
+- `tests/pipeline_validator_tests.rs` (8 tests): Sigil-inspired `validate()` checks covering UTF-8 BOM + XML/XHTML well-formedness, OPF manifest ID / `<spine>` / `toc` / `cover` / `<guide>` / image MIME cross-checks, `< 3`-entry / container `mimetype` / POSIX & Windows backslash/drive-letter ZIP traversal rejections, uppercase `CONTENT.OPF` validation, and post-rewrite internal link/CSS/SVG/SMIL/NCX/inline-`<script>` target checks.
 - `tests/types_tests.rs` (7 tests): `OutputFormat` metadata & path matching, `AppTheme` key aliases & localized labels, `Settings::default()` & `Stats::report()` formatting, resize dimension bounds validation (`240–4,320 px` width × `320–7,680 px` height), cross-platform `resolve_settings_path` (macOS, Windows `%APPDATA%`/`%LOCALAPPDATA%`/`%USERPROFILE%`, Linux XDG/`$HOME`), CRLF settings loading & `remove_unused_css` default `false`, and persistent prefs save/load round-trip with fallback on partial or invalid values (safely ignoring legacy `app_icon=` keys).
-- `tests/i18n_tests.rs` (7 tests): all 102 `Translations` fields (including all 25 hover tooltips) plus exhaustive `src/i18n/extra.rs` helpers (`AppTheme` labels, appearance/section headings, short labels, OS junk & unused CSS labels/tooltips/logs, and savings vs. net-growth batch summaries), unique codes/native names, heart-glyph presence, dimension-range validation across all 44 language files, macOS `AppleLanguages` and POSIX locale alias/edge-case parsing, Windows UTF-16 locale / multi-sz parsing, and candidate priority/fallback.
-- `tests/app_tests.rs` (17 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 17 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), default 512×512 E-Ink app icon + multi-res `assets/icon.ico` header/resolution check, Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, `display_file_name` edge cases, compact filename-only console logs (incl. missing sizes & all optional counters) + copyable `LayoutJob` parity, conversion efficiency / zero-orig-bytes / net-growth / localized summary lines, asset hygiene & cross-file version sync (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `nuflow.iss`, `build.rs`, `build-windows.ps1`), Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, and valid/invalid/reset Settings state updates.
+- `tests/i18n_tests.rs` (7 tests): all 93 `Translations` fields (including all 25 hover tooltips) plus exhaustive `src/i18n/extra.rs` helpers (`AppTheme` labels, appearance/section headings, short labels, OS junk & unused CSS labels/tooltips/logs, and savings vs. net-growth batch summaries), unique codes/native names, heart-glyph presence, dimension-range validation across all 44 language files, macOS `AppleLanguages` and POSIX locale alias/edge-case parsing, Windows UTF-16 locale / multi-sz parsing, and candidate priority/fallback.
+- `tests/app_tests.rs` (21 tests): bundled `BitterPro-Regular.ttf` & `BitterPro-Bold.ttf` + `DejaVuSans.ttf`, `FONT-LICENSE.txt` (`SIL Open Font License`), `660×440` `dmg_background.png`, 13 Lucide PNG assets + `LUCIDE-LICENSE.txt` (ISC), default 512×512 E-Ink app icon + multi-res `assets/icon.ico` header/resolution check, Light/Dark `eink_visuals` contrast invariants, `made_with_layout_job` red About-panel heart styling across all 44 languages + position edge cases, `display_file_name` edge cases, compact filename-only console logs (incl. missing sizes & all optional counters) + copyable `LayoutJob` parity, conversion efficiency / zero-orig-bytes / net-growth / localized summary lines, asset hygiene & strict cross-file version sync (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json` root + `packages[""]`, `nuflow.iss`, `build.rs`, `build-windows.ps1`), `rustArchive.ts` completeness, Windows `nuflow.iss` (21 languages) & `build.rs` `VERSIONINFO` hygiene, Polish/uppercase `.EPUB` queue ordering + `> 4`-book retention, non-recursive folder drop/deduplication, `open_settings()` discard, valid/invalid/reset/I/O-failure Settings state preservation, and `spawn_batch_worker` Preview/Convert/error batch execution.
 - `tests/corpus_tests.rs` (5 tests): inventory and Public Domain/CC0 license verification across 132 multilingual EPUB fixtures (`tests/corpus/`), OCF `mimetype` / container conformance, WebP + embedded `dummy.ttf` font removal + layout/text cleanup across all 44 languages, JPEG/PNG conversion, and 4-level E-Ink grayscale + `alt` stripping.
 
 GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `macos-latest` and `windows-latest` (with Cargo caching and `--locked` builds, Rust `1.92+`, plus PowerShell AST & Windows asset validation) alongside an Ubuntu preview web lint/build job (`npm ci` against the committed `package-lock.json`); Dependabot (`.github/dependabot.yml`) proposes weekly Cargo/npm/GitHub Actions updates.
@@ -150,7 +151,7 @@ Nuflow/
 ├── SKILL.md
 ├── USER_GUIDE.md             # End-user guide covering macOS & Windows 11 installation, formats & troubleshooting
 ├── assets/
-│   ├── icons/                      # 17 monochrome Lucide E-Ink PNG icons (64x64)
+│   ├── icons/                      # 13 monochrome Lucide E-Ink PNG icons (64x64)
 │   ├── LUCIDE-LICENSE.txt          # Lucide Icons ISC attribution & notice
 │   ├── BitterPro-Bold.ttf          # Bold E-Ink slab-serif font for headings & CTAs (bundled, SIL OFL 1.1)
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
@@ -171,37 +172,41 @@ Nuflow/
 │   ├── lib.rs                      # Library crate root exposing modules for binary & standalone tests
 │   ├── main.rs                     # Thin launcher (Windows GUI subsystem in release) delegating to app::run()
 │   ├── app/                        # Modularized egui GUI (public API re-exported from mod.rs)
-│   │   ├── mod.rs                  # App state, layout, queue, eframe::App, run()
+│   │   ├── mod.rs                  # App state, cached log text, layout, eframe::App, run()
 │   │   ├── console.rs              # Compact log formatting, localized summaries, LayoutJob builder
 │   │   ├── theme.rs                # E-Ink Light/Dark visuals, Lucide icon helpers, app icon loader
 │   │   ├── flags.rs                # Painted 18x12 country/region flag renderer (44 languages)
 │   │   ├── dialogs.rs              # Localized Settings & About windows, red heart LayoutJob
+│   │   ├── options.rs              # Standard Optimizations & Experimental Features option cards
+│   │   ├── queue.rs                # Drag-and-drop EPUB queue card with solid scrollbar
 │   │   └── worker.rs               # Unified Preview & Convert background batch worker
 │   ├── types.rs                    # AppTheme, OutputFormat, Settings, Stats & cross-platform prefs persistence
 │   ├── menu.rs               # Localized macOS native menu (About/Settings/Hide/Quit)
 │   ├── i18n/                 # 44 separate language files + extra helpers + locale auto-detection
-│   │   ├── mod.rs            # Language enum, macOS/Windows/POSIX locale detector, 102-field Translations
-│   │   ├── extra.rs          # Exhaustive 44-language UI helpers & batch summary formatter
+│   │   ├── mod.rs            # Language enum, macOS/Windows/POSIX locale detector, 93-field Translations
+│   │   ├── extra.rs          # Macro-driven 44-language UI helpers & batch summary formatter
 │   │   └── *.rs              # 44 language modules (be, bg, ca, cs, cy, da, de, el, en, es, et, eu, fi, fil, fr, ga, gl, hr, hu, hy, id, is, it, ka, lt, lv, mk, ms, mt, nb, nl, pl, pt, ro, ru, sk, sl, sq, sr, sv, sw, tr, uk, vi)
 │   ├── imaging.rs            # WebP/JPEG/PNG encoding, resizing, 4-level E-Ink grayscale
 │   ├── html_cleanup.rs       # Standard <img> alt cleanup & experimental text-node cleanup
 │   ├── css_cleanup.rs        # Facade re-exporting the CSS cleanup public API
-│   ├── css_cleanup/          # fonts.rs (embedded fonts), layout.rs (reflow CSS), unused.rs (opt-in unused CSS), shared.rs
-│   ├── resources.rs          # OS junk scrubbing, URI rewriting, cover protection & OPF sync
+│   ├── css_cleanup/          # fonts.rs, layout.rs, unused.rs, scanner.rs (shared UTF-8 CSS lexer), shared.rs
+│   ├── resources.rs          # Case-insensitive OPF detection, comment-safe URI rewrite, OS junk scrub & OPF sync
 │   └── pipeline/             # Modularized EPUB processor & structural validator
-│       ├── mod.rs            # ZIP processing, cleanup orchestration, atomic non-destructive save
-│       └── validator.rs      # Sigil-inspired validator (XML/OPF/spine/toc/cover/guide/links)
+│       ├── mod.rs            # Fail-fast ZIP processing, shared path guard, cleanup & atomic save
+│       └── validator.rs      # Single-pass Sigil-inspired validator (XML/OPF/spine/toc/cover/guide/links)
 └── tests/
-    ├── corpus/               # 132 public-domain EPUB fixtures (3 per language × 44 langs) + CORPUS.md + LICENSE-CORPUS.md
-    ├── app_tests.rs          # Bundled fonts, Lucide icons, default app icon, logs, hygiene & version sync
-    ├── corpus_tests.rs       # End-to-end 132-book 44-language open-source EPUB corpus tests
-    ├── css_cleanup_tests.rs  # Font removal, reflow CSS, unused CSS pruning & fail-closed tests
-    ├── html_cleanup_tests.rs # <img> alt stripping and text-node cleanup tests
-    ├── i18n_tests.rs         # 44-language schema (102 fields + extra.rs) and locale parser tests
-    ├── imaging_tests.rs      # WebP/JPEG/PNG encoding and 4-level grayscale tests
-    ├── pipeline_tests.rs     # End-to-end EPUB optimization, OS junk/CSS, GIF & validator tests
-    ├── resources_tests.rs    # OS junk scrubbing, multi-script URI rewrite, dedup & OPF tests
-    └── types_tests.rs        # Dimension bounds and persistent preferences tests
+    ├── common/mod.rs               # Shared EPUB/PNG fixture builders
+    ├── corpus/                     # 132 public-domain EPUB fixtures (3 per language × 44 langs) + CORPUS.md + LICENSE-CORPUS.md
+    ├── app_tests.rs                # Bundled fonts, 13 Lucide icons, logs, lockfile/archive/Windows hygiene & worker tests
+    ├── corpus_tests.rs             # End-to-end 132-book 44-language open-source EPUB corpus tests
+    ├── css_cleanup_tests.rs        # Font removal, reflow CSS, comments/quotes, unused CSS & fail-closed tests
+    ├── html_cleanup_tests.rs       # <img> alt stripping and text-node cleanup tests
+    ├── i18n_tests.rs               # 44-language schema (93 fields + extra.rs) and locale parser tests
+    ├── imaging_tests.rs            # WebP/JPEG/PNG encoding and 4-level grayscale tests
+    ├── pipeline_process_tests.rs   # End-to-end EPUB optimization, fail-fast, uppercase OPF, OS junk & GIF tests
+    ├── pipeline_validator_tests.rs # Structural validator, XML/OPF, uppercase OPF & traversal rejection tests
+    ├── resources_tests.rs          # OS junk scrubbing, comments, ID collisions, multi-script URI & OPF tests
+    └── types_tests.rs              # Dimension bounds and persistent preferences tests
 ```
 
 ## License

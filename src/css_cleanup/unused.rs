@@ -1,8 +1,17 @@
-use super::shared::{is_css_file, style_block_re};
-use crate::{html_cleanup, resources, types::Entry};
+use super::{
+    scanner::{
+        find_matching_brace, is_css_ident_char, is_css_ident_start, skip_css_comment,
+        skip_quoted_string, split_leading_ws_and_comments, split_selector_list, strip_css_comments,
+    },
+    shared::{is_css_file, is_markup_for_css, style_block_re},
+};
+use crate::{resources, types::Entry};
 use anyhow::Result;
 use regex::{Captures, Regex};
-use std::{collections::HashSet, sync::OnceLock};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::OnceLock,
+};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnusedCssStats {
@@ -69,22 +78,20 @@ fn id_attr_re() -> &'static Regex {
     })
 }
 
-fn is_markup_for_css(name: &str) -> bool {
-    html_cleanup::is_html_file(name) || name.to_ascii_lowercase().ends_with(".svg")
-}
-
 fn has_dynamic_script(entries: &[Entry]) -> bool {
     let script_re = script_tag_re();
     for (name, bytes, dir) in entries {
         if *dir {
             continue;
         }
-        if name
-            .rsplit('.')
-            .next()
-            .unwrap_or("")
-            .eq_ignore_ascii_case("js")
-        {
+        if matches!(
+            name.rsplit('.')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .as_str(),
+            "js" | "json" | "dtbook"
+        ) {
             return true;
         }
         if is_markup_for_css(name) {
@@ -116,58 +123,25 @@ fn capture_first_group<'a>(cap: &Captures<'a>, indices: &[usize]) -> Option<&'a 
         .find_map(|&idx| cap.get(idx).map(|m| m.as_str()))
 }
 
-fn strip_css_comments(css: &str) -> String {
-    let bytes = css.as_bytes();
-    let len = bytes.len();
-    let mut out = String::with_capacity(len);
-    let mut i = 0usize;
-    let mut quote: Option<u8> = None;
-
-    while i < len {
-        let b = bytes[i];
-        if b >= 0x80 {
-            let Some(ch) = css[i..].chars().next() else {
-                break;
-            };
-            out.push(ch);
-            i += ch.len_utf8();
-            continue;
-        }
-        match quote {
-            Some(q) => {
-                out.push(b as char);
-                if b == b'\\' && i + 1 < len {
-                    i += 1;
-                    let Some(ch) = css[i..].chars().next() else {
-                        break;
-                    };
-                    out.push(ch);
-                    i += ch.len_utf8();
-                    continue;
-                }
-                if b == q {
-                    quote = None;
-                }
-                i += 1;
-            }
-            None => {
-                if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-                    if let Some(end_rel) = css[i + 2..].find("*/") {
-                        out.push(' ');
-                        i = i + 2 + end_rel + 2;
-                        continue;
-                    }
-                    break;
-                }
-                if b == b'"' || b == b'\'' {
-                    quote = Some(b);
-                }
-                out.push(b as char);
-                i += 1;
-            }
-        }
+fn record_css_ref(
+    base: &str,
+    raw: &str,
+    all_css: &HashSet<String>,
+    referenced: &mut HashSet<String>,
+    queue: &mut Vec<String>,
+    can_remove_files: &mut bool,
+) {
+    if is_external_css_ref(raw) {
+        return;
     }
-    out
+    match resources::resolve(base, raw) {
+        Some(resolved) => {
+            if all_css.contains(&resolved) && referenced.insert(resolved.clone()) {
+                queue.push(resolved);
+            }
+        }
+        None => *can_remove_files = false,
+    }
 }
 
 fn collect_css_imports(
@@ -180,170 +154,10 @@ fn collect_css_imports(
 ) {
     let clean = strip_css_comments(css);
     for cap in css_import_re().captures_iter(&clean) {
-        let Some(raw) = capture_first_group(&cap, &[1, 2, 3, 4, 5]) else {
-            continue;
-        };
-        if is_external_css_ref(raw) {
-            continue;
-        }
-        match resources::resolve(base, raw) {
-            Some(resolved) => {
-                if all_css.contains(&resolved) && referenced.insert(resolved.clone()) {
-                    queue.push(resolved);
-                }
-            }
-            None => *can_remove_files = false,
+        if let Some(raw) = capture_first_group(&cap, &[1, 2, 3, 4, 5]) {
+            record_css_ref(base, raw, all_css, referenced, queue, can_remove_files);
         }
     }
-}
-
-fn find_matching_brace_safe(css: &str, open_idx: usize) -> Option<usize> {
-    let bytes = css.as_bytes();
-    let len = bytes.len();
-    let mut depth = 0usize;
-    let mut quote: Option<u8> = None;
-    let mut i = open_idx;
-
-    while i < len {
-        let b = bytes[i];
-        if b >= 0x80 {
-            let ch = css[i..].chars().next()?;
-            i += ch.len_utf8();
-            continue;
-        }
-        match quote {
-            Some(q) => {
-                if b == b'\\' && i + 1 < len {
-                    i += 1;
-                    let ch = css[i..].chars().next()?;
-                    i += ch.len_utf8();
-                    continue;
-                }
-                if b == q {
-                    quote = None;
-                }
-                i += 1;
-            }
-            None => {
-                if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-                    if let Some(end_rel) = css[i + 2..].find("*/") {
-                        i = i + 2 + end_rel + 2;
-                        continue;
-                    }
-                    return None;
-                }
-                if b == b'"' || b == b'\'' {
-                    quote = Some(b);
-                } else if b == b'{' {
-                    depth += 1;
-                } else if b == b'}' {
-                    depth = depth.saturating_sub(1);
-                    if depth == 0 {
-                        return Some(i);
-                    }
-                }
-                i += 1;
-            }
-        }
-    }
-    None
-}
-
-fn split_leading_ws_and_comments(prelude: &str) -> (&str, &str) {
-    let bytes = prelude.as_bytes();
-    let len = bytes.len();
-    let mut i = 0usize;
-    while i < len {
-        let b = bytes[i];
-        if b >= 0x80 {
-            break;
-        }
-        if b.is_ascii_whitespace() {
-            i += 1;
-            continue;
-        }
-        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            if let Some(end_rel) = prelude[i + 2..].find("*/") {
-                i = i + 2 + end_rel + 2;
-                continue;
-            }
-            return (prelude, "");
-        }
-        break;
-    }
-    (&prelude[..i], &prelude[i..])
-}
-
-fn split_selector_list(selectors: &str) -> Vec<&str> {
-    let bytes = selectors.as_bytes();
-    let len = bytes.len();
-    let mut out = Vec::new();
-    let mut start = 0usize;
-    let mut i = 0usize;
-    let mut quote: Option<u8> = None;
-    let mut paren = 0usize;
-    let mut bracket = 0usize;
-
-    while i < len {
-        let b = bytes[i];
-        if b >= 0x80 {
-            let Some(ch) = selectors[i..].chars().next() else {
-                break;
-            };
-            i += ch.len_utf8();
-            continue;
-        }
-        match quote {
-            Some(q) => {
-                if b == b'\\' && i + 1 < len {
-                    i += 1;
-                    let Some(ch) = selectors[i..].chars().next() else {
-                        break;
-                    };
-                    i += ch.len_utf8();
-                    continue;
-                }
-                if b == q {
-                    quote = None;
-                }
-                i += 1;
-            }
-            None => {
-                if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-                    if let Some(end_rel) = selectors[i + 2..].find("*/") {
-                        i = i + 2 + end_rel + 2;
-                        continue;
-                    }
-                    break;
-                }
-                match b {
-                    b'"' | b'\'' => quote = Some(b),
-                    b'(' => paren += 1,
-                    b')' => paren = paren.saturating_sub(1),
-                    b'[' => bracket += 1,
-                    b']' => bracket = bracket.saturating_sub(1),
-                    b',' if paren == 0 && bracket == 0 => {
-                        out.push(&selectors[start..i]);
-                        start = i + 1;
-                    }
-                    _ => {}
-                }
-                i += 1;
-            }
-        }
-    }
-    if start < len {
-        out.push(&selectors[start..]);
-    }
-    out
-}
-
-fn is_css_ident_start(ch: char) -> bool {
-    ch.is_ascii_alphabetic() || ch == '_' || ch == '-' || ch >= '\u{80}'
-}
-
-fn is_css_ident_char(ch: char) -> bool {
-    ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch >= '\u{80}'
 }
 
 fn has_conservative_selector_syntax(sel: &str) -> bool {
@@ -376,7 +190,6 @@ fn selector_is_potentially_used(
     let bytes = sel.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
-    let mut quote: Option<u8> = None;
     let mut bracket = 0usize;
     let mut paren = 0usize;
 
@@ -389,66 +202,61 @@ fn selector_is_potentially_used(
             i += ch.len_utf8();
             continue;
         }
-        match quote {
-            Some(q) => {
-                if b == q {
-                    quote = None;
-                }
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = skip_quoted_string(sel, i) {
+                i = end;
+                continue;
+            }
+            return true;
+        }
+        match b {
+            b'[' => {
+                bracket += 1;
                 i += 1;
             }
-            None => match b {
-                b'"' | b'\'' => {
-                    quote = Some(b);
+            b']' => {
+                bracket = bracket.saturating_sub(1);
+                i += 1;
+            }
+            b'(' => {
+                paren += 1;
+                i += 1;
+            }
+            b')' => {
+                paren = paren.saturating_sub(1);
+                i += 1;
+            }
+            b'.' | b'#' if bracket == 0 && paren == 0 => {
+                let is_class = b == b'.';
+                let ident_start = i + 1;
+                let Some(first) = sel[ident_start..].chars().next() else {
                     i += 1;
-                }
-                b'[' => {
-                    bracket += 1;
+                    continue;
+                };
+                if !is_css_ident_start(first) {
                     i += 1;
+                    continue;
                 }
-                b']' => {
-                    bracket = bracket.saturating_sub(1);
-                    i += 1;
-                }
-                b'(' => {
-                    paren += 1;
-                    i += 1;
-                }
-                b')' => {
-                    paren = paren.saturating_sub(1);
-                    i += 1;
-                }
-                b'.' | b'#' if bracket == 0 && paren == 0 => {
-                    let is_class = b == b'.';
-                    let ident_start = i + 1;
-                    let Some(first) = sel[ident_start..].chars().next() else {
-                        i += 1;
-                        continue;
-                    };
-                    if !is_css_ident_start(first) {
-                        i += 1;
-                        continue;
-                    }
-                    let mut end = ident_start + first.len_utf8();
-                    while let Some(next_ch) = sel[end..].chars().next() {
-                        if is_css_ident_char(next_ch) {
-                            end += next_ch.len_utf8();
-                        } else {
-                            break;
-                        }
-                    }
-                    let token = &sel[ident_start..end];
-                    let present = if is_class {
-                        used_classes.contains(token)
+                let mut end = ident_start + first.len_utf8();
+                while let Some(next_ch) = sel[end..].chars().next() {
+                    if is_css_ident_char(next_ch) {
+                        end += next_ch.len_utf8();
                     } else {
-                        used_ids.contains(token)
-                    };
-                    if !present {
-                        return false;
+                        break;
                     }
-                    i = end;
                 }
-                _ => i += 1,
-            },
+                let token = &sel[ident_start..end];
+                let present = if is_class {
+                    used_classes.contains(token)
+                } else {
+                    used_ids.contains(token)
+                };
+                if !present {
+                    return false;
+                }
+                i = end;
+            }
+            _ => i += 1,
         }
     }
 
@@ -480,7 +288,6 @@ fn prune_unused_css_rules(
     let mut out = String::with_capacity(len);
     let mut i = 0usize;
     let mut seg_start = 0usize;
-    let mut quote: Option<u8> = None;
     let mut rules_removed = 0usize;
 
     while i < len {
@@ -492,101 +299,85 @@ fn prune_unused_css_rules(
             i += ch.len_utf8();
             continue;
         }
-        match quote {
-            Some(q) => {
-                if b == b'\\' && i + 1 < len {
-                    i += 1;
-                    let Some(ch) = css[i..].chars().next() else {
-                        break;
-                    };
-                    i += ch.len_utf8();
-                    continue;
-                }
-                if b == q {
-                    quote = None;
-                }
-                i += 1;
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(end) = skip_css_comment(css, i) {
+                i = end;
+                continue;
             }
-            None => {
-                if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
-                    if let Some(end_rel) = css[i + 2..].find("*/") {
-                        i = i + 2 + end_rel + 2;
-                        continue;
-                    }
-                    break;
-                }
-                if b == b'"' || b == b'\'' {
-                    quote = Some(b);
-                    i += 1;
-                    continue;
-                }
-                if b == b';' {
-                    out.push_str(&css[seg_start..=i]);
-                    i += 1;
-                    seg_start = i;
-                    continue;
-                }
-                if b == b'{' {
-                    if let Some(end_brace) = find_matching_brace_safe(css, i) {
-                        let prelude = &css[seg_start..i];
-                        let body = &css[i + 1..end_brace];
-                        let (leading, sel_part) = split_leading_ws_and_comments(prelude);
-                        let clean_header = strip_css_comments(sel_part);
-                        let header_trim = clean_header.trim();
+            break;
+        }
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = skip_quoted_string(css, i) {
+                i = end;
+                continue;
+            }
+            break;
+        }
+        if b == b';' {
+            out.push_str(&css[seg_start..=i]);
+            i += 1;
+            seg_start = i;
+            continue;
+        }
+        if b == b'{' {
+            if let Some(end_brace) = find_matching_brace(css, i) {
+                let prelude = &css[seg_start..i];
+                let body = &css[i + 1..end_brace];
+                let (leading, sel_part) = split_leading_ws_and_comments(prelude);
+                let clean_header = strip_css_comments(sel_part);
+                let header_trim = clean_header.trim();
 
-                        if header_trim.starts_with('@') {
-                            if is_conditional_grouping_at_rule(header_trim) {
-                                let (inner_out, inner_removed) =
-                                    prune_unused_css_rules(body, used_classes, used_ids);
-                                rules_removed += inner_removed;
-                                if inner_removed > 0 {
-                                    if !strip_css_comments(&inner_out).trim().is_empty() {
-                                        out.push_str(prelude);
-                                        out.push('{');
-                                        out.push_str(&inner_out);
-                                        out.push('}');
-                                    }
-                                } else {
-                                    out.push_str(&css[seg_start..=end_brace]);
-                                }
-                            } else {
-                                out.push_str(&css[seg_start..=end_brace]);
-                            }
-                        } else {
-                            let selectors = split_selector_list(sel_part);
-                            let mut kept = Vec::new();
-                            let mut dropped_any = false;
-                            for sel in selectors {
-                                if selector_is_potentially_used(sel, used_classes, used_ids) {
-                                    kept.push(sel.trim());
-                                } else {
-                                    dropped_any = true;
-                                }
-                            }
-                            if !dropped_any {
-                                out.push_str(&css[seg_start..=end_brace]);
-                            } else if kept.is_empty() {
-                                rules_removed += 1;
-                            } else {
-                                rules_removed += 1;
-                                out.push_str(leading);
-                                out.push_str(&kept.join(", "));
-                                out.push_str(" {");
-                                out.push_str(body);
+                if header_trim.starts_with('@') {
+                    if is_conditional_grouping_at_rule(header_trim) {
+                        let (inner_out, inner_removed) =
+                            prune_unused_css_rules(body, used_classes, used_ids);
+                        rules_removed += inner_removed;
+                        if inner_removed > 0 {
+                            if !strip_css_comments(&inner_out).trim().is_empty() {
+                                out.push_str(prelude);
+                                out.push('{');
+                                out.push_str(&inner_out);
                                 out.push('}');
                             }
+                        } else {
+                            out.push_str(&css[seg_start..=end_brace]);
                         }
-
-                        i = end_brace + 1;
-                        seg_start = i;
-                        continue;
+                    } else {
+                        out.push_str(&css[seg_start..=end_brace]);
                     }
-                    // Unbalanced brace: emit remainder untouched to stay safe.
-                    break;
+                } else {
+                    let selectors = split_selector_list(sel_part);
+                    let mut kept = Vec::new();
+                    let mut dropped_any = false;
+                    for sel in selectors {
+                        if selector_is_potentially_used(sel, used_classes, used_ids) {
+                            kept.push(sel.trim());
+                        } else {
+                            dropped_any = true;
+                        }
+                    }
+                    if !dropped_any {
+                        out.push_str(&css[seg_start..=end_brace]);
+                    } else if kept.is_empty() {
+                        rules_removed += 1;
+                    } else {
+                        rules_removed += 1;
+                        out.push_str(leading);
+                        out.push_str(&kept.join(", "));
+                        out.push_str(" {");
+                        out.push_str(body);
+                        out.push('}');
+                    }
                 }
-                i += 1;
+
+                i = end_brace + 1;
+                seg_start = i;
+                continue;
             }
+            // Unbalanced brace: emit remainder untouched to stay safe.
+            break;
         }
+        i += 1;
     }
 
     if seg_start < len {
@@ -625,7 +416,7 @@ fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mu
 
 /// Experimental, fail-closed cleanup of unreferenced `.css` stylesheets and unused
 /// `.class` / `#id` CSS rules across stylesheets and HTML/SVG `<style>` blocks.
-/// Returns immediately with zero changes if any `.js` file or `<script>` tag is present.
+/// Returns immediately with zero changes if any `.js`/`.json`/`.dtbook` file or `<script>` tag is present.
 pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     if has_dynamic_script(entries) {
         return Ok(UnusedCssStats::default());
@@ -641,20 +432,23 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     let style_re = style_block_re();
 
     if !all_css.is_empty() {
-        let css_texts: std::collections::HashMap<String, String> = entries
-            .iter()
-            .filter(|(n, _, d)| !*d && all_css.contains(n))
-            .filter_map(|(n, bytes, _)| {
-                std::str::from_utf8(bytes)
-                    .ok()
-                    .map(|s| (n.clone(), s.to_owned()))
-            })
-            .collect();
+        let mut can_remove_files = true;
+        let mut css_texts: HashMap<String, String> = HashMap::new();
+        for (n, bytes, d) in entries.iter() {
+            if *d || !all_css.contains(n) {
+                continue;
+            }
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                css_texts.insert(n.clone(), text.to_owned());
+            } else {
+                // Fail closed: an unreadable stylesheet may contain @import references.
+                can_remove_files = false;
+            }
+        }
 
         // Pass 1: discover stylesheets referenced by markup (<link>, <?xml-stylesheet?>, @import)
         let mut referenced = HashSet::new();
         let mut queue = Vec::new();
-        let mut can_remove_files = true;
         let link_re = link_tag_re();
         let xml_ss_re = xml_stylesheet_re();
         let rel_re = rel_attr_re();
@@ -682,44 +476,36 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 if !is_ss {
                     continue;
                 }
-                let Some(raw) = href_re
+                if let Some(raw) = href_re
                     .captures(tag)
                     .and_then(|c| capture_first_group(&c, &[1, 2]))
-                else {
+                {
+                    record_css_ref(
+                        name,
+                        raw,
+                        &all_css,
+                        &mut referenced,
+                        &mut queue,
+                        &mut can_remove_files,
+                    );
+                } else {
                     can_remove_files = false;
-                    continue;
-                };
-                if is_external_css_ref(raw) {
-                    continue;
-                }
-                match resources::resolve(name, raw) {
-                    Some(resolved) => {
-                        if all_css.contains(&resolved) && referenced.insert(resolved.clone()) {
-                            queue.push(resolved);
-                        }
-                    }
-                    None => can_remove_files = false,
                 }
             }
 
             for m in xml_ss_re.find_iter(&stripped) {
-                let pi = m.as_str();
-                let Some(raw) = href_re
-                    .captures(pi)
+                if let Some(raw) = href_re
+                    .captures(m.as_str())
                     .and_then(|c| capture_first_group(&c, &[1, 2]))
-                else {
-                    continue;
-                };
-                if is_external_css_ref(raw) {
-                    continue;
-                }
-                match resources::resolve(name, raw) {
-                    Some(resolved) => {
-                        if all_css.contains(&resolved) && referenced.insert(resolved.clone()) {
-                            queue.push(resolved);
-                        }
-                    }
-                    None => can_remove_files = false,
+                {
+                    record_css_ref(
+                        name,
+                        raw,
+                        &all_css,
+                        &mut referenced,
+                        &mut queue,
+                        &mut can_remove_files,
+                    );
                 }
             }
 

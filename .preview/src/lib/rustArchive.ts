@@ -8,24 +8,33 @@ import appConsoleRsRaw from '../../../src/app/console.rs?raw';
 import appThemeRsRaw from '../../../src/app/theme.rs?raw';
 import appFlagsRsRaw from '../../../src/app/flags.rs?raw';
 import appDialogsRsRaw from '../../../src/app/dialogs.rs?raw';
+import appOptionsRsRaw from '../../../src/app/options.rs?raw';
+import appQueueRsRaw from '../../../src/app/queue.rs?raw';
 import appWorkerRsRaw from '../../../src/app/worker.rs?raw';
 import typesRsRaw from '../../../src/types.rs?raw';
 import menuRsRaw from '../../../src/menu.rs?raw';
 import imagingRsRaw from '../../../src/imaging.rs?raw';
 import htmlCleanupRsRaw from '../../../src/html_cleanup.rs?raw';
 import cssCleanupRsRaw from '../../../src/css_cleanup.rs?raw';
+import cssCleanupFontsRsRaw from '../../../src/css_cleanup/fonts.rs?raw';
+import cssCleanupLayoutRsRaw from '../../../src/css_cleanup/layout.rs?raw';
+import cssCleanupScannerRsRaw from '../../../src/css_cleanup/scanner.rs?raw';
+import cssCleanupSharedRsRaw from '../../../src/css_cleanup/shared.rs?raw';
+import cssCleanupUnusedRsRaw from '../../../src/css_cleanup/unused.rs?raw';
 import resourcesRsRaw from '../../../src/resources.rs?raw';
 import pipelineModRsRaw from '../../../src/pipeline/mod.rs?raw';
 import pipelineValidatorRsRaw from '../../../src/pipeline/validator.rs?raw';
 import i18nModRsRaw from '../../../src/i18n/mod.rs?raw';
 import i18nExtraRsRaw from '../../../src/i18n/extra.rs?raw';
 import appTestsRsRaw from '../../../tests/app_tests.rs?raw';
+import commonModTestsRsRaw from '../../../tests/common/mod.rs?raw';
 import corpusTestsRsRaw from '../../../tests/corpus_tests.rs?raw';
 import cssCleanupTestsRsRaw from '../../../tests/css_cleanup_tests.rs?raw';
 import htmlCleanupTestsRsRaw from '../../../tests/html_cleanup_tests.rs?raw';
 import i18nTestsRsRaw from '../../../tests/i18n_tests.rs?raw';
 import imagingTestsRsRaw from '../../../tests/imaging_tests.rs?raw';
-import pipelineTestsRsRaw from '../../../tests/pipeline_tests.rs?raw';
+import pipelineProcessTestsRsRaw from '../../../tests/pipeline_process_tests.rs?raw';
+import pipelineValidatorTestsRsRaw from '../../../tests/pipeline_validator_tests.rs?raw';
 import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
@@ -82,17 +91,13 @@ import lucideLicenseRaw from '../../../assets/LUCIDE-LICENSE.txt?raw';
 import bitterProRegularUrl from '../../../assets/BitterPro-Regular.ttf?url';
 import bitterProBoldUrl from '../../../assets/BitterPro-Bold.ttf?url';
 import dejaVuSansUrl from '../../../assets/DejaVuSans.ttf?url';
-import iconEbookConverterUrl from '../../../assets/icons/ebook_converter.png?url';
 import iconBookUrl from '../../../assets/icons/book.png?url';
 import iconSettingsUrl from '../../../assets/icons/settings.png?url';
 import iconAboutUrl from '../../../assets/icons/about.png?url';
 import iconAddFilesUrl from '../../../assets/icons/add_files.png?url';
 import iconClearUrl from '../../../assets/icons/clear.png?url';
-import iconImageConverterUrl from '../../../assets/icons/image_converter.png?url';
 import iconImageResizerUrl from '../../../assets/icons/image_resizer.png?url';
-import iconFontsUrl from '../../../assets/icons/fonts.png?url';
 import iconLayoutUrl from '../../../assets/icons/layout.png?url';
-import iconCleanUrl from '../../../assets/icons/clean.png?url';
 import iconFolderUrl from '../../../assets/icons/folder.png?url';
 import iconPreviewUrl from '../../../assets/icons/preview.png?url';
 import iconCompressUrl from '../../../assets/icons/compress.png?url';
@@ -178,7 +183,19 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/app/dialogs.rs',
     group: 'Rust Modules',
     content: appDialogsRsRaw,
-    summary: 'Localized Settings & About dialogs, red heart LayoutJob (ABOUT_HEART_COLOR), and theme-aware validation messages.',
+    summary: 'Localized Settings & About dialogs, red heart LayoutJob (ABOUT_HEART_COLOR), deferred Save/Reset apply, and theme-aware validation messages.',
+  },
+  {
+    path: 'src/app/options.rs',
+    group: 'Rust Modules',
+    content: appOptionsRsRaw,
+    summary: 'Balanced 2-column Standard Optimizations and Experimental Features option cards.',
+  },
+  {
+    path: 'src/app/queue.rs',
+    group: 'Rust Modules',
+    content: appQueueRsRaw,
+    summary: 'Framed drag-and-drop EPUB queue card with numbered rows, per-row remove buttons, and solid scrollbar.',
   },
   {
     path: 'src/app/worker.rs',
@@ -214,31 +231,61 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/css_cleanup.rs',
     group: 'Rust Modules',
     content: cssCleanupRsRaw,
-    summary: 'Remove embedded fonts (default ON), drop fixed/flex/grid layout CSS, and opt-in fail-closed unused CSS cleanup.',
+    summary: 'Facade re-exporting font removal, reflow layout stripping, unused CSS pruning, and shared CSS comment stripper.',
+  },
+  {
+    path: 'src/css_cleanup/fonts.rs',
+    group: 'Rust Modules',
+    content: cssCleanupFontsRsRaw,
+    summary: 'Remove embedded font files, OPF items, font-only encryption entries, and @font-face / font-family references.',
+  },
+  {
+    path: 'src/css_cleanup/layout.rs',
+    group: 'Rust Modules',
+    content: cssCleanupLayoutRsRaw,
+    summary: 'Drop fixed/absolute/sticky/flex/grid CSS rules, fixed viewport metas, and pre-paginated rendition metadata.',
+  },
+  {
+    path: 'src/css_cleanup/scanner.rs',
+    group: 'Rust Modules',
+    content: cssCleanupScannerRsRaw,
+    summary: 'Shared UTF-8-safe CSS scanner (comment/string skipping, brace matching, selector splitting, identifier checks).',
+  },
+  {
+    path: 'src/css_cleanup/shared.rs',
+    group: 'Rust Modules',
+    content: cssCleanupSharedRsRaw,
+    summary: 'Shared CSS/markup file predicates, style block regex, and inline style attribute rewrite helper.',
+  },
+  {
+    path: 'src/css_cleanup/unused.rs',
+    group: 'Rust Modules',
+    content: cssCleanupUnusedRsRaw,
+    summary: 'Opt-in fail-closed unused stylesheet & selector rule cleanup across CSS and HTML/SVG <style> blocks.',
   },
   {
     path: 'src/resources.rs',
     group: 'Rust Modules',
     content: resourcesRsRaw,
-    summary: 'Automatic OS junk scrubbing, path-aware URI rewriting, EPUB2/3 cover & guide protection, and OPF manifest reconciliation.',
+    summary: 'Case-insensitive OPF detection, comment-safe URI rewriting, OS junk scrubbing, cover protection, and OPF manifest reconciliation.',
   },
   {
     path: 'src/pipeline/mod.rs',
     group: 'Rust Modules',
     content: pipelineModRsRaw,
-    summary: 'EPUB ZIP processing pipeline (OS junk scrub, image conversion, URI rewrites, cleanup, font/layout/unused CSS, OPF sync, temp validation & atomic save).',
+    summary: 'EPUB ZIP processing pipeline (fail-fast output check, shared ZIP safety guard, OS junk scrub, cleanup, validation & atomic save).',
   },
   {
     path: 'src/pipeline/validator.rs',
     group: 'Rust Modules',
     content: pipelineValidatorRsRaw,
-    summary: 'Sigil-inspired EPUB validator (ZIP/mimetype, UTF-8, XML/XHTML well-formedness, OPF/spine/toc/cover/guide & internal links).',
+    summary: 'Sigil-inspired single-pass EPUB validator (ZIP/mimetype, UTF-8, XML/XHTML well-formedness, OPF/spine/toc/cover/guide & internal links).',
   },
   {
     path: 'src/i18n/mod.rs',
     group: 'Rust Modules',
     content: i18nModRsRaw,
-    summary: '44-language registry, macOS/Windows/POSIX system locale detector, and 102-field Translations schema with tooltips.',
+    summary: '44-language registry, macOS/Windows/POSIX system locale detector, and 93-field Translations schema with tooltips.',
   },
   {
     path: 'src/i18n/extra.rs',
@@ -294,7 +341,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '17 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 17 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene & version sync.',
+    summary: '21 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows packaging hygiene, I/O-failure settings save & batch worker tests.',
+  },
+  {
+    path: 'tests/common/mod.rs',
+    group: 'Standalone Tests',
+    content: commonModTestsRsRaw,
+    summary: 'Shared integration test helpers (tiny_png, build_synthetic_epub, write_custom_epub).',
   },
   {
     path: 'tests/corpus_tests.rs',
@@ -306,7 +359,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '11 tests: embedded font removal, reflow CSS cleanup, CRLF handling, viewport removal, and opt-in unused CSS stylesheet/rule pruning with fail-closed guards.',
+    summary: '14 tests: embedded font removal, reflow CSS cleanup, CRLF handling, comments/escaped quotes, SVG <style>, empty @supports, @import cycles, and non-UTF-8/script fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
@@ -318,7 +371,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '7 tests: 102-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
+    summary: '7 tests: 93-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
   },
   {
     path: 'tests/imaging_tests.rs',
@@ -327,16 +380,22 @@ export const RUST_FILES: RustFileEntry[] = [
     summary: '7 tests: WebP/JPEG/PNG encoding, 4-level grayscale, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
-    path: 'tests/pipeline_tests.rs',
+    path: 'tests/pipeline_process_tests.rs',
     group: 'Standalone Tests',
-    content: pipelineTestsRsRaw,
-    summary: '17 tests: end-to-end EPUB optimization, auto OS junk scrubbing (incl. Windows CRLF/junk) + opt-in unused CSS cleanup, animated GIF preservation, traversal/drive-path rejections, and validator checks.',
+    content: pipelineProcessTestsRsRaw,
+    summary: '11 tests: end-to-end EPUB optimization, fail-fast existing-output check, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
+  },
+  {
+    path: 'tests/pipeline_validator_tests.rs',
+    group: 'Standalone Tests',
+    content: pipelineValidatorTestsRsRaw,
+    summary: '8 tests: Sigil-inspired validator checks across UTF-8/XML/XHTML, OPF/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '18 tests: OS junk detection (incl. Windows backslash paths) & removal, multi-script URI resolution, escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
+    summary: '20 tests: OS junk detection & removal, uppercase OPF & XML comment skipping, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
   },
   {
     path: 'tests/types_tests.rs',
@@ -348,7 +407,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.1 (macOS & Windows 11 support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 103 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.1 (macOS & Windows 11 support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 114 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -372,7 +431,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS & Windows 11 support, Inno Setup installer, CI/release workflows, and 103 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS & Windows 11 support, Inno Setup installer, CI/release workflows, and 114 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
@@ -438,7 +497,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'assets/LUCIDE-LICENSE.txt',
     group: 'Manifest & Docs',
     content: lucideLicenseRaw,
-    summary: 'Lucide Icons ISC license & attribution (17 crisp 64x64 PNG icons included in the ZIP).',
+    summary: 'Lucide Icons ISC license & attribution (13 crisp 64x64 PNG icons included in the ZIP).',
   },
 ];
 
@@ -446,17 +505,13 @@ const BINARY_ASSETS: ReadonlyArray<{ path: string; url: string }> = [
   { path: 'assets/BitterPro-Regular.ttf', url: bitterProRegularUrl },
   { path: 'assets/BitterPro-Bold.ttf', url: bitterProBoldUrl },
   { path: 'assets/DejaVuSans.ttf', url: dejaVuSansUrl },
-  { path: 'assets/icons/ebook_converter.png', url: iconEbookConverterUrl },
   { path: 'assets/icons/book.png', url: iconBookUrl },
   { path: 'assets/icons/settings.png', url: iconSettingsUrl },
   { path: 'assets/icons/about.png', url: iconAboutUrl },
   { path: 'assets/icons/add_files.png', url: iconAddFilesUrl },
   { path: 'assets/icons/clear.png', url: iconClearUrl },
-  { path: 'assets/icons/image_converter.png', url: iconImageConverterUrl },
   { path: 'assets/icons/image_resizer.png', url: iconImageResizerUrl },
-  { path: 'assets/icons/fonts.png', url: iconFontsUrl },
   { path: 'assets/icons/layout.png', url: iconLayoutUrl },
-  { path: 'assets/icons/clean.png', url: iconCleanUrl },
   { path: 'assets/icons/folder.png', url: iconFolderUrl },
   { path: 'assets/icons/preview.png', url: iconPreviewUrl },
   { path: 'assets/icons/compress.png', url: iconCompressUrl },

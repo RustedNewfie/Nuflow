@@ -13,17 +13,17 @@ use std::{
     thread,
 };
 
-pub(super) enum WorkerEvent {
+pub enum WorkerEvent {
     Log(LogLine),
     Done,
 }
 
-pub(super) enum BatchMode {
+pub enum BatchMode {
     Preview,
     Convert(PathBuf),
 }
 
-pub(super) fn spawn_batch_worker(
+pub fn spawn_batch_worker(
     files: Vec<PathBuf>,
     settings: Settings,
     lang: i18n::Language,

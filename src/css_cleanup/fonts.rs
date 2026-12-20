@@ -1,5 +1,8 @@
-use super::shared::{apply_to_html_style_blocks_and_attrs, find_matching_brace, is_css_file};
-use crate::{html_cleanup, resources, types::Entry};
+use super::{
+    scanner::find_matching_brace,
+    shared::{apply_to_html_style_blocks_and_attrs, is_css_file, is_markup_for_css},
+};
+use crate::{resources, types::Entry};
 use anyhow::Result;
 use regex::{Captures, Regex};
 use std::{collections::HashSet, sync::OnceLock};
@@ -44,7 +47,6 @@ fn cipher_uri_re() -> &'static Regex {
 fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> String {
     let family_re = font_family_decl_re();
     let lower = css.to_ascii_lowercase();
-    let bytes = css.as_bytes();
     let mut out = String::with_capacity(css.len());
     let mut last = 0usize;
     let mut pos = 0usize;
@@ -54,7 +56,7 @@ fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> 
         let after = start + "@font-face".len();
         if let Some(rel_brace) = css[after..].find('{') {
             let brace_start = after + rel_brace;
-            if let Some(brace_end) = find_matching_brace(bytes, brace_start) {
+            if let Some(brace_end) = find_matching_brace(css, brace_start) {
                 let block_body = &css[brace_start + 1..brace_end];
                 for cap in family_re.captures_iter(block_body) {
                     for fam in cap[1].split(',') {
@@ -174,7 +176,7 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
             if let Ok(text) = std::str::from_utf8(bytes) {
                 *bytes = strip_font_face_blocks(text, &mut removed_families).into_bytes();
             }
-        } else if html_cleanup::is_html_file(name) || name.to_ascii_lowercase().ends_with(".svg") {
+        } else if is_markup_for_css(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
                 let updated = apply_to_html_style_blocks_and_attrs(text, |css, is_inline| {
                     if is_inline {
@@ -198,9 +200,7 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
                 if let Ok(text) = std::str::from_utf8(bytes) {
                     *bytes = clean_removed_font_families(text, &removed_families).into_bytes();
                 }
-            } else if html_cleanup::is_html_file(name)
-                || name.to_ascii_lowercase().ends_with(".svg")
-            {
+            } else if is_markup_for_css(name) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
                     let updated = apply_to_html_style_blocks_and_attrs(text, |css, _| {
                         clean_removed_font_families(css, &removed_families)

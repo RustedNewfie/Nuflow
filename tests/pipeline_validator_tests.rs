@@ -1,0 +1,505 @@
+mod common;
+
+use common::{tiny_png, write_custom_epub};
+use nuflow_epub_optimizer::{
+    pipeline::{process, validate},
+    types::{OutputFormat, Settings},
+};
+use std::{fs::File, io::Write};
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+#[test]
+fn validate_rejects_malformed_xhtml_and_invalid_utf8_while_allowing_html_void_tags() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img = tiny_png(10, 20, 30, 255);
+
+    let bad_xhtml = tmp.path().join("bad_xhtml.epub");
+    write_custom_epub(
+        &bad_xhtml,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Unclosed</body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&bad_xhtml, OutputFormat::Png).is_err());
+
+    let bad_utf8 = tmp.path().join("bad_utf8.epub");
+    write_custom_epub(
+        &bad_utf8,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", b"<html><body>\xFF\xFE</body></html>"),
+        ],
+    );
+    assert!(validate(&bad_utf8, OutputFormat::Png).is_err());
+
+    let legacy_html = tmp.path().join("legacy_html.epub");
+    write_custom_epub(
+        &legacy_html,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.html" media-type="text/html"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.html",
+                br#"<html><head><meta charset="utf-8"></head><body><p>Line<br>break</p><img src="img/a.png"></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &img),
+        ],
+    );
+    assert!(validate(&legacy_html, OutputFormat::Png).is_ok());
+}
+
+#[test]
+fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img = tiny_png(50, 60, 70, 255);
+
+    let dup_id = tmp.path().join("dup_id.epub");
+    write_custom_epub(
+        &dup_id,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="same" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="same" href="ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="same"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+            ("OEBPS/ch2.xhtml", br#"<html><body><p>2</p></body></html>"#),
+        ],
+    );
+    assert!(validate(&dup_id, OutputFormat::Png).is_err());
+
+    let missing_spine = tmp.path().join("missing_spine.epub");
+    write_custom_epub(
+        &missing_spine,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+        ],
+    );
+    assert!(validate(&missing_spine, OutputFormat::Png).is_err());
+
+    let bad_idref = tmp.path().join("bad_idref.epub");
+    write_custom_epub(
+        &bad_idref,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="missing_ch"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+        ],
+    );
+    assert!(validate(&bad_idref, OutputFormat::Png).is_err());
+
+    let bad_toc = tmp.path().join("bad_toc.epub");
+    write_custom_epub(
+        &bad_toc,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="missing_ncx"><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+        ],
+    );
+    assert!(validate(&bad_toc, OutputFormat::Png).is_err());
+
+    let bad_cover = tmp.path().join("bad_cover.epub");
+    write_custom_epub(
+        &bad_cover,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><meta name="cover" content="missing_cov"/></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img1" href="a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+            ("OEBPS/a.png", &img),
+        ],
+    );
+    assert!(validate(&bad_cover, OutputFormat::Png).is_err());
+}
+
+#[test]
+fn validate_rejects_broken_internal_links_and_ignores_comments_and_external_urls() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img = tiny_png(120, 80, 40, 255);
+
+    let valid = tmp.path().join("valid_links.epub");
+    write_custom_epub(
+        &valid,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><meta name="cover" content="cov"/></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/><item id="cov" href="img/a.png" media-type="image/png"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/toc.ncx",
+                br#"<ncx><navMap><navPoint id="n1"><content src="ch1.xhtml#p1"/></navPoint></navMap></ncx>"#,
+            ),
+            (
+                "OEBPS/styles/main.css",
+                br#"/* background: url('../img/deleted.png'); */
+.hero { background: url('../img/a.png'); }"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br##"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="styles/main.css"/></head><body><!-- <img src="img/deleted.png"/> --><a href="https://example.com">Web</a><a href="mailto:test@example.com">Mail</a><a href="#p1">Top</a><p id="p1"><img src="img/a.png"/></p></body></html>"##,
+            ),
+            ("OEBPS/img/a.png", &img),
+        ],
+    );
+    assert!(validate(&valid, OutputFormat::Png).is_ok());
+
+    let broken_css = tmp.path().join("broken_css.epub");
+    write_custom_epub(
+        &broken_css,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/styles/main.css",
+                br#".hero { background: url('../img/missing.png'); }"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="styles/main.css"/></head><body><p>hi</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken_css, OutputFormat::Png).is_err());
+
+    let broken_ncx = tmp.path().join("broken_ncx.epub");
+    write_custom_epub(
+        &broken_ncx,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/toc.ncx",
+                br#"<ncx><navMap><navPoint id="n1"><content src="missing_ch.xhtml"/></navPoint></navMap></ncx>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>hi</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken_ncx, OutputFormat::Png).is_err());
+}
+
+#[test]
+fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // 1. Compressed mimetype fails OCF check
+    let compressed_mime = tmp.path().join("compressed_mime.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&compressed_mime).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("mimetype", opts).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&compressed_mime, OutputFormat::Webp).is_err());
+
+    // 2. Wrong mimetype payload fails check
+    let wrong_mime = tmp.path().join("wrong_mime.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&wrong_mime).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&wrong_mime, OutputFormat::Webp).is_err());
+
+    // 3. Missing META-INF/container.xml fails check
+    let missing_container = tmp.path().join("missing_container.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&missing_container).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.start_file("OEBPS/c.xhtml", opts).unwrap();
+        zip.write_all(br#"<html><body><p>ok</p></body></html>"#)
+            .unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&missing_container, OutputFormat::Webp).is_err());
+
+    // 4. Broken <guide> href fails check
+    let bad_guide = tmp.path().join("bad_guide.epub");
+    write_custom_epub(
+        &bad_guide,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine><guide><reference type="cover" href="missing_cover.xhtml"/></guide></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
+        ],
+    );
+    assert!(validate(&bad_guide, OutputFormat::Png).is_err());
+
+    // 5. Path traversal escaping EPUB container root fails check
+    let traversal = tmp.path().join("traversal.epub");
+    write_custom_epub(
+        &traversal,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><a href="../../outside.xhtml">Esc</a></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&traversal, OutputFormat::Png).is_err());
+}
+
+#[test]
+fn validate_checks_svg_smil_script_bodies_and_utf8_bom() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img = tiny_png(10, 20, 30, 255);
+
+    let valid = tmp.path().join("valid_bom_svg_smil.epub");
+    let bom_opf = "\u{FEFF}<?xml version=\"1.0\"?><package><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"s1\" href=\"art/fig.svg\" media-type=\"image/svg+xml\"/><item id=\"m1\" href=\"mo/ch1.smil\" media-type=\"application/smil+xml\"/><item id=\"a1\" href=\"audio/ch1.mp3\" media-type=\"audio/mpeg\"/><item id=\"p1\" href=\"img/a.png\" media-type=\"image/png\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>";
+    let bom_ch1 = "\u{FEFF}<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><script>var s = '<img src=\"does_not_exist.png\"/>';</script><img src=\"img/a.png\"/><object data=\"art/fig.svg\"/></body></html>";
+    write_custom_epub(
+        &valid,
+        &[
+            ("OEBPS/package.opf", bom_opf.as_bytes()),
+            ("OEBPS/ch1.xhtml", bom_ch1.as_bytes()),
+            (
+                "OEBPS/art/fig.svg",
+                br#"<svg xmlns="http://www.w3.org/2000/svg"><image href="../img/a.png"/></svg>"#,
+            ),
+            (
+                "OEBPS/mo/ch1.smil",
+                br#"<smil><body><par><text src="../ch1.xhtml"/><audio src="../audio/ch1.mp3"/></par></body></smil>"#,
+            ),
+            ("OEBPS/audio/ch1.mp3", b"ID3"),
+            ("OEBPS/img/a.png", &img),
+        ],
+    );
+    assert!(validate(&valid, OutputFormat::Png).is_ok());
+
+    let broken_smil = tmp.path().join("broken_smil.epub");
+    write_custom_epub(
+        &broken_smil,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="m1" href="ch1.smil" media-type="application/smil+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>1</p></body></html>"#,
+            ),
+            (
+                "OEBPS/ch1.smil",
+                br#"<smil><body><audio src="missing.mp3"/></body></smil>"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken_smil, OutputFormat::Png).is_err());
+
+    let broken_script_src = tmp.path().join("broken_script_src.epub");
+    write_custom_epub(
+        &broken_script_src,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><script src="missing.js"/></head><body><p>1</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken_script_src, OutputFormat::Png).is_err());
+}
+
+#[test]
+fn validate_rejects_wrong_xml_root_bad_image_mime_too_few_entries_and_unsafe_zip_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // 1. Too few entries
+    let too_few = tmp.path().join("too_few.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&too_few).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&too_few, OutputFormat::Webp).is_err());
+
+    // 2. Wrong XML root element in OPF
+    let wrong_root = tmp.path().join("wrong_root.epub");
+    write_custom_epub(
+        &wrong_root,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<notpackage><manifest><item id="c1" href="ch1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></notpackage>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>1</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&wrong_root, OutputFormat::Webp).is_err());
+
+    // 3. Mismatched image MIME type in OPF
+    let wrong_mime = tmp.path().join("wrong_img_mime.epub");
+    write_custom_epub(
+        &wrong_mime,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.webp" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.webp"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.webp", b"RIFF"),
+        ],
+    );
+    assert!(validate(&wrong_mime, OutputFormat::Webp).is_err());
+
+    // 4. Unsafe ZIP entry path rejected by both validate() and process()
+    let unsafe_zip = tmp.path().join("unsafe_zip.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&unsafe_zip).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
+        zip.start_file("../evil.txt", opts).unwrap();
+        zip.write_all(b"bad").unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&unsafe_zip, OutputFormat::Webp).is_err());
+    let out_dir = tmp.path().join("unsafe_out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    assert!(process(&unsafe_zip, Settings::default(), &out_dir).is_err());
+}
+
+#[test]
+fn validate_and_process_reject_windows_backslash_traversal_and_drive_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    for bad_path in [
+        "..\\evil.xml",
+        "OEBPS\\..\\..\\secret.txt",
+        "\\root.xml",
+        "C:\\Windows\\win.ini",
+    ] {
+        let epub = tmp.path().join("bad_win_path.epub");
+        let file = File::create(&epub).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(
+            br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#,
+        )
+        .unwrap();
+        zip.start_file(bad_path, opts).unwrap();
+        zip.write_all(b"bad").unwrap();
+        zip.finish().unwrap();
+
+        assert!(
+            validate(&epub, OutputFormat::Webp).is_err(),
+            "validate should reject {bad_path}"
+        );
+        assert!(
+            process(&epub, Settings::default(), &out_dir).is_err(),
+            "process should reject {bad_path}"
+        );
+    }
+}
+
+#[test]
+fn validate_accepts_uppercase_content_opf_and_skips_revalidating_it_as_xhtml() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("upper_opf_valid.epub");
+    let img = tiny_png(20, 40, 60, 255);
+    let file = File::create(&epub).unwrap();
+    let mut zip = ZipWriter::new(file);
+    zip.start_file(
+        "mimetype",
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+    )
+    .unwrap();
+    zip.write_all(b"application/epub+zip").unwrap();
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    zip.start_file("META-INF/container.xml", opts).unwrap();
+    zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/CONTENT.OPF" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+    zip.start_file("OEBPS/CONTENT.OPF", opts).unwrap();
+    zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+    zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+    zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#).unwrap();
+    zip.start_file("OEBPS/img/a.png", opts).unwrap();
+    zip.write_all(&img).unwrap();
+    zip.finish().unwrap();
+
+    assert!(validate(&epub, OutputFormat::Png).is_ok());
+}

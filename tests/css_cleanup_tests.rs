@@ -503,3 +503,140 @@ fn remove_unused_css_handles_crlf_stylesheets_and_media_queries() {
     assert!(!css.contains(".dead"));
     assert!(!css.contains(".dead-media"));
 }
+
+#[test]
+fn remove_unused_css_fails_closed_on_non_utf8_stylesheet() {
+    let mut entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" href="good.css"/></head><body><p class="keep">Hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/good.css".into(),
+            br#".keep { color: #000; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/dead.css".into(),
+            br#".dead { color: red; }"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/bad.css".into(), vec![0xFF, 0xFE, 0x00, 0x80], false),
+    ];
+
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 0);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/dead.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/bad.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/good.css"));
+}
+
+#[test]
+fn fonts_and_layout_handle_css_comments_and_escaped_quotes_safely() {
+    let mut font_entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="f1" href="Fonts/Tricky.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/Fonts/Tricky.ttf".into(), vec![1, 2, 3, 4], false),
+        (
+            "OPS/main.css".into(),
+            br#"@font-face { /* } */ font-family: "TrickyFont"; src: url("Fonts/Tricky.ttf"); }
+.badge::before { content: "\"}"; font-family: "TrickyFont", serif; color: #222; }
+.keep { line-height: 1.5; }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+
+    assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
+    let css = String::from_utf8_lossy(
+        &font_entries
+            .iter()
+            .find(|e| e.0 == "OPS/main.css")
+            .unwrap()
+            .1,
+    );
+    assert!(!css.contains("@font-face"));
+    assert!(!css.contains("TrickyFont"));
+    assert!(css.contains(r#"content: "\"}";"#));
+    assert!(css.contains("font-family: serif;"));
+    assert!(css.contains(".keep { line-height: 1.5; }"));
+
+    let layout_css =
+        r#".note::before { /* } */ content: "\"}"; display: flex; color: #111; } .ok { margin: 0; }"#;
+    let (cleaned, removed) = strip_unsupported_layout_css(layout_css, false);
+    assert_eq!(removed, 1);
+    assert!(!cleaned.contains("display: flex"));
+    assert!(cleaned.contains(r#"content: "\"}""#));
+    assert!(cleaned.contains("color: #111"));
+    assert!(cleaned.contains(".ok { margin: 0; }"));
+}
+
+#[test]
+fn remove_unused_css_handles_svg_style_empty_supports_and_import_cycles() {
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><manifest>
+  <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+  <item id="g1" href="fig.svg" media-type="image/svg+xml"/>
+  <item id="s_a" href="a.css" media-type="text/css"/>
+  <item id="s_b" href="b.css" media-type="text/css"/>
+</manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" href="a.css"/></head><body><p class="used-a">A</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/fig.svg".into(),
+            br#"<svg xmlns="http://www.w3.org/2000/svg"><style>.svg-used { fill: #000; } .svg-dead { fill: #f00; }</style><rect class="svg-used"/></svg>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/a.css".into(),
+            br#"@import "b.css";
+.used-a { color: #111; }
+@supports (display: grid) {
+  .only-dead { display: grid; }
+}"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/b.css".into(),
+            br#"@import url("a.css");
+.dead-b { color: #222; }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 0);
+    assert_eq!(stats.rules_removed, 3);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/a.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/b.css"));
+
+    let svg = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/fig.svg").unwrap().1);
+    assert!(svg.contains(".svg-used"));
+    assert!(!svg.contains(".svg-dead"));
+
+    let css_a = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/a.css").unwrap().1);
+    assert!(css_a.contains(".used-a"));
+    assert!(!css_a.contains("@supports"));
+    assert!(!css_a.contains(".only-dead"));
+
+    let css_b = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/b.css").unwrap().1);
+    assert!(!css_b.contains(".dead-b"));
+}

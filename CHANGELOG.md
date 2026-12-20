@@ -9,6 +9,19 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ### Fixed
 - **Documentation & release-notes alignment:** moved the PR #17 `### Fixed` block above `---` in `CHANGELOG.md` so `.github/workflows/release.yml` includes it in extracted release notes; corrected the documented Windows `settings.cfg` directory to `io.github.rustednewfie.nuflow-epub-optimizer` (matching `src/types.rs`); synced the Inno Setup 6 `[Languages]` count across docs and `.preview/` to **21** languages (matching `installer/windows/nuflow.iss`).
+- **Correctness & safety hardening (code audit):**
+  - `src/resources.rs`: case-insensitive `is_opf_file` helper (handling uppercase `.OPF`), skipped XML comments across `rewrite`, `optimize`, `remove_opf_items`, and `reconcile_manifest`, and seeded non-image manifest IDs before image IDs so colliding image items are dropped and renamed cleanly.
+  - `src/pipeline/mod.rs`: moved the existing-output/no-overwrite check ahead of `ZipArchive::new` (fail-fast) and skipped empty rewrite passes.
+  - `src/pipeline/validator.rs`: switched to shared `css_cleanup::strip_css_comments`, shared `is_unsafe_zip_entry_path`, `resources::is_opf_file`, and single-pass `validate_xml_stream`.
+  - `src/app/dialogs.rs`: Settings language/theme pickers now defer live chrome/visual/menu updates until **Save** succeeds, and **Reset defaults** preserves in-memory state on disk write failure.
+
+### Refactored
+- **Modularization & dead-code cleanup (staying at `0.10.1`):**
+  - Extracted shared UTF-8-safe CSS lexer/scanner helpers into `src/css_cleanup/scanner.rs`, reusing them across `fonts.rs`, `layout.rs`, `unused.rs`, and `pipeline/validator.rs`.
+  - Split `src/app/mod.rs` UI sections into `src/app/options.rs` and `src/app/queue.rs`, added cached `log_text_cache` (`log_dirty`) in `App`, removed unused `App::resize`, shared `render_app_icon`, and removed `format_compact_log_lines` / `format_summary_log_line` shims.
+  - Removed 9 unused `Translations` fields across `src/i18n/mod.rs` and all 44 `src/i18n/<lang>.rs` files (`102 → 93`), and deduplicated `src/i18n/extra.rs` tables with `lang_const!`/`lang_match!` macros.
+  - Deleted 4 unused Lucide icon PNGs (`ebook_converter`, `image_converter`, `fonts`, `clean`; **13** active icons remain).
+- **Split & expanded test suite (103 → 114 tests across 10 files):** extracted `tests/common/mod.rs`, split `tests/pipeline_tests.rs` into `tests/pipeline_process_tests.rs` (11) and `tests/pipeline_validator_tests.rs` (8), tightened `package-lock.json` version parsing (checking root `"version"` and `packages[""].version`), and added 11 new tests covering fail-fast output refusal, uppercase `CONTENT.OPF`, XML/CSS comments & escaped quotes, non-UTF-8 CSS fail-closed, SVG `<style>`, empty `@supports`, `@import` cycles, image/non-image manifest ID collisions, `rustArchive.ts` completeness, Windows `nuflow.iss`/`build.rs` hygiene, Settings I/O failure state preservation, and `spawn_batch_worker`.
 
 ---
 

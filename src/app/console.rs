@@ -34,42 +34,7 @@ pub fn format_compact_log_lines_localized(
     format: OutputFormat,
     lang: i18n::Language,
 ) -> Vec<LogLine> {
-    format_compact_log_lines_inner(
-        display_path,
-        orig_bytes,
-        new_bytes,
-        s,
-        format,
-        lang.tr(),
-        lang,
-    )
-}
-
-pub fn format_compact_log_lines(
-    display_path: &Path,
-    orig_bytes: Option<u64>,
-    new_bytes: Option<u64>,
-    s: &Stats,
-    format: OutputFormat,
-    tr: &i18n::Translations,
-) -> Vec<LogLine> {
-    let lang = i18n::Language::ALL
-        .iter()
-        .copied()
-        .find(|l| std::ptr::eq(tr, l.tr()))
-        .unwrap_or(i18n::Language::En);
-    format_compact_log_lines_inner(display_path, orig_bytes, new_bytes, s, format, tr, lang)
-}
-
-fn format_compact_log_lines_inner(
-    display_path: &Path,
-    orig_bytes: Option<u64>,
-    new_bytes: Option<u64>,
-    s: &Stats,
-    format: OutputFormat,
-    tr: &i18n::Translations,
-    lang: i18n::Language,
-) -> Vec<LogLine> {
+    let tr = lang.tr();
     let name = display_file_name(display_path);
     let mut text = format!("✓ {name}: ");
     let bold_range = match (orig_bytes, new_bytes) {
@@ -206,21 +171,6 @@ pub fn format_summary_log_line_localized(
         text,
         bold_range: Some(start..end),
     }
-}
-
-pub fn format_summary_log_line(
-    success_count: usize,
-    total_count: usize,
-    total_orig_bytes: u64,
-    total_new_bytes: u64,
-) -> LogLine {
-    format_summary_log_line_localized(
-        success_count,
-        total_count,
-        total_orig_bytes,
-        total_new_bytes,
-        i18n::Language::En,
-    )
 }
 
 pub fn format_full_log(lines: &[LogLine]) -> String {

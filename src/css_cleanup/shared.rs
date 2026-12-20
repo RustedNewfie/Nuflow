@@ -1,3 +1,4 @@
+use crate::html_cleanup;
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
@@ -8,6 +9,10 @@ pub fn is_css_file(path: &str) -> bool {
         .eq_ignore_ascii_case("css")
 }
 
+pub(super) fn is_markup_for_css(name: &str) -> bool {
+    html_cleanup::is_html_file(name) || name.to_ascii_lowercase().ends_with(".svg")
+}
+
 pub(super) fn style_block_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?is)(<style\b[^>]*>)(.*?)(</style>)"#).unwrap())
@@ -16,30 +21,6 @@ pub(super) fn style_block_re() -> &'static Regex {
 pub(super) fn style_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?is)(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).unwrap())
-}
-
-pub(super) fn find_matching_brace(bytes: &[u8], open_idx: usize) -> Option<usize> {
-    let mut depth = 0usize;
-    let mut quote: Option<u8> = None;
-    let mut i = open_idx;
-    while i < bytes.len() {
-        let ch = bytes[i];
-        match quote {
-            Some(q) if ch == q => quote = None,
-            Some(_) => {}
-            None if ch == b'"' || ch == b'\'' => quote = Some(ch),
-            None if ch == b'{' => depth += 1,
-            None if ch == b'}' => {
-                depth = depth.saturating_sub(1);
-                if depth == 0 {
-                    return Some(i);
-                }
-            }
-            None => {}
-        }
-        i += 1;
-    }
-    None
 }
 
 pub(super) fn apply_to_html_style_blocks_and_attrs<F>(html: &str, mut transform: F) -> String

@@ -14,7 +14,7 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
         assert!(!lang.native_name().is_empty());
         assert_eq!(Language::from_locale(lang.code()), Some(lang));
         let t = lang.tr();
-        let all_fields: [(&str, &str); 102] = [
+        let all_fields: [(&str, &str); 93] = [
             ("menu_about", t.menu_about),
             ("menu_settings", t.menu_settings),
             ("menu_hide", t.menu_hide),
@@ -38,14 +38,7 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
             ("tooltip_format_png", t.tooltip_format_png),
             ("chk_lossless_webp", t.chk_lossless_webp),
             ("tooltip_lossless_webp", t.tooltip_lossless_webp),
-            ("label_quality_webp", t.label_quality_webp),
-            ("label_quality_jpeg", t.label_quality_jpeg),
-            ("label_quality_png", t.label_quality_png),
             ("tooltip_quality", t.tooltip_quality),
-            ("chk_resize", t.chk_resize),
-            ("tooltip_resize", t.tooltip_resize),
-            ("label_max_width", t.label_max_width),
-            ("label_max_height", t.label_max_height),
             ("unit_px", t.unit_px),
             ("tooltip_dimensions", t.tooltip_dimensions),
             ("btn_use_default", t.btn_use_default),
@@ -53,7 +46,6 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
             ("chk_remove_fonts", t.chk_remove_fonts),
             ("tooltip_remove_fonts", t.tooltip_remove_fonts),
             ("note_standard_cleanup", t.note_standard_cleanup),
-            ("heading_experimental", t.heading_experimental),
             ("chk_drop_layout", t.chk_drop_layout),
             ("tooltip_drop_layout", t.tooltip_drop_layout),
             ("chk_repair_html", t.chk_repair_html),
@@ -72,7 +64,6 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
             ("chk_grayscale", t.chk_grayscale),
             ("tooltip_grayscale", t.tooltip_grayscale),
             ("note_experimental_warning", t.note_experimental_warning),
-            ("btn_select_output", t.btn_select_output),
             ("tooltip_select_output", t.tooltip_select_output),
             ("label_no_output_folder", t.label_no_output_folder),
             ("btn_preview", t.btn_preview),

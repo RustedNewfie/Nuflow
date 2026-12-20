@@ -2,7 +2,6 @@ use crate::types::{self, OutputFormat};
 use eframe::egui;
 
 pub(super) struct AppIcons {
-    pub ebook_converter: egui::TextureHandle,
     pub book: egui::TextureHandle,
     pub settings: egui::TextureHandle,
     pub about: egui::TextureHandle,
@@ -38,11 +37,6 @@ pub(super) fn load_icon_texture(
 impl AppIcons {
     pub(super) fn load(ctx: &egui::Context) -> Self {
         Self {
-            ebook_converter: load_icon_texture(
-                ctx,
-                "ebook_converter",
-                include_bytes!("../../assets/icons/ebook_converter.png"),
-            ),
             book: load_icon_texture(ctx, "book", include_bytes!("../../assets/icons/book.png")),
             settings: load_icon_texture(
                 ctx,
@@ -120,6 +114,29 @@ fn icon_widget(
 pub(super) fn draw_icon(ui: &mut egui::Ui, tex: Option<&egui::TextureHandle>, size: f32) {
     if let Some(img) = icon_widget(tex, size, icon_tint(ui)) {
         ui.add(img);
+    }
+}
+
+pub(super) fn render_app_icon(
+    ui: &mut egui::Ui,
+    tex: Option<&egui::TextureHandle>,
+    size: f32,
+    framed: bool,
+) {
+    let Some(handle) = tex else {
+        return;
+    };
+    let draw = |ui: &mut egui::Ui| {
+        let sized = egui::load::SizedTexture::new(handle.id(), egui::vec2(size, size));
+        ui.add(egui::Image::from_texture(sized).fit_to_exact_size(egui::vec2(size, size)));
+    };
+    if framed {
+        let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
+        egui::Frame::NONE
+            .stroke(egui::Stroke::new(1.0_f32, ink))
+            .show(ui, draw);
+    } else {
+        draw(ui);
     }
 }
 

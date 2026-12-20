@@ -1,5 +1,8 @@
-use super::shared::{apply_to_html_style_blocks_and_attrs, find_matching_brace, is_css_file};
-use crate::{html_cleanup, types::Entry};
+use super::{
+    scanner::{find_matching_brace, skip_css_comment, skip_quoted_string},
+    shared::{apply_to_html_style_blocks_and_attrs, is_css_file},
+};
+use crate::{html_cleanup, resources, types::Entry};
 use regex::{Captures, Regex};
 use std::sync::OnceLock;
 
@@ -33,25 +36,46 @@ fn rendition_layout_re() -> &'static Regex {
 
 fn split_declarations(decls: &str) -> Vec<&str> {
     let bytes = decls.as_bytes();
+    let len = bytes.len();
     let mut out = Vec::new();
     let mut start = 0usize;
-    let mut quote: Option<u8> = None;
+    let mut i = 0usize;
     let mut paren = 0usize;
-    for (i, &ch) in bytes.iter().enumerate() {
-        match quote {
-            Some(q) if ch == q => quote = None,
-            Some(_) => {}
-            None if ch == b'"' || ch == b'\'' => quote = Some(ch),
-            None if ch == b'(' => paren += 1,
-            None if ch == b')' => paren = paren.saturating_sub(1),
-            None if ch == b';' && paren == 0 => {
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = decls[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = skip_quoted_string(decls, i) {
+                i = end;
+                continue;
+            }
+            break;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(end) = skip_css_comment(decls, i) {
+                i = end;
+                continue;
+            }
+            break;
+        }
+        match b {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b';' if paren == 0 => {
                 out.push(&decls[start..i]);
                 start = i + 1;
             }
-            None => {}
+            _ => {}
         }
+        i += 1;
     }
-    if start < decls.len() {
+    if start < len {
         out.push(&decls[start..]);
     }
     out
@@ -195,29 +219,31 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
     let mut total_removed = 0usize;
 
     while i < len {
-        // Skip comments (check ASCII bytes first so `i` never slices mid-UTF-8 character)
-        if bytes[i] == b'/' && bytes.get(i + 1) == Some(&b'*') {
-            if let Some(end) = css[i + 2..].find("*/") {
-                i = i + 2 + end + 2;
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = css[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(end) = skip_css_comment(css, i) {
+                i = end;
                 continue;
             }
             break;
         }
-        // Skip quotes
-        if bytes[i] == b'"' || bytes[i] == b'\'' {
-            let q = bytes[i];
-            i += 1;
-            while i < len && bytes[i] != q {
-                i += 1;
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = skip_quoted_string(css, i) {
+                i = end;
+                continue;
             }
-            if i < len {
-                i += 1;
-            }
-            continue;
+            break;
         }
-        if bytes[i] == b'{' {
+        if b == b'{' {
             let selector = &css[seg_start..i];
-            if let Some(end_brace) = find_matching_brace(bytes, i) {
+            if let Some(end_brace) = find_matching_brace(css, i) {
                 let body = &css[i + 1..end_brace];
                 // At-rules like @media { ... } contain nested rules rather than declarations
                 if body.contains('{') {
@@ -314,7 +340,7 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
                     *bytes = updated.into_bytes();
                 }
             }
-        } else if name.ends_with(".opf") {
+        } else if resources::is_opf_file(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
                 let n = rendition_re.find_iter(text).count();
                 if n > 0 {

@@ -117,54 +117,6 @@ fn is_external_or_non_file_uri(uri: &str) -> bool {
     false
 }
 
-fn strip_css_comments(css: &str) -> String {
-    let bytes = css.as_bytes();
-    let len = bytes.len();
-    let mut out = String::with_capacity(len);
-    let mut last = 0usize;
-    let mut i = 0usize;
-    let mut quote: Option<u8> = None;
-
-    while i < len {
-        let b = bytes[i];
-        match quote {
-            Some(q) => {
-                if b == b'\\' && i + 1 < len {
-                    let next_len = css[i + 1..].chars().next().map_or(1, char::len_utf8);
-                    i += 1 + next_len;
-                    continue;
-                }
-                if b == q {
-                    quote = None;
-                }
-                i += 1;
-            }
-            None if b == b'"' || b == b'\'' => {
-                quote = Some(b);
-                i += 1;
-            }
-            None if b == b'/' && i + 1 < len && bytes[i + 1] == b'*' => {
-                out.push_str(&css[last..i]);
-                if let Some(rel_end) = css[i + 2..].find("*/") {
-                    i = i + 2 + rel_end + 2;
-                    last = i;
-                } else {
-                    last = len;
-                    break;
-                }
-            }
-            None => i += 1,
-        }
-    }
-    if last == 0 {
-        return css.to_owned();
-    }
-    if last < len {
-        out.push_str(&css[last..]);
-    }
-    out
-}
-
 fn css_url_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -178,7 +130,7 @@ fn css_import_regex() -> &'static Regex {
 }
 
 fn extract_css_refs(css: &str) -> Vec<String> {
-    let clean = strip_css_comments(css);
+    let clean = css_cleanup::strip_css_comments(css);
     let url_re = css_url_regex();
     let import_re = css_import_regex();
     let mut out = Vec::new();
@@ -283,11 +235,60 @@ fn collect_tag_refs(
     Ok(())
 }
 
-fn validate_xml_and_collect_refs(
+enum XmlTagEvent<'a, 'b> {
+    Start(&'a BytesStart<'b>),
+    Empty(&'a BytesStart<'b>),
+    End(&'a [u8]),
+}
+
+fn handle_open_tag(
+    name: &str,
+    kind: XmlDocKind,
+    e: &BytesStart<'_>,
+    saw_root: &mut bool,
+    stack: &[Vec<u8>],
+    in_script: usize,
+    refs: &mut Vec<(String, String)>,
+) -> Result<()> {
+    if *saw_root && stack.is_empty() {
+        bail!("Multiple root elements in {name}");
+    }
+    if !*saw_root {
+        if let Some(expected) = kind.expected_root() {
+            let actual = e.local_name();
+            if !actual.as_ref().eq_ignore_ascii_case(expected) {
+                bail!(
+                    "Unexpected root element <{}> in {name}",
+                    String::from_utf8_lossy(actual.as_ref())
+                );
+            }
+        }
+        *saw_root = true;
+    }
+    if in_script == 0 {
+        collect_tag_refs(name, kind, e, refs)?;
+    } else {
+        for attr_res in e.attributes() {
+            attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;
+        }
+    }
+    Ok(())
+}
+
+fn push_style_css_refs(name: &str, raw: &[u8], refs: &mut Vec<(String, String)>) {
+    if let Ok(css) = std::str::from_utf8(raw) {
+        for uri in extract_css_refs(css) {
+            refs.push((name.to_owned(), uri));
+        }
+    }
+}
+
+fn validate_xml_stream(
     name: &str,
     text: &str,
     kind: XmlDocKind,
     refs: &mut Vec<(String, String)>,
+    mut on_event: impl FnMut(XmlTagEvent<'_, '_>) -> Result<()>,
 ) -> Result<()> {
     let strict_xml = kind.strict_xml();
     let mut reader = Reader::from_str(strip_utf8_bom(text));
@@ -305,28 +306,8 @@ fn validate_xml_and_collect_refs(
         {
             Event::Eof => break,
             Event::Start(e) => {
-                if saw_root && stack.is_empty() {
-                    bail!("Multiple root elements in {name}");
-                }
-                if !saw_root {
-                    if let Some(expected) = kind.expected_root() {
-                        let actual = e.local_name();
-                        if !actual.as_ref().eq_ignore_ascii_case(expected) {
-                            bail!(
-                                "Unexpected root element <{}> in {name}",
-                                String::from_utf8_lossy(actual.as_ref())
-                            );
-                        }
-                    }
-                    saw_root = true;
-                }
-                if in_script == 0 {
-                    collect_tag_refs(name, kind, &e, refs)?;
-                } else {
-                    for attr_res in e.attributes() {
-                        attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;
-                    }
-                }
+                handle_open_tag(name, kind, &e, &mut saw_root, &stack, in_script, refs)?;
+                on_event(XmlTagEvent::Start(&e))?;
 
                 let local = e.local_name().as_ref().to_ascii_lowercase();
                 if local == b"script" {
@@ -342,28 +323,8 @@ fn validate_xml_and_collect_refs(
                 }
             }
             Event::Empty(e) => {
-                if saw_root && stack.is_empty() {
-                    bail!("Multiple root elements in {name}");
-                }
-                if !saw_root {
-                    if let Some(expected) = kind.expected_root() {
-                        let actual = e.local_name();
-                        if !actual.as_ref().eq_ignore_ascii_case(expected) {
-                            bail!(
-                                "Unexpected root element <{}> in {name}",
-                                String::from_utf8_lossy(actual.as_ref())
-                            );
-                        }
-                    }
-                    saw_root = true;
-                }
-                if in_script == 0 {
-                    collect_tag_refs(name, kind, &e, refs)?;
-                } else {
-                    for attr_res in e.attributes() {
-                        attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;
-                    }
-                }
+                handle_open_tag(name, kind, &e, &mut saw_root, &stack, in_script, refs)?;
+                on_event(XmlTagEvent::Empty(&e))?;
             }
             Event::End(e) => {
                 let local = e.local_name().as_ref().to_ascii_lowercase();
@@ -399,20 +360,13 @@ fn validate_xml_and_collect_refs(
                         );
                     }
                 }
+                on_event(XmlTagEvent::End(e.local_name().as_ref()))?;
             }
             Event::Text(e) if in_style > 0 && in_script == 0 => {
-                if let Ok(css) = std::str::from_utf8(e.as_ref()) {
-                    for uri in extract_css_refs(css) {
-                        refs.push((name.to_owned(), uri));
-                    }
-                }
+                push_style_css_refs(name, e.as_ref(), refs);
             }
             Event::CData(e) if in_style > 0 && in_script == 0 => {
-                if let Ok(css) = std::str::from_utf8(e.as_ref()) {
-                    for uri in extract_css_refs(css) {
-                        refs.push((name.to_owned(), uri));
-                    }
-                }
+                push_style_css_refs(name, e.as_ref(), refs);
             }
             _ => {}
         }
@@ -424,31 +378,37 @@ fn validate_xml_and_collect_refs(
     Ok(())
 }
 
+fn validate_xml_and_collect_refs(
+    name: &str,
+    text: &str,
+    kind: XmlDocKind,
+    refs: &mut Vec<(String, String)>,
+) -> Result<()> {
+    validate_xml_stream(name, text, kind, refs, |_| Ok(()))
+}
+
 fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<String>> {
     let mut unused_refs = Vec::new();
-    validate_xml_and_collect_refs(
+    let mut paths = Vec::new();
+    validate_xml_stream(
         "META-INF/container.xml",
         container_xml,
         XmlDocKind::Container,
         &mut unused_refs,
-    )?;
-
-    let mut reader = Reader::from_str(strip_utf8_bom(container_xml));
-    let mut paths = Vec::new();
-    loop {
-        match reader.read_event()? {
-            Event::Eof => break,
-            Event::Empty(e) | Event::Start(e) if e.local_name().as_ref() == b"rootfile" => {
-                for a in e.attributes() {
-                    let a = a?;
-                    if a.key.local_name().as_ref() == b"full-path" {
-                        paths.push(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
+        |ev| {
+            if let XmlTagEvent::Empty(e) | XmlTagEvent::Start(e) = ev {
+                if e.local_name().as_ref() == b"rootfile" {
+                    for a in e.attributes() {
+                        let a = a?;
+                        if a.key.local_name().as_ref() == b"full-path" {
+                            paths.push(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
+                        }
                     }
                 }
             }
-            _ => {}
-        }
-    }
+            Ok(())
+        },
+    )?;
     if paths.is_empty() {
         bail!("Missing rootfile in META-INF/container.xml");
     }
@@ -647,15 +607,11 @@ fn validate_opf(
     archive_files: &HashSet<String>,
 ) -> Result<()> {
     let mut unused_refs = Vec::new();
-    validate_xml_and_collect_refs(opf_path, opf_xml, XmlDocKind::Opf, &mut unused_refs)?;
-
-    let mut reader = Reader::from_str(strip_utf8_bom(opf_xml));
     let mut state = OpfValidationState::new(opf_path, format, archive_files);
 
-    loop {
-        match reader.read_event()? {
-            Event::Eof => break,
-            Event::Start(e) => match e.local_name().as_ref() {
+    validate_xml_stream(opf_path, opf_xml, XmlDocKind::Opf, &mut unused_refs, |ev| {
+        match ev {
+            XmlTagEvent::Start(e) => match e.local_name().as_ref() {
                 b"metadata" => state.in_metadata = true,
                 b"manifest" => state.in_manifest = true,
                 b"spine" => {
@@ -672,25 +628,25 @@ fn validate_opf(
                     }
                 }
                 b"guide" => state.in_guide = true,
-                local => state.check_child_tag(local, &e)?,
+                local => state.check_child_tag(local, e)?,
             },
-            Event::Empty(e) => {
+            XmlTagEvent::Empty(e) => {
                 let local = e.local_name();
                 if local.as_ref() == b"spine" {
                     state.spine_present = true;
                 }
-                state.check_child_tag(local.as_ref(), &e)?;
+                state.check_child_tag(local.as_ref(), e)?;
             }
-            Event::End(e) => match e.local_name().as_ref() {
+            XmlTagEvent::End(local) => match local {
                 b"metadata" => state.in_metadata = false,
                 b"manifest" => state.in_manifest = false,
                 b"spine" => state.in_spine = false,
                 b"guide" => state.in_guide = false,
                 _ => {}
             },
-            _ => {}
         }
-    }
+        Ok(())
+    })?;
 
     state.finish()
 }
@@ -717,13 +673,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     for i in 0..zip.len() {
         let mut f = zip.by_index(i)?;
         let name = f.name()?.into_owned();
-        let bytes_name = name.as_bytes();
-        let has_drive_prefix =
-            bytes_name.len() >= 2 && bytes_name[0].is_ascii_alphabetic() && bytes_name[1] == b':';
-        if name.starts_with(['/', '\\'])
-            || has_drive_prefix
-            || name.split(['/', '\\']).any(|p| p == "..")
-        {
+        if super::is_unsafe_zip_entry_path(&name) {
             bail!("Unsafe ZIP entry path: {name}");
         }
         if f.is_dir() {
@@ -755,7 +705,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
 
     let mut collected_refs = Vec::new();
     for (name, text) in &text_entries {
-        if name == "META-INF/container.xml" || name.ends_with(".opf") {
+        if name == "META-INF/container.xml" || resources::is_opf_file(name) {
             continue;
         }
         if let Some(kind) = xml_doc_kind(name) {

@@ -1,9 +1,10 @@
 use eframe::egui::{Color32, FontFamily, FontId};
 use nuflow_epub_optimizer::{
     app::{
-        build_log_layout_job, display_file_name, format_compact_log_lines, format_full_log,
-        format_summary_log_line, format_summary_log_line_localized, load_app_icon_data,
-        log_line_color, made_with_layout_job, App, LogKind, LogLine, ABOUT_HEART_COLOR,
+        build_log_layout_job, display_file_name, format_compact_log_lines_localized,
+        format_full_log, format_summary_log_line_localized, load_app_icon_data, log_line_color,
+        made_with_layout_job, spawn_batch_worker, App, BatchMode, LogKind, LogLine, WorkerEvent,
+        ABOUT_HEART_COLOR,
     },
     i18n, types,
 };
@@ -141,26 +142,16 @@ fn bundled_lucide_png_icons_and_license() {
     assert!(lucide_license.contains("ISC License"));
 
     let icons: &[(&str, &[u8])] = &[
-        (
-            "ebook_converter",
-            include_bytes!("../assets/icons/ebook_converter.png"),
-        ),
         ("book", include_bytes!("../assets/icons/book.png")),
         ("settings", include_bytes!("../assets/icons/settings.png")),
         ("about", include_bytes!("../assets/icons/about.png")),
         ("add_files", include_bytes!("../assets/icons/add_files.png")),
         ("clear", include_bytes!("../assets/icons/clear.png")),
         (
-            "image_converter",
-            include_bytes!("../assets/icons/image_converter.png"),
-        ),
-        (
             "image_resizer",
             include_bytes!("../assets/icons/image_resizer.png"),
         ),
-        ("fonts", include_bytes!("../assets/icons/fonts.png")),
         ("layout", include_bytes!("../assets/icons/layout.png")),
-        ("clean", include_bytes!("../assets/icons/clean.png")),
         ("folder", include_bytes!("../assets/icons/folder.png")),
         ("preview", include_bytes!("../assets/icons/preview.png")),
         ("compress", include_bytes!("../assets/icons/compress.png")),
@@ -336,13 +327,13 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
         ..Default::default()
     };
 
-    let pl_lines = format_compact_log_lines(
+    let pl_lines = format_compact_log_lines_localized(
         nested,
         Some(10_080_000),
         Some(2_590_000),
         &stats,
         types::OutputFormat::Webp,
-        i18n::Language::Pl.tr(),
+        i18n::Language::Pl,
     );
     assert_eq!(pl_lines.len(), 1);
     assert_eq!(pl_lines[0].kind, LogKind::Success);
@@ -371,13 +362,13 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
     stats.repair_issues = 4;
     stats.details.insert("unclosed &nbsp".into(), 4);
     let out_path = std::path::Path::new("/tmp/out/book_webp.epub");
-    let en_lines = format_compact_log_lines(
+    let en_lines = format_compact_log_lines_localized(
         out_path,
         Some(2_000_000),
         Some(1_000_000),
         &stats,
         types::OutputFormat::Webp,
-        i18n::Language::En.tr(),
+        i18n::Language::En,
     );
     assert_eq!(en_lines.len(), 2);
     assert!(en_lines[0].text.starts_with("✓ book_webp.epub:"));
@@ -444,7 +435,7 @@ fn compact_console_log_uses_filename_omits_zeros_and_matches_copyable_layout() {
 
 #[test]
 fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings() {
-    let summary = format_summary_log_line(2, 2, 17_600_000, 4_970_000);
+    let summary = format_summary_log_line_localized(2, 2, 17_600_000, 4_970_000, i18n::Language::En);
     assert_eq!(summary.kind, LogKind::Success);
     assert_eq!(
         summary.text,
@@ -458,14 +449,14 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
         Some("Saved 12.63 MB (71.8%)")
     );
 
-    let partial = format_summary_log_line(1, 3, 5_000_000, 2_000_000);
+    let partial = format_summary_log_line_localized(1, 3, 5_000_000, 2_000_000, i18n::Language::En);
     assert_eq!(partial.kind, LogKind::Success);
     assert_eq!(
         partial.text,
         "1 out of 3 successfully converted - Saved 3.00 MB (60.0%)"
     );
 
-    let zero = format_summary_log_line(0, 2, 0, 0);
+    let zero = format_summary_log_line_localized(0, 2, 0, 0, i18n::Language::En);
     assert_eq!(zero.kind, LogKind::Error);
     assert_eq!(
         zero.text,
@@ -488,7 +479,7 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
 
 #[test]
 fn format_summary_log_line_handles_net_growth_and_localization() {
-    let grown = format_summary_log_line(2, 2, 2_000_000, 2_500_000);
+    let grown = format_summary_log_line_localized(2, 2, 2_000_000, 2_500_000, i18n::Language::En);
     assert_eq!(grown.kind, LogKind::Success);
     assert_eq!(
         grown.text,
@@ -603,9 +594,16 @@ fn asset_hygiene_and_cross_file_version_sync() {
     }
 
     if let Ok(pkg_lock) = std::fs::read_to_string("package-lock.json") {
-        assert!(
-            pkg_lock.contains(&format!("\"version\": \"{cargo_ver}\"")),
+        let (root_ver, root_pkg_ver) = extract_npm_lock_root_versions(&pkg_lock);
+        assert_eq!(
+            root_ver.as_deref(),
+            Some(cargo_ver),
             "package-lock.json root version must match Cargo.toml ({cargo_ver})"
+        );
+        assert_eq!(
+            root_pkg_ver.as_deref(),
+            Some(cargo_ver),
+            "package-lock.json packages[\"\"].version must match Cargo.toml ({cargo_ver})"
         );
     }
 }
@@ -617,13 +615,13 @@ fn compact_console_log_reports_os_artifacts_and_unused_css_only_when_nonzero() {
         images: 2,
         ..Default::default()
     };
-    let zero_lines = format_compact_log_lines(
+    let zero_lines = format_compact_log_lines_localized(
         path,
         Some(1_000_000),
         Some(800_000),
         &zero_stats,
         types::OutputFormat::Webp,
-        i18n::Language::En.tr(),
+        i18n::Language::En,
     );
     assert!(!zero_lines[0].text.contains("OS junk"));
     assert!(!zero_lines[0].text.contains("unused stylesheets"));
@@ -636,25 +634,25 @@ fn compact_console_log_reports_os_artifacts_and_unused_css_only_when_nonzero() {
         unused_css_rules_removed: 5,
         ..Default::default()
     };
-    let en_lines = format_compact_log_lines(
+    let en_lines = format_compact_log_lines_localized(
         path,
         Some(1_000_000),
         Some(800_000),
         &stats,
         types::OutputFormat::Webp,
-        i18n::Language::En.tr(),
+        i18n::Language::En,
     );
     assert!(en_lines[0].text.contains("3 OS junk removed"));
     assert!(en_lines[0].text.contains("1 unused stylesheets removed"));
     assert!(en_lines[0].text.contains("5 unused CSS rules removed"));
 
-    let pl_lines = format_compact_log_lines(
+    let pl_lines = format_compact_log_lines_localized(
         path,
         Some(1_000_000),
         Some(800_000),
         &stats,
         types::OutputFormat::Webp,
-        i18n::Language::Pl.tr(),
+        i18n::Language::Pl,
     );
     assert!(pl_lines[0].text.contains("3 śmieci systemowe usunięte"));
     assert!(pl_lines[0]
@@ -699,13 +697,13 @@ fn compact_console_log_handles_missing_sizes_and_all_optional_counters() {
         types::OutputFormat::Jpeg,
         types::OutputFormat::Png,
     ] {
-        let lines = format_compact_log_lines(
+        let lines = format_compact_log_lines_localized(
             std::path::Path::new("book.epub"),
             None,
             None,
             &stats,
             format,
-            i18n::Language::En.tr(),
+            i18n::Language::En,
         );
         assert_eq!(lines.len(), 1);
         assert_eq!(lines[0].bold_range, None);
@@ -720,9 +718,248 @@ fn compact_console_log_handles_missing_sizes_and_all_optional_counters() {
 
 #[test]
 fn format_summary_log_line_handles_zero_orig_bytes_without_nan() {
-    let line = format_summary_log_line(1, 1, 0, 500_000);
+    let line = format_summary_log_line_localized(1, 1, 0, 500_000, i18n::Language::En);
     assert_eq!(line.kind, LogKind::Success);
     assert!(!line.text.contains("NaN"));
     assert!(!line.text.contains("inf"));
     assert!(line.text.contains("0.0%"));
+}
+
+fn extract_npm_lock_root_versions(json: &str) -> (Option<String>, Option<String>) {
+    let mut depth = 0usize;
+    let mut in_packages = false;
+    let mut in_root_pkg = false;
+    let mut root_ver = None;
+    let mut root_pkg_ver = None;
+
+    for raw_line in json.lines() {
+        let line = raw_line.trim();
+        let line_depth = depth;
+        if line_depth == 1 && root_ver.is_none() {
+            if let Some(rest) = line.strip_prefix("\"version\": \"") {
+                if let Some(v) = rest.strip_suffix("\",").or_else(|| rest.strip_suffix('"')) {
+                    root_ver = Some(v.to_owned());
+                }
+            }
+        }
+        if line_depth == 1 && line.starts_with("\"packages\": {") {
+            in_packages = true;
+        }
+        if in_packages && line_depth == 2 && line.starts_with("\"\": {") {
+            in_root_pkg = true;
+        }
+        if in_root_pkg && line_depth == 3 && root_pkg_ver.is_none() {
+            if let Some(rest) = line.strip_prefix("\"version\": \"") {
+                if let Some(v) = rest.strip_suffix("\",").or_else(|| rest.strip_suffix('"')) {
+                    root_pkg_ver = Some(v.to_owned());
+                }
+            }
+        }
+
+        let mut in_str = false;
+        let mut escaped = false;
+        for ch in line.chars() {
+            if in_str {
+                if escaped {
+                    escaped = false;
+                } else if ch == '\\' {
+                    escaped = true;
+                } else if ch == '"' {
+                    in_str = false;
+                }
+            } else {
+                match ch {
+                    '"' => in_str = true,
+                    '{' => depth += 1,
+                    '}' => {
+                        depth = depth.saturating_sub(1);
+                        if depth < 3 {
+                            in_root_pkg = false;
+                        }
+                        if depth < 2 {
+                            in_packages = false;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+    }
+    (root_ver, root_pkg_ver)
+}
+
+fn collect_rs_files(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec<String>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            collect_rs_files(root, &path, out);
+        } else if path.extension().and_then(|e| e.to_str()) == Some("rs") {
+            let rel = path
+                .strip_prefix(root)
+                .unwrap()
+                .to_string_lossy()
+                .replace('\\', "/");
+            out.push(rel);
+        }
+    }
+}
+
+#[test]
+fn rust_archive_includes_all_src_and_tests_rs_files() {
+    let archive = include_str!("../.preview/src/lib/rustArchive.ts");
+    let root = std::path::Path::new(".");
+    let mut rs_files = Vec::new();
+    collect_rs_files(root, &root.join("src"), &mut rs_files);
+    collect_rs_files(root, &root.join("tests"), &mut rs_files);
+    rs_files.sort();
+    assert!(!rs_files.is_empty());
+
+    for rel in rs_files {
+        assert!(
+            archive.contains(&format!("'{rel}'")),
+            "rustArchive.ts is missing Rust source file: {rel}"
+        );
+    }
+}
+
+#[test]
+fn windows_packaging_iss_languages_and_build_rs_versioninfo_hygiene() {
+    let iss = include_str!("../installer/windows/nuflow.iss");
+    let mut in_languages = false;
+    let mut lang_count = 0usize;
+    for line in iss.lines() {
+        let trimmed = line.trim();
+        if trimmed.starts_with('[') && trimmed.ends_with(']') {
+            in_languages = trimmed.eq_ignore_ascii_case("[Languages]");
+            continue;
+        }
+        if in_languages && trimmed.starts_with("Name:") {
+            lang_count += 1;
+        }
+    }
+    assert_eq!(lang_count, 21, "expected 21 Inno Setup languages");
+
+    let build_rs = include_str!("../build.rs");
+    for key in [
+        "1 VERSIONINFO",
+        "FILEVERSION",
+        "PRODUCTVERSION",
+        "CompanyName",
+        "FileDescription",
+        "FileVersion",
+        "InternalName",
+        "LegalCopyright",
+        "OriginalFilename",
+        "ProductName",
+        "ProductVersion",
+        "windres",
+        "rc.exe",
+    ] {
+        assert!(
+            build_rs.contains(key),
+            "build.rs missing expected metadata/tool entry: {key}"
+        );
+    }
+}
+
+#[test]
+fn apply_and_save_settings_io_failure_preserves_state() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_as_dir = tmp.path().join("settings_dir");
+    std::fs::create_dir_all(&cfg_as_dir).unwrap();
+
+    let mut app = App::default();
+    let orig_default_w = app.default_width;
+    let orig_default_h = app.default_height;
+    let orig_lang = app.lang;
+    let orig_theme = app.theme;
+    let orig_w = app.width.clone();
+    let orig_h = app.height.clone();
+
+    app.open_settings();
+    app.settings_width = "1280".into();
+    app.settings_height = "1600".into();
+    app.apply_and_save_settings(
+        Some(&cfg_as_dir),
+        Some(i18n::Language::De),
+        Some(types::AppTheme::Dark),
+    );
+    assert!(matches!(&app.settings_status, Some((false, _))));
+    assert_eq!(app.default_width, orig_default_w);
+    assert_eq!(app.default_height, orig_default_h);
+    assert_eq!(app.lang, orig_lang);
+    assert_eq!(app.theme, orig_theme);
+    assert_eq!(app.width, orig_w);
+    assert_eq!(app.height, orig_h);
+}
+
+#[test]
+fn spawn_batch_worker_preview_convert_and_error_logs() {
+    use std::io::Write;
+    use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+    let tmp = tempfile::tempdir().unwrap();
+    let valid_epub = tmp.path().join("valid.epub");
+    let corrupt_epub = tmp.path().join("corrupt.epub");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    {
+        let file = std::fs::File::create(&valid_epub).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>"#).unwrap();
+        zip.finish().unwrap();
+    }
+    std::fs::write(&corrupt_epub, b"not a zip archive").unwrap();
+
+    let drain_events = |rx: std::sync::mpsc::Receiver<WorkerEvent>| -> (Vec<LogLine>, bool) {
+        let mut logs = Vec::new();
+        let mut saw_done = false;
+        while let Ok(ev) = rx.recv() {
+            match ev {
+                WorkerEvent::Log(line) => logs.push(line),
+                WorkerEvent::Done => {
+                    saw_done = true;
+                    break;
+                }
+            }
+        }
+        (logs, saw_done)
+    };
+
+    let (preview_logs, preview_done) = drain_events(spawn_batch_worker(
+        vec![valid_epub.clone(), corrupt_epub.clone()],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+    ));
+    assert!(preview_done);
+    assert!(preview_logs.iter().any(|l| l.kind == LogKind::Success && l.text.contains("valid.epub")));
+    assert!(preview_logs.iter().any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
+    assert!(preview_logs.iter().any(|l| l.text.contains("1 out of 2")));
+    assert!(!tmp.path().join("valid_webp.epub").exists());
+
+    let (convert_logs, convert_done) = drain_events(spawn_batch_worker(
+        vec![valid_epub, corrupt_epub],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Convert(out_dir.clone()),
+    ));
+    assert!(convert_done);
+    assert!(convert_logs.iter().any(|l| l.kind == LogKind::Success && l.text.contains("valid_webp.epub")));
+    assert!(convert_logs.iter().any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
+    assert!(convert_logs.iter().any(|l| l.text.contains("1 out of 2")));
+    assert!(out_dir.join("valid_webp.epub").exists());
 }

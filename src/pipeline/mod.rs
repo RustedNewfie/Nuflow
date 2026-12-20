@@ -15,21 +15,31 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
+pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
+    name.starts_with(['/', '\\'])
+        || has_drive_prefix
+        || name.split(['/', '\\']).any(|p| p == "..")
+}
+
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "book".into());
+    let output = output_dir.join(format!("{stem}_{}.epub", settings.format.output_suffix()));
+    if output == path || output.exists() {
+        bail!("Output exists or matches original: {}", output.display());
+    }
+
     let mut archive = ZipArchive::new(File::open(path)?)?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut names = HashSet::new();
     for i in 0..archive.len() {
         let mut f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
-        let bytes_name = name.as_bytes();
-        let has_drive_prefix =
-            bytes_name.len() >= 2 && bytes_name[0].is_ascii_alphabetic() && bytes_name[1] == b':';
-        if name.starts_with(['/', '\\'])
-            || has_drive_prefix
-            || name.split(['/', '\\']).any(|p| p == "..")
-            || !names.insert(name.clone())
-        {
+        if is_unsafe_zip_entry_path(&name) || !names.insert(name.clone()) {
             bail!("Unsafe/duplicate ZIP entry: {name}");
         }
         let dir = f.is_dir();
@@ -49,10 +59,12 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     let refs = imaging::convert_entries(&mut entries, &mut names, settings, &mut stats)?;
 
     // Rewrite original image names to their new paths across all supported resources.
-    for (name, bytes, dir) in &mut entries {
-        if !*dir && crate::resources::is_text(name) {
-            if let Ok(text) = std::str::from_utf8(bytes) {
-                *bytes = crate::resources::rewrite(name, text, &refs).into_bytes();
+    if !refs.is_empty() {
+        for (name, bytes, dir) in &mut entries {
+            if !*dir && crate::resources::is_text(name) {
+                if let Ok(text) = std::str::from_utf8(bytes) {
+                    *bytes = crate::resources::rewrite(name, text, &refs).into_bytes();
+                }
             }
         }
     }
@@ -115,15 +127,6 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     }
 
     crate::resources::reconcile_manifest(&mut entries, settings.format)?;
-
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "book".into());
-    let output = output_dir.join(format!("{stem}_{}.epub", settings.format.output_suffix()));
-    if output == path || output.exists() {
-        bail!("Output exists or matches original: {}", output.display());
-    }
 
     let tmp = tempfile::Builder::new()
         .prefix(".nuflow-epub-optimizer-")
