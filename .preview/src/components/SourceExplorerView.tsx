@@ -28,7 +28,7 @@ export function SourceExplorerView() {
       <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
         <div className="flex items-center gap-2">
           <FolderCode className="w-4 h-4 text-slate-600" />
-          <h2 className="text-sm font-semibold text-slate-900">Nuflow - EPUB Optimizer v0.10.2</h2>
+          <h2 className="text-sm font-semibold text-slate-900">Nuflow - EPUB Optimizer v0.10.4</h2>
         </div>
         <p className="text-xs text-slate-600">
           Clean root Rust workspace across <span className="font-mono">src/</span> and standalone
