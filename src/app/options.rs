@@ -128,10 +128,7 @@ impl App {
                     });
 
                     if let Err(err) = dim_result {
-                        ui.colored_label(
-                            log_line_color(LogKind::Error, self.theme.is_dark()),
-                            err,
-                        );
+                        ui.colored_label(log_line_color(LogKind::Error, self.theme.is_dark()), err);
                     }
 
                     ui.add_space(6.0);
