@@ -574,7 +574,11 @@ fn asset_hygiene_and_cross_file_version_sync() {
 
     let ico = include_bytes!("../assets/icon.ico");
     assert!(ico.len() > 10_000, "icon.ico should be multi-resolution");
-    assert_eq!(&ico[0..4], &[0, 0, 1, 0], "icon.ico must have valid ICO header");
+    assert_eq!(
+        &ico[0..4],
+        &[0, 0, 1, 0],
+        "icon.ico must have valid ICO header"
+    );
     let ico_count = u16::from_le_bytes([ico[4], ico[5]]);
     assert!(
         ico_count >= 5,
@@ -586,8 +590,10 @@ fn asset_hygiene_and_cross_file_version_sync() {
             .split("[[package]]")
             .find(|blk| blk.contains("name = \"nuflow-epub-optimizer\""))
             .and_then(|blk| {
-                blk.lines()
-                    .find_map(|l| l.strip_prefix("version = \"").and_then(|r| r.strip_suffix('"')))
+                blk.lines().find_map(|l| {
+                    l.strip_prefix("version = \"")
+                        .and_then(|r| r.strip_suffix('"'))
+                })
             });
         assert_eq!(
             root_ver,
@@ -707,8 +713,8 @@ fn compact_console_log_handles_missing_sizes_and_all_optional_counters() {
         assert!(lines[0].text.contains("2 fonts removed"));
         assert!(lines[0].text.contains("3 layout rules removed"));
         assert!(lines[0].text.contains("1 unused removed"));
-        assert!(lines[0].text.contains("4 E-Ink grayscale"));
-        assert!(lines[0].text.contains("6 cleaned"));
+        assert!(lines[0].text.contains("4 grayscale"));
+        assert!(lines[0].text.contains("6 text cleanups"));
     }
 }
 

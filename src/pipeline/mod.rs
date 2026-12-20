@@ -23,9 +23,8 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         let mut f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
         let bytes_name = name.as_bytes();
-        let has_drive_prefix = bytes_name.len() >= 2
-            && bytes_name[0].is_ascii_alphabetic()
-            && bytes_name[1] == b':';
+        let has_drive_prefix =
+            bytes_name.len() >= 2 && bytes_name[0].is_ascii_alphabetic() && bytes_name[1] == b':';
         if name.starts_with(['/', '\\'])
             || has_drive_prefix
             || name.split(['/', '\\']).any(|p| p == "..")

@@ -254,6 +254,6 @@ fn strip_img_alt_and_transform_html_handle_windows_crlf_endings() {
     let (out, counts) = transform_html(&no_alt, settings);
     assert!(out.contains("<p>A&nbsp; fine line</p>"));
     assert!(out.contains("<pre>keep  ﬁ\r\nline</pre>"));
-    assert_eq!(counts.get("HTML: unclosed &nbsp"), Some(&1));
+    assert_eq!(counts.get("HTML: missing entity semicolon"), Some(&1));
     assert_eq!(counts.get("Ligature ﬁ → fi"), Some(&1));
 }

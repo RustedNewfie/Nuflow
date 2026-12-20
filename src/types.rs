@@ -265,7 +265,11 @@ pub fn resolve_settings_path(
             let config_base = non_empty_path(xdg_config_home)
                 .filter(|p| p.is_absolute())
                 .or_else(|| non_empty_path(home).map(|h| h.join(".config")))?;
-            Some(config_base.join("nuflow-epub-optimizer").join("settings.cfg"))
+            Some(
+                config_base
+                    .join("nuflow-epub-optimizer")
+                    .join("settings.cfg"),
+            )
         }
     }
 }

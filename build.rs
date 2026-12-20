@@ -138,10 +138,7 @@ fn find_rc_exe(target_arch: &str) -> Option<PathBuf> {
         let Some(root) = env::var_os(var) else {
             continue;
         };
-        let bin_dir = Path::new(&root)
-            .join("Windows Kits")
-            .join("10")
-            .join("bin");
+        let bin_dir = Path::new(&root).join("Windows Kits").join("10").join("bin");
         let Ok(entries) = fs::read_dir(bin_dir) else {
             continue;
         };
