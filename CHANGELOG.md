@@ -2,6 +2,11 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.3] - 2026-12-20
+
+### Changed
+- Version bump to 0.10.3 (`CFBundleVersion` `30`) after the v0.10.2 release (first with Linux AppImages).
+
 ## [0.10.2] - 2026-12-20
 
 ### Added
