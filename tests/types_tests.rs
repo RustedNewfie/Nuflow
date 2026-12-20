@@ -192,8 +192,15 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
 
 #[test]
 fn resolve_settings_path_macos_windows_and_linux_fallbacks() {
-    let mac = resolve_settings_path("macos", Some(OsStr::new("/Users/ada")), None, None, None, None)
-        .unwrap();
+    let mac = resolve_settings_path(
+        "macos",
+        Some(OsStr::new("/Users/ada")),
+        None,
+        None,
+        None,
+        None,
+    )
+    .unwrap();
     assert_eq!(
         mac,
         Path::new("/Users/ada")
@@ -257,7 +264,14 @@ fn resolve_settings_path_macos_windows_and_linux_fallbacks() {
             .join("settings.cfg")
     );
     assert_eq!(
-        resolve_settings_path("windows", Some(OsStr::new("/home/ada")), None, None, None, None),
+        resolve_settings_path(
+            "windows",
+            Some(OsStr::new("/home/ada")),
+            None,
+            None,
+            None,
+            None
+        ),
         None
     );
 
