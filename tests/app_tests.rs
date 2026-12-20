@@ -865,7 +865,8 @@ fn windows_packaging_iss_languages_and_build_rs_versioninfo_hygiene() {
 
 #[test]
 fn linux_packaging_desktop_entry_and_appimage_script_hygiene() {
-    let desktop = include_str!("../installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop");
+    let desktop =
+        include_str!("../installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop");
     for required_line in [
         "[Desktop Entry]",
         "Type=Application",
