@@ -864,6 +864,53 @@ fn windows_packaging_iss_languages_and_build_rs_versioninfo_hygiene() {
 }
 
 #[test]
+fn linux_packaging_desktop_entry_and_appimage_script_hygiene() {
+    let desktop = include_str!("../installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop");
+    for required_line in [
+        "[Desktop Entry]",
+        "Type=Application",
+        "Name=Nuflow - EPUB Optimizer",
+        "Exec=nuflow-epub-optimizer %F",
+        "Icon=io.github.rustednewfie.nuflow-epub-optimizer",
+        "Terminal=false",
+        "MimeType=application/epub+zip;",
+        "StartupWMClass=io.github.rustednewfie.nuflow-epub-optimizer",
+    ] {
+        assert!(
+            desktop.lines().any(|l| l.trim() == required_line),
+            ".desktop missing required line: {required_line}"
+        );
+    }
+    assert!(
+        desktop
+            .lines()
+            .any(|l| l.starts_with("Categories=") && l.ends_with(';')),
+        ".desktop must define semicolon-terminated Categories"
+    );
+
+    let script = include_str!("../scripts/build-linux.sh");
+    for token in [
+        "x86_64",
+        "aarch64",
+        "APPIMAGE_EXTRACT_AND_RUN=1",
+        "--no-appstream",
+        "Nuflow-${version}-linux-${arch}.AppImage",
+        "sha256sum",
+    ] {
+        assert!(
+            script.contains(token),
+            "scripts/build-linux.sh missing expected token: {token}"
+        );
+    }
+
+    let app_mod = include_str!("../src/app/mod.rs");
+    assert!(
+        app_mod.contains(".with_app_id(\"io.github.rustednewfie.nuflow-epub-optimizer\")"),
+        "src/app/mod.rs should set matching Wayland/X11 app_id"
+    );
+}
+
+#[test]
 fn apply_and_save_settings_io_failure_preserves_state() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg_as_dir = tmp.path().join("settings_dir");

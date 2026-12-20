@@ -36,9 +36,10 @@ export function SourceExplorerView() {
           <span className="font-mono">assets/BitterPro-Bold.ttf</span>,{' '}
           <span className="font-mono">assets/BitterPro-Regular.ttf</span>,{' '}
           <span className="font-mono">assets/DejaVuSans.ttf</span>,{' '}
-          <span className="font-mono">assets/icons/</span> (Lucide Icons), macOS &amp; Windows app icons,{' '}
-          <span className="font-mono">scripts/build-universal.sh</span>, and{' '}
-          <span className="font-mono">scripts/build-windows.ps1</span>.
+          <span className="font-mono">assets/icons/</span> (Lucide Icons), macOS, Windows &amp; Linux app icons,{' '}
+          <span className="font-mono">scripts/build-universal.sh</span>,{' '}
+          <span className="font-mono">scripts/build-windows.ps1</span>, and{' '}
+          <span className="font-mono">scripts/build-linux.sh</span>.
         </p>
 
         {groups.map((groupName) => (

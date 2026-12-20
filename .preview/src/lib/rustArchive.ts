@@ -109,7 +109,9 @@ import iconIcoUrl from '../../../assets/icon.ico?url';
 import dmgBackgroundUrl from '../../../assets/dmg_background.png?url';
 import buildUniversalShRaw from '../../../scripts/build-universal.sh?raw';
 import buildWindowsPs1Raw from '../../../scripts/build-windows.ps1?raw';
+import buildLinuxShRaw from '../../../scripts/build-linux.sh?raw';
 import nuflowIssRaw from '../../../installer/windows/nuflow.iss?raw';
+import nuflowDesktopRaw from '../../../installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop?raw';
 import checkVersionSyncShRaw from '../../../scripts/check-version-sync.sh?raw';
 import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
 import ciWorkflowYmlRaw from '../../../.github/workflows/ci.yml?raw';
@@ -341,7 +343,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '21 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows packaging hygiene, I/O-failure settings save & batch worker tests.',
+    summary: '22 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows & Linux AppImage packaging hygiene, I/O-failure settings save & batch worker tests.',
   },
   {
     path: 'tests/common/mod.rs',
@@ -407,13 +409,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.2 (macOS & Windows 11 support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 114 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.2 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 115 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
     group: 'Manifest & Docs',
     content: userGuideMdRaw,
-    summary: 'Detailed end-user guide: macOS & Windows 11 installation, scrollable queue, image formats, cleanups, tooltips, Settings, and validation.',
+    summary: 'Detailed end-user guide: macOS, Windows 11 & Linux AppImage installation, scrollable queue, image formats, cleanups, tooltips, Settings, and validation.',
   },
   {
     path: 'CHANGELOG.md',
@@ -431,7 +433,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS & Windows 11 support, Inno Setup installer, CI/release workflows, and 114 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 115 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
@@ -452,10 +454,22 @@ export const RUST_FILES: RustFileEntry[] = [
     summary: 'Inno Setup 6 script defining the standard Windows 11 x64 setup installer (21 languages, LZMA2/max, per-user or all-users).',
   },
   {
+    path: 'scripts/build-linux.sh',
+    group: 'Manifest & Docs',
+    content: buildLinuxShRaw,
+    summary: 'Linux AppImage builder (x86_64 & aarch64) staging AppRun, .desktop, and assets/icon.png via appimagetool.',
+  },
+  {
+    path: 'installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop',
+    group: 'Manifest & Docs',
+    content: nuflowDesktopRaw,
+    summary: 'Freedesktop .desktop launcher entry for Linux AppImage desktop integration and EPUB MIME association.',
+  },
+  {
     path: 'scripts/check-version-sync.sh',
     group: 'Manifest & Docs',
     content: checkVersionSyncShRaw,
-    summary: 'Cross-file version sync (Cargo, lockfiles, package.json, nuflow.iss, docs) and Windows/asset presence guard run in CI.',
+    summary: 'Cross-file version sync (Cargo, lockfiles, package.json, nuflow.iss, docs) and Windows/Linux asset presence guard run in CI.',
   },
   {
     path: 'scripts/generate-corpus.py',
@@ -467,13 +481,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: '.github/workflows/ci.yml',
     group: 'Manifest & Docs',
     content: ciWorkflowYmlRaw,
-    summary: 'GitHub Actions CI running macOS & Windows Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
+    summary: 'GitHub Actions CI running macOS, Windows & Linux (x86_64/aarch64) Rust fmt/check/test/clippy, script checks, version sync, and web preview lint/build.',
   },
   {
     path: '.github/workflows/release.yml',
     group: 'Manifest & Docs',
     content: releaseWorkflowYmlRaw,
-    summary: '4-job on-demand GitHub Release workflow packaging 3 macOS DMGs + Windows Setup .exe + portable ZIP + unified SHA256SUMS.txt.',
+    summary: 'On-demand GitHub Release workflow packaging 3 macOS DMGs + Windows Setup .exe + portable ZIP + 2 Linux AppImages + unified SHA256SUMS.txt.',
   },
   {
     path: 'tests/corpus/CORPUS.md',

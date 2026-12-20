@@ -566,6 +566,7 @@ impl eframe::App for App {
 pub fn run() -> eframe::Result<()> {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
+            .with_app_id("io.github.rustednewfie.nuflow-epub-optimizer")
             .with_inner_size([960., 800.])
             .with_icon(load_app_icon_data())
             .with_drag_and_drop(true),

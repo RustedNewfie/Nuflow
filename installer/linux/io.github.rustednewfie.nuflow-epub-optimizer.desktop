@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Nuflow - EPUB Optimizer
+GenericName=EPUB Optimizer
+Comment=Batch-optimize EPUB images, strip embedded fonts, and clean XHTML/CSS for e-readers
+Exec=nuflow-epub-optimizer %F
+Icon=io.github.rustednewfie.nuflow-epub-optimizer
+Terminal=false
+Categories=Office;Publishing;Utility;
+MimeType=application/epub+zip;
+StartupNotify=true
+StartupWMClass=io.github.rustednewfie.nuflow-epub-optimizer

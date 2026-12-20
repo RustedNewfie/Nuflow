@@ -31,9 +31,14 @@ check_contains "SKILL.md" "$cargo_ver" "SKILL.md version reference"
 check_contains "CHANGELOG.md" "## [$cargo_ver]" "CHANGELOG.md release heading"
 check_contains "installer/windows/nuflow.iss" "#define AppVersion \"$cargo_ver\"" "Inno Setup fallback AppVersion"
 
-for required in "build.rs" "assets/icon.ico" "scripts/build-windows.ps1"; do
+for required in \
+  "build.rs" \
+  "assets/icon.ico" \
+  "scripts/build-windows.ps1" \
+  "scripts/build-linux.sh" \
+  "installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop"; do
   if [[ ! -f "$required" ]]; then
-    echo "ERROR: Missing required Windows packaging file: $required" >&2
+    echo "ERROR: Missing required packaging file: $required" >&2
     fail=1
   fi
 done

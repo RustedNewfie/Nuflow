@@ -4,8 +4,15 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.10.2] - 2026-12-20
 
+### Added
+- **Linux (`x86_64` & `aarch64`) AppImage desktop release support:**
+  - `src/app/mod.rs`: added `.with_app_id("io.github.rustednewfie.nuflow-epub-optimizer")` to `ViewportBuilder` for Wayland/X11 `.desktop` matching and taskbar icon integration.
+  - `installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop` & `scripts/build-linux.sh`: added Freedesktop `.desktop` launcher entry (`MimeType=application/epub+zip`) and AppImage packaging script staging `AppRun`, `.desktop`, `assets/icon.png`, and docs via `AppImage/appimagetool` (`APPIMAGE_EXTRACT_AND_RUN=1 --no-appstream`) to produce `Nuflow-0.10.2-linux-x86_64.AppImage` / `Nuflow-0.10.2-linux-aarch64.AppImage` plus `.sha256` checksums.
+  - `.github/workflows/ci.yml` & `.github/workflows/release.yml`: added native `ubuntu-22.04` (`x86_64`) and `ubuntu-22.04-arm` (`aarch64`) CI (`rust-linux` with `libgtk-3-dev` + `desktop-file-validate`) and release (`build-linux`) matrix jobs publishing both `.AppImage` artifacts and unified `SHA256SUMS.txt` checksums.
+  - `scripts/check-version-sync.sh` & `tests/app_tests.rs`: guarded `scripts/build-linux.sh` and the Linux `.desktop` file, and added `linux_packaging_desktop_entry_and_appimage_script_hygiene` (**115 tests total**).
+
 ### Changed
-- **Version bump to `0.10.2` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.10.1` to `0.10.2` (`CFBundleVersion` `29`), updated macOS DMG and Windows installer/portable artifact references (`Nuflow-0.10.2-*`), regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.2`), updated all 4 `.md` files, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.2-src.zip`).
+- **Version bump to `0.10.2` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.10.1` to `0.10.2` (`CFBundleVersion` `29`), updated macOS DMG, Windows installer/portable, and Linux AppImage artifact references (`Nuflow-0.10.2-*`), regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.2`), updated all 4 `.md` files, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.2-src.zip`).
 
 ### Fixed
 - **Snapshot merge deduplication:** removed duplicated definitions introduced during an external session merge in `src/app/theme.rs` (`render_app_icon`), `src/resources.rs` (`is_opf_file` and HTML/XML comment helpers), `tests/css_cleanup_tests.rs` (keeping **14** tests), `tests/resources_tests.rs` (keeping **20** tests), and `SKILL.md`.
