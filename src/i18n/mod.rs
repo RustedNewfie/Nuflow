@@ -371,7 +371,7 @@ pub fn parse_utf16_multi_sz(buf: &[u16]) -> Vec<String> {
     for (idx, &ch) in buf.iter().enumerate() {
         if ch == 0 {
             if idx == start {
-                break;
+                return out;
             }
             let s = String::from_utf16_lossy(&buf[start..idx]);
             if !s.trim().is_empty() {
