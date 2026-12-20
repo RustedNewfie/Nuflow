@@ -2,6 +2,11 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.4] - 2026-12-20
+
+### Changed
+- Version bump to 0.10.4 (`CFBundleVersion` `31`) after the v0.10.3 release (new app icon, README aligned with Nufolio), synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, docs, and `.preview/` (preview references updated from `v0.10.2`).
+
 ## [0.10.3] - 2026-12-20
 
 ### Changed
