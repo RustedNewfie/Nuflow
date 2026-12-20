@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 11/10** desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.10.1`), a native **macOS & Windows 11/10** desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
@@ -33,17 +33,17 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 1
 ## 2. Installation & Launching (macOS & Windows)
 
 ### macOS — Option A: Pre-Built `.dmg` Installer
-1. Download the `.dmg` matching your Mac (`Nuflow-0.10.0-universal.dmg`, `Nuflow-0.10.0-apple-silicon.dmg`, or `Nuflow-0.10.0-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
+1. Download the `.dmg` matching your Mac (`Nuflow-0.10.1-universal.dmg`, `Nuflow-0.10.1-apple-silicon.dmg`, or `Nuflow-0.10.1-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
 2. Optional checksum verification in Terminal:
    ```sh
-   shasum -a 256 -c Nuflow-0.10.0-universal.dmg.sha256
+   shasum -a 256 -c Nuflow-0.10.1-universal.dmg.sha256
    ```
-3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.10.0`) and drag `Nuflow.app` across the arrow into the `Applications` box.
+3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.10.1`) and drag `Nuflow.app` across the arrow into the `Applications` box.
 4. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
 
 ### macOS — Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.10.0-universal.dmg`, `Nuflow-0.10.0-apple-silicon.dmg`, `Nuflow-0.10.0-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.10.1-universal.dmg`, `Nuflow-0.10.1-apple-silicon.dmg`, `Nuflow-0.10.1-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
    cd Nuflow
@@ -56,16 +56,16 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 1
    ```
 
 ### Windows 11 / 10 (x64) — Option A: Standard Setup `.exe` Installer
-1. Download `Nuflow-0.10.0-windows-x64-setup.exe` from GitHub Releases (along with `Nuflow-0.10.0-windows-x64-setup.exe.sha256` or `SHA256SUMS.txt`).
+1. Download `Nuflow-0.10.1-windows-x64-setup.exe` from GitHub Releases (along with `Nuflow-0.10.1-windows-x64-setup.exe.sha256` or `SHA256SUMS.txt`).
 2. Optional checksum verification in PowerShell:
    ```powershell
-   Get-FileHash .\Nuflow-0.10.0-windows-x64-setup.exe -Algorithm SHA256
+   Get-FileHash .\Nuflow-0.10.1-windows-x64-setup.exe -Algorithm SHA256
    ```
 3. Run the installer (Inno Setup 6 wizard supporting 21 languages). By default it installs per-user without requiring Administrator rights; you can also choose all-users install if prompted.
 4. Because the Windows binary is unsigned, **Windows SmartScreen** may show a prompt on first launch — click **More info** → **Run anyway**.
 
 ### Windows 11 / 10 (x64) — Option B: Portable `.zip`
-1. Download `Nuflow-0.10.0-windows-x64-portable.zip` and verify its SHA-256 checksum with `Get-FileHash` if desired.
+1. Download `Nuflow-0.10.1-windows-x64-portable.zip` and verify its SHA-256 checksum with `Get-FileHash` if desired.
 2. Extract the archive anywhere and launch `nuflow-epub-optimizer.exe` directly (no installation required).
 
 ### Windows 11 / 10 (x64) — Option C: Building from Source
@@ -74,7 +74,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.0`), a native **macOS & Windows 1
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    ```
-   This outputs `dist\Nuflow-0.10.0-windows-x64-setup.exe`, `dist\Nuflow-0.10.0-windows-x64-portable.zip`, `.sha256` files, and `SHA256SUMS-windows.txt`.
+   This outputs `dist\Nuflow-0.10.1-windows-x64-setup.exe`, `dist\Nuflow-0.10.1-windows-x64-portable.zip`, `.sha256` files, and `SHA256SUMS-windows.txt`.
 
 ---
 

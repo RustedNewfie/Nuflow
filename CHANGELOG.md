@@ -2,6 +2,16 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.1] - 2026-12-20
+
+### Changed
+- **Version bump to `0.10.1` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.10.0` to `0.10.1` (`CFBundleVersion` `28`), updated macOS DMG and Windows installer/portable artifact references (`Nuflow-0.10.1-*`), regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.1`), updated all 4 `.md` files, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.1-src.zip`).
+
+### Fixed
+- **Documentation & release-notes alignment:** moved the PR #17 `### Fixed` block above `---` in `CHANGELOG.md` so `.github/workflows/release.yml` includes it in extracted release notes; corrected the documented Windows `settings.cfg` directory to `io.github.rustednewfie.nuflow-epub-optimizer` (matching `src/types.rs`); synced the Inno Setup 6 `[Languages]` count across docs and `.preview/` to **21** languages (matching `installer/windows/nuflow.iss`).
+
+---
+
 ## [0.10.0] - 2026-12-19
 
 ### Added

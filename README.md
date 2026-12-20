@@ -2,7 +2,7 @@
 
 A native **macOS & Windows 11/10** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals.
 
-> **v0.10.0 release status:** `v0.10.0` adds native **Windows 11/10 x64** support (console-free GUI subsystem, multi-res `assets/icon.ico` + `build.rs` metadata, `%APPDATA%` prefs, Win32 locale detection, backslash/drive-letter ZIP traversal guards), an **Inno Setup 6 `.exe` installer** + portable `.zip` (`installer/windows/nuflow.iss`, `scripts/build-windows.ps1`), multi-platform CI (`rust-windows` alongside `rust-macos` and `preview-web`), a 4-job release workflow (`.github/workflows/release.yml`, producing 3 ad-hoc signed macOS DMGs + Windows Setup `.exe` + portable `.zip` + unified `SHA256SUMS.txt`), **103 standalone integration tests**, regenerated `assets/dmg_background.png` (`v0.10.0`), and synced `Cargo.lock`/`package-lock.json`/`CFBundleVersion` `27`. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.10.1 release status:** Patch release building on `v0.10.0` (native **Windows 11/10 x64** + macOS support, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI, 4-job release workflow, **103 standalone integration tests**). Synchronizes version `0.10.1` (`CFBundleVersion` `28`) across manifests, lockfiles, `installer/windows/nuflow.iss`, regenerated `assets/dmg_background.png` (`v0.10.1`), docs, and `.preview/`, and includes documentation/release-notes fixes (correct Windows `settings.cfg` folder, PR #17 `### Fixed` block moved above `---` in `CHANGELOG.md`, and 21 Inno Setup languages). See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -64,16 +64,16 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.10.0-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.10.0-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.10.0-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.10.1-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.10.1-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.10.1-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.10.0`).
+The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.10.1`).
 
 ### Windows 11 / 10 (x64)
 - **Windows 11 or 10 (x64)** with **Visual Studio Build Tools** ("Desktop development with C++", provides `rc.exe` for `build.rs`)
@@ -84,7 +84,7 @@ The script reads the version dynamically from `Cargo.toml` and packages native U
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 ```
 
-This builds `nuflow-epub-optimizer.exe` (`--release --locked`, GUI subsystem, embedded `assets/icon.ico` + `VERSIONINFO`), creates `dist\Nuflow-0.10.0-windows-x64-portable.zip`, runs `ISCC.exe` against `installer/windows/nuflow.iss` to produce `dist\Nuflow-0.10.0-windows-x64-setup.exe`, and writes lowercase `.sha256` files plus `SHA256SUMS-windows.txt`.
+This builds `nuflow-epub-optimizer.exe` (`--release --locked`, GUI subsystem, embedded `assets/icon.ico` + `VERSIONINFO`), creates `dist\Nuflow-0.10.1-windows-x64-portable.zip`, runs `ISCC.exe` against `installer/windows/nuflow.iss` to produce `dist\Nuflow-0.10.1-windows-x64-setup.exe`, and writes lowercase `.sha256` files plus `SHA256SUMS-windows.txt`.
 
 ## Unit and regression tests
 
@@ -104,7 +104,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `
 
 For on-demand GitHub Releases, `.github/workflows/release.yml` (**Actions → Release (macOS & Windows) → Run workflow**, with optional `draft` / `prerelease` flags, or pushing a matching `v<version>` tag) runs a 4-job pipeline (`validate` → parallel `build-macos` + `build-windows` → `publish-release`), packaging all three **ad-hoc signed** macOS installers (`Nuflow-<version>-universal.dmg`, `Nuflow-<version>-apple-silicon.dmg`, `Nuflow-<version>-intel.dmg`), the **Windows x64 Inno Setup installer** (`Nuflow-<version>-windows-x64-setup.exe`), and the **Windows x64 portable archive** (`Nuflow-<version>-windows-x64-portable.zip`), generating unified `SHA256SUMS.txt` and per-file `*.sha256` checksums, and attaching all assets to the GitHub Release alongside extracted `CHANGELOG.md` notes plus Gatekeeper & SmartScreen install instructions.
 
-Run checks locally before creating release `v0.10.0`:
+Run checks locally before creating release `v0.10.1`:
 
 ```sh
 cargo fmt --check
@@ -156,7 +156,7 @@ Nuflow/
 │   ├── BitterPro-Regular.ttf       # Primary E-Ink slab-serif UI font (bundled, SIL OFL 1.1)
 │   ├── DejaVuSans.ttf              # Secondary Unicode fallback & monospace UI font (bundled)
 │   ├── FONT-LICENSE.txt            # Bitter Pro (SIL OFL 1.1) & Bitstream Vera / DejaVu license
-│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.10.0)
+│   ├── dmg_background.png          # Monochrome E-Ink macOS DMG installer background (660x440, v0.10.1)
 │   ├── icon.ico                    # Multi-res Windows icon (256/128/64/48/32/24/16 px, embedded via build.rs)
 │   └── icon.png                    # Default macOS bundle & window icon (Line-Art Squircle, 512x512)
 ├── installer/

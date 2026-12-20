@@ -32,7 +32,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
             />
             <div>
               <h3 className="text-sm font-bold text-slate-900">Nuflow - EPUB Optimizer</h3>
-              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.10.0 (MIT License)</p>
+              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.10.1 (MIT License)</p>
               <p className="text-xs text-slate-600 mt-1">
                 Native macOS &amp; Windows Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.
               </p>
