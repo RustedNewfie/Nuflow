@@ -7,6 +7,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ### Changed
 - Version bump to 0.10.3 (`CFBundleVersion` `30`) after the v0.10.2 release (first with Linux AppImages).
 - **New app icon:** monochrome woodcut Newfoundland dog squashing a book like a press (modeled on the author's own dog), replacing `assets/icon.png` and the 7-resolution Windows `assets/icon.ico`; part of a matching icon pair with Nufolio.
+- README: aligned structure and tone with the companion [Nufolio](https://github.com/RustedNewfie/Nufolio) README (sister-project link in the intro, new `## Documentation` section); no information removed.
 
 ## [0.10.2] - 2026-12-20
 
