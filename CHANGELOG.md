@@ -32,6 +32,9 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ---
 
+### Fixed
+- **CI green on macOS + Windows (PR #17):** switched the eframe renderer from the default `wgpu` to `glow` (OpenGL) because `wgpu-hal` fails to compile on Windows with two `windows` crate versions (0.58/0.62) in `Cargo.lock`; fixed `parse_utf16_multi_sz` appending a trailing NUL string to the Windows locale list; POSIX-absolute `XDG_CONFIG_HOME` paths are now treated as absolute on any host; `cargo fmt` applied across the 0.10.0 code; stale test expectations updated after log-label renames.
+
 ## [0.9.17] - 2026-12-19
 
 ### Changed
