@@ -496,7 +496,10 @@ fn validate_accepts_uppercase_content_opf_and_skips_revalidating_it_as_xhtml() {
     zip.start_file("OEBPS/CONTENT.OPF", opts).unwrap();
     zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
     zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-    zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#).unwrap();
+    zip.write_all(
+        br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#,
+    )
+    .unwrap();
     zip.start_file("OEBPS/img/a.png", opts).unwrap();
     zip.write_all(&img).unwrap();
     zip.finish().unwrap();

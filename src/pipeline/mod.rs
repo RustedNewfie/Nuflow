@@ -18,9 +18,7 @@ use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
-    name.starts_with(['/', '\\'])
-        || has_drive_prefix
-        || name.split(['/', '\\']).any(|p| p == "..")
+    name.starts_with(['/', '\\']) || has_drive_prefix || name.split(['/', '\\']).any(|p| p == "..")
 }
 
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {

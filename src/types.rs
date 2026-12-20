@@ -100,7 +100,7 @@ impl Default for Settings {
     }
 }
 
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Stats {
     pub images: usize,
     pub resized: usize,
