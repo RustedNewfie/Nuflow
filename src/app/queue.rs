@@ -70,13 +70,9 @@ impl App {
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(
-                            egui::RichText::new(format!(
-                                "{} {}",
-                                self.files.len(),
-                                tr.queued_suffix
-                            ))
-                            .family(egui::FontFamily::Name("BitterBold".into()))
-                            .size(12.0),
+                            egui::RichText::new(format!("{} {}", self.files.len(), tr.queued_suffix))
+                                .family(egui::FontFamily::Name("BitterBold".into()))
+                                .size(12.0),
                         ));
                     });
                 });

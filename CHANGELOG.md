@@ -2,6 +2,16 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.2] - 2026-12-20
+
+### Changed
+- **Version bump to `0.10.2` (`Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs & `.preview/`):** bumped version from `0.10.1` to `0.10.2` (`CFBundleVersion` `29`), updated macOS DMG and Windows installer/portable artifact references (`Nuflow-0.10.2-*`), regenerated `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.2`), updated all 4 `.md` files, and updated `.preview/` (`nuflow-epub-optimizer-v0.10.2-src.zip`).
+
+### Fixed
+- **Snapshot merge deduplication:** removed duplicated definitions introduced during an external session merge in `src/app/theme.rs` (`render_app_icon`), `src/resources.rs` (`is_opf_file` and HTML/XML comment helpers), `tests/css_cleanup_tests.rs` (keeping **14** tests), `tests/resources_tests.rs` (keeping **20** tests), and `SKILL.md`.
+
+---
+
 ## [0.10.1] - 2026-12-20
 
 ### Changed

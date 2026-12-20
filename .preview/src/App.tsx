@@ -58,7 +58,7 @@ export default function App() {
               className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <Download className="w-3.5 h-3.5" />
-              <span>Download Rust Source (v0.10.1)</span>
+              <span>Download Rust Source (v0.10.2)</span>
             </button>
           </div>
         </div>
@@ -71,7 +71,7 @@ export default function App() {
       <footer className="border-t border-slate-200 bg-white">
         <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
           <div className="flex items-center gap-2">
-            <span>Nuflow - EPUB Optimizer v0.10.1</span>
+            <span>Nuflow - EPUB Optimizer v0.10.2</span>
             <span aria-hidden="true">·</span>
             <a
               href="https://RustedNewfie.github.io"

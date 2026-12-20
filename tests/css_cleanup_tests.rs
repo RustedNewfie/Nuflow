@@ -567,7 +567,8 @@ fn fonts_and_layout_handle_css_comments_and_escaped_quotes_safely() {
     assert!(css.contains("font-family: serif;"));
     assert!(css.contains(".keep { line-height: 1.5; }"));
 
-    let layout_css = r#".note::before { /* } */ content: "\"}"; display: flex; color: #111; } .ok { margin: 0; }"#;
+    let layout_css =
+        r#".note::before { /* } */ content: "\"}"; display: flex; color: #111; } .ok { margin: 0; }"#;
     let (cleaned, removed) = strip_unsupported_layout_css(layout_css, false);
     assert_eq!(removed, 1);
     assert!(!cleaned.contains("display: flex"));
