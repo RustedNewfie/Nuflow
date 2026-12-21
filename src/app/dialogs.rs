@@ -245,6 +245,24 @@ impl App {
                     }
                 });
 
+                ui.add_space(8.0);
+                ui.separator();
+                ui.horizontal(|ui| {
+                    draw_icon(ui, self.icons.as_ref().map(|i| &i.folder), 17.0);
+                    ui.heading(self.lang.settings_output_heading());
+                });
+                ui.add_space(4.0);
+                if ui
+                    .checkbox(
+                        &mut self.settings_append_format_suffix,
+                        self.lang.chk_append_format_suffix(),
+                    )
+                    .on_hover_text(self.lang.tooltip_append_format_suffix())
+                    .changed()
+                {
+                    self.settings_status = None;
+                }
+
                 ui.add_space(6.0);
                 let live_check = types::validate_dimensions_localized(
                     &self.settings_width,
@@ -306,6 +324,8 @@ impl App {
                         );
                         let prev_settings_theme = self.settings_theme;
                         let prev_user_defined = self.settings_user_defined;
+                        let prev_append_suffix =
+                            std::mem::replace(&mut self.settings_append_format_suffix, true);
                         self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
                         if matches!(&self.settings_status, Some((true, _))) {
                             if self.theme != prev_theme {
@@ -319,6 +339,7 @@ impl App {
                             self.settings_height = prev_height;
                             self.settings_theme = prev_settings_theme;
                             self.settings_user_defined = prev_user_defined;
+                            self.settings_append_format_suffix = prev_append_suffix;
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

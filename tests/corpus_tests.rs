@@ -123,6 +123,7 @@ fn test_corpus_process_and_validate_all_44_languages() {
         duplicates: true,
         unused: true,
         grayscale: false,
+        append_format_suffix: true,
     };
 
     for (i, &lang) in ALL_LANGUAGES.iter().enumerate() {

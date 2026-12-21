@@ -264,6 +264,7 @@ export function EInkShowcaseView() {
   const [defaultWidth, setDefaultWidth] = useState<string>('800');
   const [defaultHeight, setDefaultHeight] = useState<string>('1280');
   const [defaultPresetId, setDefaultPresetId] = useState<string>('default');
+  const [appendFormatSuffix, setAppendFormatSuffix] = useState<boolean>(true);
 
   const inputClass = `w-16 px-1.5 py-0.5 text-xs font-mono border ${
     theme === 'light'
@@ -771,6 +772,22 @@ export function EInkShowcaseView() {
                         Inverted Dark (#000000)
                       </button>
                     </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-current">
+                    <p className="text-xs font-bold uppercase tracking-wider">Output Filenames</p>
+                    <label
+                      className="flex items-start gap-2 text-xs cursor-pointer"
+                      title="Adds _jpeg, _webp, or _png to converted filenames. Turn off to keep original filenames (originals and existing files are never overwritten)."
+                    >
+                      <input
+                        type="checkbox"
+                        checked={appendFormatSuffix}
+                        onChange={(e) => setAppendFormatSuffix(e.target.checked)}
+                        className="mt-0.5 accent-current cursor-pointer"
+                      />
+                      <span>Append format suffix (_jpeg, _webp, _png)</span>
+                    </label>
                   </div>
 
                   <div className="pt-2 border-t border-current flex justify-end gap-2">

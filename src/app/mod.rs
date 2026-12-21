@@ -60,8 +60,10 @@ pub struct App {
     pub settings_user_defined: bool,
     pub settings_lang: i18n::Language,
     pub settings_theme: types::AppTheme,
+    pub settings_append_format_suffix: bool,
     pub settings_status: Option<(bool, String)>,
     pub theme: types::AppTheme,
+    pub append_format_suffix: bool,
     icons: Option<AppIcons>,
     app_icon_texture: Option<egui::TextureHandle>,
     #[cfg(target_os = "macos")]
@@ -114,8 +116,10 @@ impl Default for App {
             .is_none(),
             settings_lang: lang,
             settings_theme: theme,
+            settings_append_format_suffix: prefs.append_format_suffix,
             settings_status: None,
             theme,
+            append_format_suffix: prefs.append_format_suffix,
             icons: None,
             app_icon_texture: None,
             #[cfg(target_os = "macos")]
@@ -278,6 +282,7 @@ impl App {
             duplicates: self.duplicates,
             unused: self.unused,
             grayscale: self.grayscale,
+            append_format_suffix: self.append_format_suffix,
         }
     }
 
@@ -299,6 +304,7 @@ impl App {
             types::match_reader_preset(&self.settings_width, &self.settings_height).is_none();
         self.settings_lang = self.lang;
         self.settings_theme = self.theme;
+        self.settings_append_format_suffix = self.append_format_suffix;
         self.settings_status = None;
         self.show_settings = true;
     }
@@ -318,6 +324,7 @@ impl App {
                 &self.settings_height,
                 lang_override,
                 Some(target_theme),
+                self.settings_append_format_suffix,
                 active_tr,
             ),
             None => types::save_prefs(
@@ -325,6 +332,7 @@ impl App {
                 &self.settings_height,
                 lang_override,
                 Some(target_theme),
+                self.settings_append_format_suffix,
                 active_tr,
             ),
         };
@@ -344,6 +352,8 @@ impl App {
                 let resolved_theme = prefs.theme.unwrap_or_default();
                 self.theme = resolved_theme;
                 self.settings_theme = resolved_theme;
+                self.append_format_suffix = prefs.append_format_suffix;
+                self.settings_append_format_suffix = prefs.append_format_suffix;
                 let tr = resolved_lang.tr();
                 self.settings_status = Some((
                     true,

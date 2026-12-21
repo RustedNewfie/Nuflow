@@ -26,7 +26,12 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_else(|| "book".into());
-    let output = output_dir.join(format!("{stem}_{}.epub", settings.format.output_suffix()));
+    let output_name = if settings.append_format_suffix {
+        format!("{stem}_{}.epub", settings.format.output_suffix())
+    } else {
+        format!("{stem}.epub")
+    };
+    let output = output_dir.join(output_name);
     if output == path || output.exists() {
         bail!("Output exists or matches original: {}", output.display());
     }

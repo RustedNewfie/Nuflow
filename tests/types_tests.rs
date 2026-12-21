@@ -45,13 +45,29 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
 
     assert_eq!(load_saved_prefs_from(&cfg_path), AppPrefs::default());
 
-    let err_low_w =
-        save_prefs_to(&cfg_path, "239", "1280", Some(Language::Pl), None, pl_tr).unwrap_err();
+    let err_low_w = save_prefs_to(
+        &cfg_path,
+        "239",
+        "1280",
+        Some(Language::Pl),
+        None,
+        true,
+        pl_tr,
+    )
+    .unwrap_err();
     assert!(err_low_w.contains("240–4,320"));
     assert!(!cfg_path.exists());
 
-    let err_high_h =
-        save_prefs_to(&cfg_path, "800", "7681", Some(Language::Pl), None, pl_tr).unwrap_err();
+    let err_high_h = save_prefs_to(
+        &cfg_path,
+        "800",
+        "7681",
+        Some(Language::Pl),
+        None,
+        true,
+        pl_tr,
+    )
+    .unwrap_err();
     assert!(err_high_h.contains("320–7,680"));
     assert!(!cfg_path.exists());
 
@@ -61,6 +77,7 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
         "1448",
         Some(Language::Pl),
         Some(AppTheme::Dark),
+        false,
         pl_tr,
     )
     .unwrap();
@@ -71,6 +88,7 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
             default_height: 1448,
             language: Some(Language::Pl),
             theme: Some(AppTheme::Dark),
+            append_format_suffix: false,
         }
     );
     assert_eq!(load_saved_prefs_from(&cfg_path), saved);
@@ -78,7 +96,7 @@ fn saved_prefs_persist_dimensions_and_language_and_reject_invalid_values() {
     // Corrupted or out-of-range dimensions and unknown/legacy options must fall back safely
     std::fs::write(
         &cfg_path,
-        "default_width=100\ndefault_height=9000\nlanguage=zz\ntheme=invalid\napp_icon=nope\n",
+        "default_width=100\ndefault_height=9000\nlanguage=zz\ntheme=invalid\nappend_format_suffix=invalid\napp_icon=nope\n",
     )
     .unwrap();
     assert_eq!(load_saved_prefs_from(&cfg_path), AppPrefs::default());
@@ -152,6 +170,7 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
     assert!(!defaults.duplicates);
     assert!(!defaults.unused);
     assert!(!defaults.grayscale);
+    assert!(defaults.append_format_suffix);
 
     let mut stats = Stats::default();
     assert_eq!(stats.report(), "No selected text issues found");
@@ -180,6 +199,7 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
             default_height: 1280,
             language: Some(Language::De),
             theme: Some(AppTheme::Dark),
+            append_format_suffix: true,
         }
     );
 
@@ -335,6 +355,7 @@ fn settings_crlf_and_remove_unused_css_default_false() {
             default_height: 1448,
             language: Some(Language::Pl),
             theme: Some(AppTheme::Dark),
+            append_format_suffix: true,
         }
     );
 }

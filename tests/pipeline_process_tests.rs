@@ -441,6 +441,36 @@ fn process_rejects_corrupt_zip_missing_opf_and_preserves_existing_output() {
 }
 
 #[test]
+fn process_without_format_suffix_uses_plain_stem_and_refuses_overwrite() {
+    let tmp = tempfile::tempdir().unwrap();
+    let in_dir = tmp.path().join("in");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&in_dir).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    let src = in_dir.join("novel.epub");
+    build_synthetic_epub(&src);
+    let orig_bytes = std::fs::read(&src).unwrap();
+
+    let settings = Settings {
+        append_format_suffix: false,
+        ..Settings::default()
+    };
+
+    // 1. Different output directory writes plain `{stem}.epub` without format suffix
+    let (dst, _stats) = process(&src, settings, &out_dir).unwrap();
+    assert_eq!(dst.file_name().and_then(|s| s.to_str()), Some("novel.epub"));
+    assert!(dst.exists());
+    assert!(!out_dir.join("novel_jpeg.epub").exists());
+    validate(&dst, settings.format).unwrap();
+
+    // 2. Same directory must refuse to overwrite the original EPUB
+    let err = process(&src, settings, &in_dir).unwrap_err();
+    assert!(err.to_string().contains("Output exists"));
+    assert_eq!(std::fs::read(&src).unwrap(), orig_bytes);
+}
+
+#[test]
 fn process_converts_animated_gif_preserving_first_frame() {
     // Valid 2x2 2-frame animated GIF89a: frame 0 solid red (255,0,0), frame 1 solid blue (0,0,255)
     let animated_gif: &[u8] = &[

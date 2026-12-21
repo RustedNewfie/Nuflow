@@ -370,6 +370,7 @@ pub struct Settings {
     pub duplicates: bool,
     pub unused: bool,
     pub grayscale: bool,
+    pub append_format_suffix: bool,
 }
 
 impl Default for Settings {
@@ -388,6 +389,7 @@ impl Default for Settings {
             duplicates: false,
             unused: false,
             grayscale: false,
+            append_format_suffix: true,
         }
     }
 }
@@ -470,6 +472,7 @@ pub struct AppPrefs {
     pub default_height: u32,
     pub language: Option<Language>,
     pub theme: Option<AppTheme>,
+    pub append_format_suffix: bool,
 }
 
 impl Default for AppPrefs {
@@ -479,6 +482,7 @@ impl Default for AppPrefs {
             default_height: DEFAULT_MAX_HEIGHT,
             language: None,
             theme: None,
+            append_format_suffix: true,
         }
     }
 }
@@ -590,6 +594,7 @@ pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
     let mut h_str = None;
     let mut lang = None;
     let mut theme = None;
+    let mut append_format_suffix = true;
     for line in content.lines() {
         let Some((k, v)) = line.split_once('=') else {
             continue;
@@ -599,6 +604,13 @@ pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
             "default_height" => h_str = Some(v.trim()),
             "language" => lang = Language::from_locale(v.trim()),
             "theme" => theme = AppTheme::from_key(v.trim()),
+            "append_format_suffix" => {
+                append_format_suffix = match v.trim().to_ascii_lowercase().as_str() {
+                    "false" | "0" | "no" | "off" => false,
+                    "true" | "1" | "yes" | "on" => true,
+                    _ => true,
+                };
+            }
             _ => {}
         }
     }
@@ -612,6 +624,7 @@ pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
         default_height,
         language: lang,
         theme,
+        append_format_suffix,
     }
 }
 
@@ -621,13 +634,16 @@ pub fn save_prefs_to(
     height_input: &str,
     language: Option<Language>,
     theme: Option<AppTheme>,
+    append_format_suffix: bool,
     tr: &Translations,
 ) -> Result<AppPrefs, String> {
     let (w, h) = validate_dimensions_localized(width_input, height_input, tr)?;
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
     }
-    let mut body = format!("default_width={w}\ndefault_height={h}\n");
+    let mut body = format!(
+        "default_width={w}\ndefault_height={h}\nappend_format_suffix={append_format_suffix}\n"
+    );
     if let Some(lang) = language {
         body.push_str(&format!("language={}\n", lang.code()));
     }
@@ -640,6 +656,7 @@ pub fn save_prefs_to(
         default_height: h,
         language,
         theme,
+        append_format_suffix,
     })
 }
 
@@ -655,8 +672,17 @@ pub fn save_prefs(
     height_input: &str,
     language: Option<Language>,
     theme: Option<AppTheme>,
+    append_format_suffix: bool,
     tr: &Translations,
 ) -> Result<AppPrefs, String> {
     let path = default_settings_path().ok_or_else(|| tr.msg_save_failed.to_string())?;
-    save_prefs_to(&path, width_input, height_input, language, theme, tr)
+    save_prefs_to(
+        &path,
+        width_input,
+        height_input,
+        language,
+        theme,
+        append_format_suffix,
+        tr,
+    )
 }

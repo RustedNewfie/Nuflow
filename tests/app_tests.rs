@@ -70,6 +70,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
     app.settings_height = "1448".into();
     app.settings_lang = i18n::Language::Pl;
     app.settings_theme = types::AppTheme::Dark;
+    app.settings_append_format_suffix = false;
     app.apply_and_save_settings(
         Some(&cfg_path),
         Some(i18n::Language::Pl),
@@ -80,6 +81,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
     assert_eq!(app.default_height, 1448);
     assert_eq!(app.lang, i18n::Language::Pl);
     assert_eq!(app.theme, types::AppTheme::Dark);
+    assert!(!app.append_format_suffix);
     assert_eq!(app.width, "1024");
     assert_eq!(app.height, "1448");
     assert_eq!(
@@ -89,6 +91,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
             default_height: 1448,
             language: Some(i18n::Language::Pl),
             theme: Some(types::AppTheme::Dark),
+            append_format_suffix: false,
         }
     );
 }
@@ -241,6 +244,7 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
     app.settings_height = "2345".into();
     app.settings_lang = i18n::Language::It;
     app.settings_theme = types::AppTheme::Light;
+    app.settings_append_format_suffix = !app.append_format_suffix;
     app.settings_status = Some((false, "stale error".into()));
 
     app.open_settings();
@@ -248,6 +252,7 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
     assert_eq!(app.settings_height, app.default_height.to_string());
     assert_eq!(app.settings_lang, i18n::Language::Es);
     assert_eq!(app.settings_theme, types::AppTheme::Dark);
+    assert_eq!(app.settings_append_format_suffix, app.append_format_suffix);
     assert!(app.settings_status.is_none());
 
     // Passing lang_override = None simulates Reset Defaults (auto language on reload)
@@ -258,6 +263,7 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
     let reloaded = types::load_saved_prefs_from(&cfg_path);
     assert_eq!(reloaded.language, None);
     assert_eq!(reloaded.theme, Some(types::AppTheme::Light));
+    assert_eq!(reloaded.append_format_suffix, app.append_format_suffix);
 }
 
 #[test]
@@ -922,12 +928,14 @@ fn apply_and_save_settings_io_failure_preserves_state() {
     let orig_default_h = app.default_height;
     let orig_lang = app.lang;
     let orig_theme = app.theme;
+    let orig_append_suffix = app.append_format_suffix;
     let orig_w = app.width.clone();
     let orig_h = app.height.clone();
 
     app.open_settings();
     app.settings_width = "1280".into();
     app.settings_height = "1600".into();
+    app.settings_append_format_suffix = !orig_append_suffix;
     app.apply_and_save_settings(
         Some(&cfg_as_dir),
         Some(i18n::Language::De),
@@ -938,6 +946,7 @@ fn apply_and_save_settings_io_failure_preserves_state() {
     assert_eq!(app.default_height, orig_default_h);
     assert_eq!(app.lang, orig_lang);
     assert_eq!(app.theme, orig_theme);
+    assert_eq!(app.append_format_suffix, orig_append_suffix);
     assert_eq!(app.width, orig_w);
     assert_eq!(app.height, orig_h);
 }
