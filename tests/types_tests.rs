@@ -416,9 +416,18 @@ fn eink_reader_presets_are_valid_unique_and_match_dimensions() {
         match_reader_preset(" 1264 ", " 1680 ").map(|p| p.id),
         Some("7_300")
     );
-    assert_eq!(match_reader_preset("480", "800").map(|p| p.id), Some("cp_480x800"));
-    assert_eq!(match_reader_preset("528", "792").map(|p| p.id), Some("cp_528x792"));
-    assert_eq!(match_reader_preset("552", "768").map(|p| p.id), Some("cp_552x768"));
+    assert_eq!(
+        match_reader_preset("480", "800").map(|p| p.id),
+        Some("cp_480x800")
+    );
+    assert_eq!(
+        match_reader_preset("528", "792").map(|p| p.id),
+        Some("cp_528x792")
+    );
+    assert_eq!(
+        match_reader_preset("552", "768").map(|p| p.id),
+        Some("cp_552x768")
+    );
     assert_eq!(
         match_reader_preset("684", "1216").map(|p| p.id),
         Some("cp_684x1216")

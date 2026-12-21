@@ -236,7 +236,10 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(!lang.tooltip_reader_preset().trim().is_empty(), "{lang:?}");
         assert!(!lang.preset_custom().trim().is_empty(), "{lang:?}");
         assert!(!lang.preset_default_name().trim().is_empty(), "{lang:?}");
-        assert!(!lang.settings_output_heading().trim().is_empty(), "{lang:?}");
+        assert!(
+            !lang.settings_output_heading().trim().is_empty(),
+            "{lang:?}"
+        );
         assert!(
             !lang.chk_append_format_suffix().trim().is_empty(),
             "{lang:?}"
