@@ -1005,7 +1005,7 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         .iter()
         .any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
     assert!(preview_logs.iter().any(|l| l.text.contains("1 out of 2")));
-    assert!(!tmp.path().join("valid_webp.epub").exists());
+    assert!(!tmp.path().join("valid_jpeg.epub").exists());
 
     let (convert_logs, convert_done) = drain_events(spawn_batch_worker(
         vec![valid_epub, corrupt_epub],
@@ -1016,10 +1016,10 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
     assert!(convert_done);
     assert!(convert_logs
         .iter()
-        .any(|l| l.kind == LogKind::Success && l.text.contains("valid_webp.epub")));
+        .any(|l| l.kind == LogKind::Success && l.text.contains("valid_jpeg.epub")));
     assert!(convert_logs
         .iter()
         .any(|l| l.kind == LogKind::Error && l.text.contains("corrupt.epub")));
     assert!(convert_logs.iter().any(|l| l.text.contains("1 out of 2")));
-    assert!(out_dir.join("valid_webp.epub").exists());
+    assert!(out_dir.join("valid_jpeg.epub").exists());
 }

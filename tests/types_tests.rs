@@ -1,9 +1,9 @@
 use nuflow_epub_optimizer::{
     i18n::Language,
     types::{
-        default_settings_path, load_saved_prefs_from, resolve_settings_path, save_prefs_to,
-        validate_dimensions, AppPrefs, AppTheme, OutputFormat, Settings, Stats,
-        DIMENSION_RANGE_INFO,
+        default_settings_path, load_saved_prefs_from, match_reader_preset, resolve_settings_path,
+        save_prefs_to, validate_dimensions, AppPrefs, AppTheme, OutputFormat, Settings, Stats,
+        DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH, DIMENSION_RANGE_INFO, EINK_PRESETS,
     },
 };
 use std::{ffi::OsStr, path::Path};
@@ -140,7 +140,8 @@ fn app_theme_keys_and_localized_labels() {
 #[test]
 fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
     let defaults = Settings::default();
-    assert_eq!(defaults.format, OutputFormat::Webp);
+    assert_eq!(OutputFormat::default(), OutputFormat::Jpeg);
+    assert_eq!(defaults.format, OutputFormat::Jpeg);
     assert!(!defaults.lossless);
     assert!((defaults.quality - 80.0_f32).abs() < f32::EPSILON);
     assert_eq!(defaults.limits, Some((800, 1280)));
@@ -336,4 +337,85 @@ fn settings_crlf_and_remove_unused_css_default_false() {
             theme: Some(AppTheme::Dark),
         }
     );
+}
+
+#[test]
+fn eink_reader_presets_are_valid_unique_and_match_dimensions() {
+    use std::collections::HashSet;
+    assert!(EINK_PRESETS.len() >= 20);
+    let mut ids = HashSet::new();
+    let mut dims = HashSet::new();
+    let mut total_members = 0usize;
+    for preset in EINK_PRESETS {
+        assert!(ids.insert(preset.id), "duplicate preset id {}", preset.id);
+        assert!(
+            dims.insert((preset.width, preset.height)),
+            "duplicate preset dimensions {}x{}",
+            preset.width,
+            preset.height
+        );
+        assert!(!preset.devices.trim().is_empty(), "{}", preset.id);
+        assert!(!preset.members.is_empty(), "{} has no members", preset.id);
+        total_members += preset.members.len();
+        assert!(
+            validate_dimensions(&preset.width.to_string(), &preset.height.to_string()).is_ok(),
+            "preset {} out of allowed bounds",
+            preset.id
+        );
+        let label_en = preset.display_label(Language::En);
+        assert!(label_en.contains(&preset.width.to_string()));
+        assert!(label_en.contains(&preset.height.to_string()));
+        let hover = preset.hover_text(Language::En);
+        for member in preset.members {
+            assert!(!member.trim().is_empty(), "empty member in {}", preset.id);
+            assert!(
+                hover.contains(member),
+                "hover_text for {} missing member {}",
+                preset.id,
+                member
+            );
+        }
+    }
+    assert!(
+        total_members >= 70,
+        "expected >= 70 grouped reader entries, got {total_members}"
+    );
+
+    let default_preset = match_reader_preset(
+        &DEFAULT_MAX_WIDTH.to_string(),
+        &DEFAULT_MAX_HEIGHT.to_string(),
+    )
+    .expect("default dimensions should match a preset");
+    assert_eq!(default_preset.id, "default");
+    assert!(default_preset
+        .display_label(Language::Pl)
+        .contains(Language::Pl.preset_default_name()));
+
+    assert_eq!(
+        match_reader_preset(" 1264 ", " 1680 ").map(|p| p.id),
+        Some("7_300")
+    );
+    assert_eq!(match_reader_preset("480", "800").map(|p| p.id), Some("cp_480x800"));
+    assert_eq!(match_reader_preset("528", "792").map(|p| p.id), Some("cp_528x792"));
+    assert_eq!(match_reader_preset("552", "768").map(|p| p.id), Some("cp_552x768"));
+    assert_eq!(
+        match_reader_preset("684", "1216").map(|p| p.id),
+        Some("cp_684x1216")
+    );
+    assert_eq!(
+        match_reader_preset("824", "1648").map(|p| p.id),
+        Some("phone_824x1648")
+    );
+    assert_eq!(
+        match_reader_preset("1920", "2560").map(|p| p.id),
+        Some("10_7_300")
+    );
+    assert_eq!(
+        match_reader_preset("2400", "3200").map(|p| p.id),
+        Some("13_3_300")
+    );
+    assert_eq!(Language::En.preset_custom(), "User defined");
+    assert_eq!(Language::Pl.preset_custom(), "User defined");
+    assert_eq!(match_reader_preset("999", "1234"), None);
+    assert_eq!(match_reader_preset("abc", "1280"), None);
 }

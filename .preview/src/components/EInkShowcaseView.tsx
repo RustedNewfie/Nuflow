@@ -16,10 +16,260 @@ import {
 } from 'lucide-react';
 import appIcon from '../../../assets/icon.png';
 
+const EINK_PRESETS = [
+  {
+    id: 'default',
+    width: 800,
+    height: 1280,
+    label: '800 × 1280 · Default / Universal',
+    members: ['Universal default (800 × 1280)'],
+  },
+  {
+    id: 'cp_480x800',
+    width: 480,
+    height: 800,
+    label: '480 × 800 · CrossPoint ESP32 · 3.97"–4.3" (8)',
+    members: [
+      'Xteink X4',
+      'Xteink X4 Pro / Classic',
+      'M5PaperMono',
+      'BOOX Picco',
+      'Metalio E-Ink 4',
+      'Seeed reTerminal Sticky',
+      'Waveshare ESP32-S3-ePaper-3.97"',
+      'OnePage Reader',
+    ],
+  },
+  {
+    id: 'cp_528x792',
+    width: 528,
+    height: 792,
+    label: '528 × 792 · CrossPoint ESP32 · Xteink X3 (3.7")',
+    members: ['Xteink X3 (3.7", 259 PPI)'],
+  },
+  {
+    id: 'cp_552x768',
+    width: 552,
+    height: 768,
+    label: '552 × 768 · CrossPoint ESP32 · EEGO Read A4 (3.98")',
+    members: ['EEGO Read A4', 'EEGO Read A4 Lite'],
+  },
+  {
+    id: 'legacy_6',
+    width: 600,
+    height: 800,
+    label: '600 × 800 · Legacy 6" · 167 PPI (8)',
+    members: [
+      'Kindle 1–5 / Keyboard',
+      'Kindle 7 (2014)',
+      'Kindle 8 (2016)',
+      'Kindle 10 (2019)',
+      'Kobo Touch / Mini',
+      'Nook Simple Touch',
+      'PocketBook Basic / Touch',
+      'Tolino Page / Shine 1',
+    ],
+  },
+  {
+    id: 'cp_684x1216',
+    width: 684,
+    height: 1216,
+    label: '684 × 1216 · CrossPoint ESP32 · Metalio 4 Plus (4.7")',
+    members: ['Metalio E-Ink 4 Plus (4.7", 297 PPI)'],
+  },
+  {
+    id: 'phone_720x1440',
+    width: 720,
+    height: 1440,
+    label: '720 × 1440 · E-Ink Phone · 5.8" (2)',
+    members: ['Bigme Hibreak', 'Bigme Hibreak S'],
+  },
+  {
+    id: '6_212',
+    width: 758,
+    height: 1024,
+    label: '758 × 1024 · 6" · 212 PPI (9)',
+    members: [
+      'Kindle Paperwhite 1 (2012)',
+      'Kindle Paperwhite 2 (2013)',
+      'Kobo Nia',
+      'Kobo Glo / Aura Ed. 2',
+      'PocketBook Verse',
+      'PocketBook Touch Lux 3 / 4 / 5',
+      'inkBOOK Calypso Plus',
+      'Tolino Shine 2',
+      'Nook GlowLight (2013)',
+    ],
+  },
+  {
+    id: 'legacy_9_7',
+    width: 824,
+    height: 1200,
+    label: '824 × 1200 · Legacy 9.7" · Kindle DX (2)',
+    members: ['Kindle DX', 'Kindle DX Graphite'],
+  },
+  {
+    id: 'phone_824x1648',
+    width: 824,
+    height: 1648,
+    label: '824 × 1648 · E-Ink Phone · 6.1"–6.13" (4)',
+    members: ['BOOX Palma', 'BOOX Palma 2', 'Hisense A9', 'Bigme Hibreak Pro'],
+  },
+  {
+    id: '9_7_150',
+    width: 825,
+    height: 1200,
+    label: '825 × 1200 · 9.7" · PocketBook InkPad Lite',
+    members: ['PocketBook InkPad Lite (9.7", 150 PPI)'],
+  },
+  {
+    id: '6_300',
+    width: 1072,
+    height: 1448,
+    label: '1072 × 1448 · 6" · 300 PPI (15)',
+    members: [
+      'Kindle Basic 11 (2022 / 2024)',
+      'Kindle Paperwhite 3 (2015)',
+      'Kindle Paperwhite 4 (2018)',
+      'Kindle Voyage',
+      'Kobo Clara BW',
+      'Kobo Clara Colour',
+      'Kobo Clara 2E',
+      'Kobo Clara HD',
+      'Kobo Glo HD',
+      'PocketBook Verse Pro',
+      'PocketBook Verse Pro Color',
+      'Nook GlowLight 4 / 4e',
+      'Tolino Shine 3 / 4 / 5',
+      'Tolino Shine Color',
+      'BOOX Poke 5 / Go 6',
+    ],
+  },
+  {
+    id: '6_8_265',
+    width: 1080,
+    height: 1430,
+    label: '1080 × 1430 · 6.8" · Kobo Aura H2O (2)',
+    members: ['Kobo Aura H2O', 'Kobo Aura H2O Ed. 2'],
+  },
+  {
+    id: '6_8_300',
+    width: 1236,
+    height: 1648,
+    label: '1236 × 1648 · 6.8" · 300 PPI (3)',
+    members: ['Kindle Paperwhite 5 (11th gen, 2021)', 'Kindle Paperwhite Signature Ed.', 'Meebook M7'],
+  },
+  {
+    id: '7_300',
+    width: 1264,
+    height: 1680,
+    label: '1264 × 1680 · 7" · 300 PPI (13)',
+    members: [
+      'Kindle Paperwhite 6 (12th gen, 2024)',
+      'Kindle Colorsoft',
+      'Kindle Oasis 2 / 3',
+      'Kobo Libra 2',
+      'Kobo Libra Colour',
+      'Kobo Libra H2O',
+      'PocketBook Era',
+      'PocketBook Era Color',
+      'BOOX Page',
+      'BOOX Go Color 7',
+      'Tolino Vision 5 / 6',
+      'Tolino Vision Color',
+      'Bigme B751C',
+    ],
+  },
+  {
+    id: '7_8_10_3',
+    width: 1404,
+    height: 1872,
+    label: '1404 × 1872 · 7.8"–10.3" · 227–300 PPI (14)',
+    members: [
+      'PocketBook InkPad 3 / 4',
+      'PocketBook InkPad Color 2 / 3',
+      'PocketBook InkPad X',
+      'Kobo Aura One',
+      'Kobo Elipsa / Elipsa 2E',
+      'reMarkable 2',
+      'Supernote Nomad (A6 X2)',
+      'BOOX Nova Air',
+      'BOOX Tab Mini C',
+      'BOOX Note Air 2 / 3',
+      'Nook GlowLight Plus 7.8"',
+      'Fujitsu Quaderno A5 (Gen 2)',
+      'Tolino Epos 2',
+      'Tolino Epos 3',
+    ],
+  },
+  {
+    id: '8_300',
+    width: 1440,
+    height: 1920,
+    label: '1440 × 1920 · 8" · 300 PPI · Kobo Sage / Forma (2)',
+    members: ['Kobo Sage', 'Kobo Forma'],
+  },
+  {
+    id: '11_8',
+    width: 1620,
+    height: 2160,
+    label: '1620 × 2160 · 11.8" · reMarkable Paper Pro',
+    members: ['reMarkable Paper Pro (11.8", 229 PPI)'],
+  },
+  {
+    id: '13_3_207',
+    width: 1650,
+    height: 2200,
+    label: '1650 × 2200 · 13.3" · 207 PPI (4)',
+    members: ['BOOX Tab X', 'BOOX Max Lumi 2', 'Fujitsu Quaderno A4 (Gen 2 / 3C)', 'Sony DPT-RP1'],
+  },
+  {
+    id: '10_3_300',
+    width: 1860,
+    height: 2480,
+    label: '1860 × 2480 · 10.2"–10.3" · 300 PPI (5)',
+    members: [
+      'Kindle Scribe (2022 / 2024)',
+      'BOOX Go 10.3',
+      'BOOX Note Air 3 C / 4 C',
+      'BOOX Tab Ultra C / Pro',
+      'Bigme InkNote Color+',
+    ],
+  },
+  {
+    id: '10_7_300',
+    width: 1920,
+    height: 2560,
+    label: '1920 × 2560 · 10.7" · 300 PPI (2)',
+    members: ['Supernote Manta (A5 X2)', 'Viwoods AiPaper'],
+  },
+  {
+    id: '13_3_300',
+    width: 2400,
+    height: 3200,
+    label: '2400 × 3200 · 13.3" · 300 PPI · BOOX Note Max',
+    members: ['BOOX Note Max (13.3", 300 PPI)'],
+  },
+] as const;
+
+const USER_DEFINED_ID = 'user_defined';
+
 export function EInkShowcaseView() {
   const [theme, setTheme] = useState<'light' | 'dark'>('light');
   const [activeTab, setActiveTab] = useState<'gui' | 'icons'>('gui');
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [mainWidth, setMainWidth] = useState<string>('800');
+  const [mainHeight, setMainHeight] = useState<string>('1280');
+  const [mainPresetId, setMainPresetId] = useState<string>('default');
+  const [defaultWidth, setDefaultWidth] = useState<string>('800');
+  const [defaultHeight, setDefaultHeight] = useState<string>('1280');
+  const [defaultPresetId, setDefaultPresetId] = useState<string>('default');
+
+  const inputClass = `w-16 px-1.5 py-0.5 text-xs font-mono border ${
+    theme === 'light'
+      ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
+      : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'
+  }`;
 
   const sampleConsoleEntries = [
     {
@@ -249,11 +499,11 @@ export function EInkShowcaseView() {
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="font-medium">Format:</span>
-                  {['WebP', 'JPEG', 'PNG'].map((fmt, idx) => (
+                  {['JPEG', 'WebP', 'PNG'].map((fmt) => (
                     <span
                       key={fmt}
                       className={`px-2 py-0.5 border font-mono ${
-                        idx === 0
+                        fmt === 'JPEG'
                           ? isLight
                             ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
                             : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
@@ -264,8 +514,73 @@ export function EInkShowcaseView() {
                     </span>
                   ))}
                 </div>
-                <div className="text-xs font-mono">
-                  Max size: [800] × [1280] px · Quality: 80
+                <div className="flex items-center gap-2 text-xs">
+                  <label htmlFor="main-eink-preset" className="font-medium shrink-0">
+                    E-Ink preset:
+                  </label>
+                  <select
+                    id="main-eink-preset"
+                    value={mainPresetId}
+                    onChange={(e) => {
+                      const nextId = e.target.value;
+                      setMainPresetId(nextId);
+                      const found = EINK_PRESETS.find((p) => p.id === nextId);
+                      if (found) {
+                        setMainWidth(String(found.width));
+                        setMainHeight(String(found.height));
+                      }
+                    }}
+                    className={`min-w-0 flex-1 px-2 py-1 text-xs font-mono border cursor-pointer ${
+                      isLight
+                        ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
+                        : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'
+                    }`}
+                  >
+                    {EINK_PRESETS.map((preset) => (
+                      <option key={preset.id} value={preset.id} title={preset.members.join(', ')}>
+                        {preset.label}
+                      </option>
+                    ))}
+                    <option value={USER_DEFINED_ID}>User defined</option>
+                  </select>
+                </div>
+                {mainPresetId !== USER_DEFINED_ID && (
+                  <p className="text-[11px] opacity-75 leading-snug">
+                    {EINK_PRESETS.find((p) => p.id === mainPresetId)?.members.join(' · ')}
+                  </p>
+                )}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
+                  <span>Max size:</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Max width"
+                    value={mainWidth}
+                    disabled={mainPresetId !== USER_DEFINED_ID}
+                    title={
+                      mainPresetId === USER_DEFINED_ID
+                        ? 'Enter custom max width (240–4,320 px)'
+                        : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                    }
+                    onChange={(e) => setMainWidth(e.target.value)}
+                    className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
+                  />
+                  <span>×</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label="Max height"
+                    value={mainHeight}
+                    disabled={mainPresetId !== USER_DEFINED_ID}
+                    title={
+                      mainPresetId === USER_DEFINED_ID
+                        ? 'Enter custom max height (320–7,680 px)'
+                        : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                    }
+                    onChange={(e) => setMainHeight(e.target.value)}
+                    className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
+                  />
+                  <span>px · Quality: 80</span>
                 </div>
                 <ul className="text-xs space-y-1 opacity-90 pt-1">
                   <li>[ ] Remove duplicate images (identical bytes)</li>
@@ -359,6 +674,78 @@ export function EInkShowcaseView() {
                   </div>
 
                   <div className="space-y-2">
+                    <p className="text-xs font-bold uppercase tracking-wider">Default Image Resolution</p>
+                    <div className="flex items-center gap-2 text-xs">
+                      <label htmlFor="settings-eink-preset" className="font-medium shrink-0">
+                        E-Ink preset:
+                      </label>
+                      <select
+                        id="settings-eink-preset"
+                        value={defaultPresetId}
+                        onChange={(e) => {
+                          const nextId = e.target.value;
+                          setDefaultPresetId(nextId);
+                          const found = EINK_PRESETS.find((p) => p.id === nextId);
+                          if (found) {
+                            setDefaultWidth(String(found.width));
+                            setDefaultHeight(String(found.height));
+                          }
+                        }}
+                        className={`min-w-0 flex-1 px-2 py-1 text-xs font-mono border cursor-pointer ${
+                          isLight
+                            ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
+                            : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'
+                        }`}
+                      >
+                        {EINK_PRESETS.map((preset) => (
+                          <option key={preset.id} value={preset.id} title={preset.members.join(', ')}>
+                            {preset.label}
+                          </option>
+                        ))}
+                        <option value={USER_DEFINED_ID}>User defined</option>
+                      </select>
+                    </div>
+                    {defaultPresetId !== USER_DEFINED_ID && (
+                      <p className="text-[11px] opacity-75 leading-snug">
+                        {EINK_PRESETS.find((p) => p.id === defaultPresetId)?.members.join(' · ')}
+                      </p>
+                    )}
+                    <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+                      <span>Width:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Default width"
+                        value={defaultWidth}
+                        disabled={defaultPresetId !== USER_DEFINED_ID}
+                        title={
+                          defaultPresetId === USER_DEFINED_ID
+                            ? 'Enter custom max width (240–4,320 px)'
+                            : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                        }
+                        onChange={(e) => setDefaultWidth(e.target.value)}
+                        className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
+                      />
+                      <span>Height:</span>
+                      <input
+                        type="text"
+                        inputMode="numeric"
+                        aria-label="Default height"
+                        value={defaultHeight}
+                        disabled={defaultPresetId !== USER_DEFINED_ID}
+                        title={
+                          defaultPresetId === USER_DEFINED_ID
+                            ? 'Enter custom max height (320–7,680 px)'
+                            : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                        }
+                        onChange={(e) => setDefaultHeight(e.target.value)}
+                        className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
+                      />
+                      <span>px</span>
+                    </div>
+                  </div>
+
+                  <div className="space-y-2 pt-2 border-t border-current">
                     <p className="text-xs font-bold uppercase tracking-wider">Appearance &amp; Theme</p>
                     <div className="grid grid-cols-2 gap-2">
                       <button
@@ -389,7 +776,12 @@ export function EInkShowcaseView() {
                   <div className="pt-2 border-t border-current flex justify-end gap-2">
                     <button
                       type="button"
-                      onClick={() => setShowSettingsModal(false)}
+                      onClick={() => {
+                        setMainWidth(defaultWidth);
+                        setMainHeight(defaultHeight);
+                        setMainPresetId(defaultPresetId);
+                        setShowSettingsModal(false);
+                      }}
                       className={`px-3 py-1.5 text-xs font-semibold border cursor-pointer ${
                         isLight
                           ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'

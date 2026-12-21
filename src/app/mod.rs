@@ -40,6 +40,7 @@ pub struct App {
     lossless: bool,
     pub width: String,
     pub height: String,
+    pub main_user_defined: bool,
     pub default_width: u32,
     pub default_height: u32,
     pub lang: i18n::Language,
@@ -56,6 +57,7 @@ pub struct App {
     show_settings: bool,
     pub settings_width: String,
     pub settings_height: String,
+    pub settings_user_defined: bool,
     pub settings_lang: i18n::Language,
     pub settings_theme: types::AppTheme,
     pub settings_status: Option<(bool, String)>,
@@ -79,11 +81,16 @@ impl Default for App {
             log_dirty: false,
             rx: None,
             busy: false,
-            format: OutputFormat::Webp,
+            format: OutputFormat::Jpeg,
             quality: 80.,
             lossless: false,
             width: prefs.default_width.to_string(),
             height: prefs.default_height.to_string(),
+            main_user_defined: types::match_reader_preset(
+                &prefs.default_width.to_string(),
+                &prefs.default_height.to_string(),
+            )
+            .is_none(),
             default_width: prefs.default_width,
             default_height: prefs.default_height,
             lang,
@@ -100,6 +107,11 @@ impl Default for App {
             show_settings: false,
             settings_width: prefs.default_width.to_string(),
             settings_height: prefs.default_height.to_string(),
+            settings_user_defined: types::match_reader_preset(
+                &prefs.default_width.to_string(),
+                &prefs.default_height.to_string(),
+            )
+            .is_none(),
             settings_lang: lang,
             settings_theme: theme,
             settings_status: None,
@@ -283,6 +295,8 @@ impl App {
     pub fn open_settings(&mut self) {
         self.settings_width = self.default_width.to_string();
         self.settings_height = self.default_height.to_string();
+        self.settings_user_defined =
+            types::match_reader_preset(&self.settings_width, &self.settings_height).is_none();
         self.settings_lang = self.lang;
         self.settings_theme = self.theme;
         self.settings_status = None;
@@ -320,6 +334,10 @@ impl App {
                 self.default_height = prefs.default_height;
                 self.width = prefs.default_width.to_string();
                 self.height = prefs.default_height.to_string();
+                let is_user_defined =
+                    types::match_reader_preset(&self.width, &self.height).is_none();
+                self.main_user_defined = is_user_defined;
+                self.settings_user_defined = is_user_defined;
                 let resolved_lang = prefs.language.unwrap_or_else(i18n::detect_system_language);
                 self.lang = resolved_lang;
                 self.settings_lang = resolved_lang;

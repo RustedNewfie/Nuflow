@@ -13,7 +13,7 @@ Read `README.md`, `USER_GUIDE.md`, `CHANGELOG.md`, `Cargo.toml`, `LICENSE`, `bui
 - About window displays clickable `RustedNewfie.github.io`, clickable `RustedNewfie@iCloud.com`, Lucide Icons (`ISC`) attribution, and `Made with ❤️ by RustedNewfie` with the heart rendered in red (`ABOUT_HEART_COLOR`, `#DC2626`) via `made_with_layout_job`.
 - Never modify original EPUBs or overwrite existing outputs.
 - Preserve EPUB ZIP `mimetype` as first uncompressed member; DEFLATE level 9 for all other entries.
-- Supported output formats: **WebP** (default lossy quality 80, optional lossless), **JPEG** (default quality 80, white-composited alpha), **PNG** (lossless RGBA). The format selector sits directly above the output quality slider.
+- Supported output formats: **JPEG** *(default; quality 80, white-composited alpha)*, **WebP** (lossy quality 80, optional lossless), **PNG** (lossless RGBA). The format selector sits directly above the output quality slider.
 - Standard OS junk archive scrubbing (`resources::remove_os_artifacts` / `is_os_artifact`: `__MACOSX/`, `.DS_Store`, `._*`, `Thumbs.db`, `desktop.ini`) runs automatically before image decoding, and `<img>` `alt` attribute cleanup (`html_cleanup::strip_img_alt`) runs automatically on all `.html`, `.xhtml`, and `.htm` files, preserving `src`, `style`, `class`, `id`, and all other attributes.
 - **Remove embedded fonts** (`css_cleanup::remove_embedded_fonts`) is enabled **by default** (`true`) and toggleable per batch/book.
 - Default max width 800 px and max height 1280 px (customizable & saved persistently via the **Settings…** menu/dialog), proportional resize only when oversized, and strict dimension bounds (**240–4,320 px** width × **320–7,680 px** height) enforced in both the main UI and Settings.

@@ -1,7 +1,10 @@
 use super::{
     console::{log_line_color, LogKind},
     flags::paint_flag_icon,
-    theme::{draw_icon, eink_visuals, primary_icon_button, render_app_icon},
+    theme::{
+        draw_icon, eink_visuals, primary_icon_button, reader_preset_combo, render_app_icon,
+        PresetChange,
+    },
     App,
 };
 use crate::{i18n, types};
@@ -132,25 +135,53 @@ impl App {
                 ui.small(tr.dim_range_info);
                 ui.add_space(6.0);
 
+                let preset_change = ui
+                    .horizontal(|ui| {
+                        reader_preset_combo(
+                            ui,
+                            "settings_reader_preset_combo",
+                            &mut self.settings_width,
+                            &mut self.settings_height,
+                            &mut self.settings_user_defined,
+                            self.lang,
+                            360.0,
+                        )
+                    })
+                    .inner;
+                if preset_change != PresetChange::None {
+                    self.settings_status = None;
+                }
+                let dims_editable = self.settings_user_defined
+                    || types::match_reader_preset(&self.settings_width, &self.settings_height)
+                        .is_none();
+
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     ui.label(tr.label_default_width)
                         .on_hover_text(tr.tooltip_dimensions);
                     let w_resp = ui
-                        .add(
+                        .add_enabled(
+                            dims_editable,
                             egui::TextEdit::singleline(&mut self.settings_width).desired_width(65.),
                         )
-                        .on_hover_text(tr.tooltip_dimensions);
+                        .on_hover_text(tr.tooltip_dimensions)
+                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
                     ui.label(tr.label_default_height)
                         .on_hover_text(tr.tooltip_dimensions);
                     let h_resp = ui
-                        .add(
+                        .add_enabled(
+                            dims_editable,
                             egui::TextEdit::singleline(&mut self.settings_height)
                                 .desired_width(65.),
                         )
-                        .on_hover_text(tr.tooltip_dimensions);
+                        .on_hover_text(tr.tooltip_dimensions)
+                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
                     ui.label(tr.unit_px);
                     if w_resp.changed() || h_resp.changed() {
                         self.settings_status = None;
+                    }
+                    if preset_change == PresetChange::UserDefined {
+                        w_resp.request_focus();
                     }
                 });
 
@@ -274,6 +305,7 @@ impl App {
                             types::DEFAULT_MAX_HEIGHT.to_string(),
                         );
                         let prev_settings_theme = self.settings_theme;
+                        let prev_user_defined = self.settings_user_defined;
                         self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
                         if matches!(&self.settings_status, Some((true, _))) {
                             if self.theme != prev_theme {
@@ -286,6 +318,7 @@ impl App {
                             self.settings_width = prev_width;
                             self.settings_height = prev_height;
                             self.settings_theme = prev_settings_theme;
+                            self.settings_user_defined = prev_user_defined;
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

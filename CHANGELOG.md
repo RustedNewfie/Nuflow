@@ -9,6 +9,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ### Changed
 - Version bump to 0.10.4 (`CFBundleVersion` `31`) after the v0.10.3 release (new app icon, README aligned with Nufolio), synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, docs, and `.preview/` (preview references updated from `v0.10.2`).
+- Changed the default output format from **WebP** to **JPEG** (`OutputFormat::default()`, `Settings::default()`, `App::default()`, tests, `.preview/`, and docs).
 
 ## [0.10.3] - 2026-12-20
 

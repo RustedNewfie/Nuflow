@@ -133,8 +133,8 @@ The **Output image format** selector sits directly above the quality controls (h
 
 | Format | Output Filename Suffix | Quality Setting | Alpha / Transparency | Best For |
 |---|---|---|---|---|
-| **WebP** *(default)* | `_webp.epub` | Lossy quality slider (`1–100`, default **80**) or **Lossless WebP** checkbox | Preserved | Modern readers (Kobo, Apple Books, PocketBook, KOReader, Thorium, modern Kindles via Send to Kindle) seeking smallest file sizes |
-| **JPEG** | `_jpeg.epub` | Quality slider (`1–100`, default **80**) | Composited onto a **solid white** background | Older e-readers or strict compatibility with legacy EPUB2 devices |
+| **WebP** | `_webp.epub` | Lossy quality slider (`1–100`, default **80**) or **Lossless WebP** checkbox | Preserved | Modern readers (Kobo, Apple Books, PocketBook, KOReader, Thorium, modern Kindles via Send to Kindle) seeking smallest file sizes |
+| **JPEG** *(default)* | `_jpeg.epub` | Quality slider (`1–100`, default **80**) | Composited onto a **solid white** background | Older e-readers or strict compatibility with legacy EPUB2 devices |
 | **PNG** | `_png.epub` | Lossless (slider disabled) | Preserved | Line art, manga/diagrams, or exact **4-level E-Ink grayscale** without compression artifacts |
 
 ### Notes on Image Handling

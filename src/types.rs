@@ -10,12 +10,304 @@ pub const MIN_MAX_HEIGHT: u32 = 320;
 pub const MAX_MAX_HEIGHT: u32 = 7_680;
 pub const DIMENSION_RANGE_INFO: &str = "Allowed range: width 240–4,320 px, height 320–7,680 px.";
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct ReaderPreset {
+    pub id: &'static str,
+    pub width: u32,
+    pub height: u32,
+    pub devices: &'static str,
+    pub members: &'static [&'static str],
+}
+
+impl ReaderPreset {
+    pub fn display_label(self, lang: Language) -> String {
+        if self.id == "default" {
+            format!(
+                "{} × {} · {}",
+                self.width,
+                self.height,
+                lang.preset_default_name()
+            )
+        } else {
+            format!("{} × {} · {}", self.width, self.height, self.devices)
+        }
+    }
+
+    pub fn hover_text(self, lang: Language) -> String {
+        if self.members.is_empty() {
+            self.display_label(lang)
+        } else {
+            format!(
+                "{}\n• {}",
+                self.display_label(lang),
+                self.members.join("\n• ")
+            )
+        }
+    }
+}
+
+pub const EINK_PRESETS: &[ReaderPreset] = &[
+    ReaderPreset {
+        id: "default",
+        width: DEFAULT_MAX_WIDTH,
+        height: DEFAULT_MAX_HEIGHT,
+        devices: "Default / Universal",
+        members: &["Universal default (800 × 1280)"],
+    },
+    ReaderPreset {
+        id: "cp_480x800",
+        width: 480,
+        height: 800,
+        devices: "CrossPoint ESP32 · 3.97\"–4.3\" (8)",
+        members: &[
+            "Xteink X4",
+            "Xteink X4 Pro / Classic",
+            "M5PaperMono",
+            "BOOX Picco",
+            "Metalio E-Ink 4",
+            "Seeed reTerminal Sticky",
+            "Waveshare ESP32-S3-ePaper-3.97\"",
+            "OnePage Reader",
+        ],
+    },
+    ReaderPreset {
+        id: "cp_528x792",
+        width: 528,
+        height: 792,
+        devices: "CrossPoint ESP32 · Xteink X3 (3.7\")",
+        members: &["Xteink X3 (3.7\", 259 PPI)"],
+    },
+    ReaderPreset {
+        id: "cp_552x768",
+        width: 552,
+        height: 768,
+        devices: "CrossPoint ESP32 · EEGO Read A4 (3.98\")",
+        members: &["EEGO Read A4", "EEGO Read A4 Lite"],
+    },
+    ReaderPreset {
+        id: "legacy_6",
+        width: 600,
+        height: 800,
+        devices: "Legacy 6\" · 167 PPI (8)",
+        members: &[
+            "Kindle 1–5 / Keyboard",
+            "Kindle 7 (2014)",
+            "Kindle 8 (2016)",
+            "Kindle 10 (2019)",
+            "Kobo Touch / Mini",
+            "Nook Simple Touch",
+            "PocketBook Basic / Touch",
+            "Tolino Page / Shine 1",
+        ],
+    },
+    ReaderPreset {
+        id: "cp_684x1216",
+        width: 684,
+        height: 1216,
+        devices: "CrossPoint ESP32 · Metalio 4 Plus (4.7\")",
+        members: &["Metalio E-Ink 4 Plus (4.7\", 297 PPI)"],
+    },
+    ReaderPreset {
+        id: "phone_720x1440",
+        width: 720,
+        height: 1440,
+        devices: "E-Ink Phone · 5.8\" (2)",
+        members: &["Bigme Hibreak", "Bigme Hibreak S"],
+    },
+    ReaderPreset {
+        id: "6_212",
+        width: 758,
+        height: 1024,
+        devices: "6\" · 212 PPI (9)",
+        members: &[
+            "Kindle Paperwhite 1 (2012)",
+            "Kindle Paperwhite 2 (2013)",
+            "Kobo Nia",
+            "Kobo Glo / Aura Ed. 2",
+            "PocketBook Verse",
+            "PocketBook Touch Lux 3 / 4 / 5",
+            "inkBOOK Calypso Plus",
+            "Tolino Shine 2",
+            "Nook GlowLight (2013)",
+        ],
+    },
+    ReaderPreset {
+        id: "legacy_9_7",
+        width: 824,
+        height: 1200,
+        devices: "Legacy 9.7\" · Kindle DX (2)",
+        members: &["Kindle DX", "Kindle DX Graphite"],
+    },
+    ReaderPreset {
+        id: "phone_824x1648",
+        width: 824,
+        height: 1648,
+        devices: "E-Ink Phone · 6.1\"–6.13\" (4)",
+        members: &[
+            "BOOX Palma",
+            "BOOX Palma 2",
+            "Hisense A9",
+            "Bigme Hibreak Pro",
+        ],
+    },
+    ReaderPreset {
+        id: "9_7_150",
+        width: 825,
+        height: 1200,
+        devices: "9.7\" · PocketBook InkPad Lite",
+        members: &["PocketBook InkPad Lite (9.7\", 150 PPI)"],
+    },
+    ReaderPreset {
+        id: "6_300",
+        width: 1072,
+        height: 1448,
+        devices: "6\" · 300 PPI (15)",
+        members: &[
+            "Kindle Basic 11 (2022 / 2024)",
+            "Kindle Paperwhite 3 (2015)",
+            "Kindle Paperwhite 4 (2018)",
+            "Kindle Voyage",
+            "Kobo Clara BW",
+            "Kobo Clara Colour",
+            "Kobo Clara 2E",
+            "Kobo Clara HD",
+            "Kobo Glo HD",
+            "PocketBook Verse Pro",
+            "PocketBook Verse Pro Color",
+            "Nook GlowLight 4 / 4e",
+            "Tolino Shine 3 / 4 / 5",
+            "Tolino Shine Color",
+            "BOOX Poke 5 / Go 6",
+        ],
+    },
+    ReaderPreset {
+        id: "6_8_265",
+        width: 1080,
+        height: 1430,
+        devices: "6.8\" · Kobo Aura H2O (2)",
+        members: &["Kobo Aura H2O", "Kobo Aura H2O Ed. 2"],
+    },
+    ReaderPreset {
+        id: "6_8_300",
+        width: 1236,
+        height: 1648,
+        devices: "6.8\" · 300 PPI (3)",
+        members: &[
+            "Kindle Paperwhite 5 (11th gen, 2021)",
+            "Kindle Paperwhite Signature Ed.",
+            "Meebook M7",
+        ],
+    },
+    ReaderPreset {
+        id: "7_300",
+        width: 1264,
+        height: 1680,
+        devices: "7\" · 300 PPI (13)",
+        members: &[
+            "Kindle Paperwhite 6 (12th gen, 2024)",
+            "Kindle Colorsoft",
+            "Kindle Oasis 2 / 3",
+            "Kobo Libra 2",
+            "Kobo Libra Colour",
+            "Kobo Libra H2O",
+            "PocketBook Era",
+            "PocketBook Era Color",
+            "BOOX Page",
+            "BOOX Go Color 7",
+            "Tolino Vision 5 / 6",
+            "Tolino Vision Color",
+            "Bigme B751C",
+        ],
+    },
+    ReaderPreset {
+        id: "7_8_10_3",
+        width: 1404,
+        height: 1872,
+        devices: "7.8\"–10.3\" · 227–300 PPI (14)",
+        members: &[
+            "PocketBook InkPad 3 / 4",
+            "PocketBook InkPad Color 2 / 3",
+            "PocketBook InkPad X",
+            "Kobo Aura One",
+            "Kobo Elipsa / Elipsa 2E",
+            "reMarkable 2",
+            "Supernote Nomad (A6 X2)",
+            "BOOX Nova Air",
+            "BOOX Tab Mini C",
+            "BOOX Note Air 2 / 3",
+            "Nook GlowLight Plus 7.8\"",
+            "Fujitsu Quaderno A5 (Gen 2)",
+            "Tolino Epos 2",
+            "Tolino Epos 3",
+        ],
+    },
+    ReaderPreset {
+        id: "8_300",
+        width: 1440,
+        height: 1920,
+        devices: "8\" · 300 PPI · Kobo Sage / Forma (2)",
+        members: &["Kobo Sage", "Kobo Forma"],
+    },
+    ReaderPreset {
+        id: "11_8",
+        width: 1620,
+        height: 2160,
+        devices: "11.8\" · reMarkable Paper Pro",
+        members: &["reMarkable Paper Pro (11.8\", 229 PPI)"],
+    },
+    ReaderPreset {
+        id: "13_3_207",
+        width: 1650,
+        height: 2200,
+        devices: "13.3\" · 207 PPI (4)",
+        members: &[
+            "BOOX Tab X",
+            "BOOX Max Lumi 2",
+            "Fujitsu Quaderno A4 (Gen 2 / 3C)",
+            "Sony DPT-RP1",
+        ],
+    },
+    ReaderPreset {
+        id: "10_3_300",
+        width: 1860,
+        height: 2480,
+        devices: "10.2\"–10.3\" · 300 PPI (5)",
+        members: &[
+            "Kindle Scribe (2022 / 2024)",
+            "BOOX Go 10.3",
+            "BOOX Note Air 3 C / 4 C",
+            "BOOX Tab Ultra C / Pro",
+            "Bigme InkNote Color+",
+        ],
+    },
+    ReaderPreset {
+        id: "10_7_300",
+        width: 1920,
+        height: 2560,
+        devices: "10.7\" · 300 PPI (2)",
+        members: &["Supernote Manta (A5 X2)", "Viwoods AiPaper"],
+    },
+    ReaderPreset {
+        id: "13_3_300",
+        width: 2400,
+        height: 3200,
+        devices: "13.3\" · 300 PPI · BOOX Note Max",
+        members: &["BOOX Note Max (13.3\", 300 PPI)"],
+    },
+];
+
+pub fn match_reader_preset(width: &str, height: &str) -> Option<&'static ReaderPreset> {
+    let w = width.trim().parse::<u32>().ok()?;
+    let h = height.trim().parse::<u32>().ok()?;
+    EINK_PRESETS.iter().find(|p| p.width == w && p.height == h)
+}
+
 pub type Entry = (String, Vec<u8>, bool);
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum OutputFormat {
-    #[default]
     Webp,
+    #[default]
     Jpeg,
     Png,
 }
@@ -83,7 +375,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            format: OutputFormat::Webp,
+            format: OutputFormat::Jpeg,
             lossless: false,
             quality: 80.0,
             limits: Some((DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT)),

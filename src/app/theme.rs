@@ -1,4 +1,7 @@
-use crate::types::{self, OutputFormat};
+use crate::{
+    i18n,
+    types::{self, OutputFormat},
+};
 use eframe::egui;
 
 pub(super) struct AppIcons {
@@ -277,6 +280,70 @@ pub(super) fn format_toggle_button(
     if ui.add(btn).on_hover_text(tooltip).clicked() {
         *current = target;
     }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum PresetChange {
+    None,
+    Preset,
+    UserDefined,
+}
+
+pub(super) fn reader_preset_combo(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    width_field: &mut String,
+    height_field: &mut String,
+    user_defined: &mut bool,
+    lang: i18n::Language,
+    combo_width: f32,
+) -> PresetChange {
+    let tooltip = lang.tooltip_reader_preset();
+    ui.label(egui::RichText::new(lang.label_reader_preset()).size(12.0))
+        .on_hover_text(tooltip);
+    let current = types::match_reader_preset(width_field, height_field);
+    let is_user_defined = *user_defined || current.is_none();
+    let selected_text = match current {
+        Some(preset) if !*user_defined => preset.display_label(lang),
+        _ => lang.preset_custom().to_string(),
+    };
+    let combo_tooltip = match current {
+        Some(preset) if !*user_defined => format!("{}\n\n{}", tooltip, preset.hover_text(lang)),
+        _ => tooltip.to_string(),
+    };
+    let mut change = PresetChange::None;
+    egui::ComboBox::from_id_salt(id_salt)
+        .width(combo_width)
+        .height(320.0)
+        .selected_text(selected_text)
+        .show_ui(ui, |ui| {
+            for preset in types::EINK_PRESETS {
+                let selected = !is_user_defined && current.is_some_and(|c| c.id == preset.id);
+                if ui
+                    .selectable_label(selected, preset.display_label(lang))
+                    .on_hover_text(preset.hover_text(lang))
+                    .clicked()
+                    && !selected
+                {
+                    *width_field = preset.width.to_string();
+                    *height_field = preset.height.to_string();
+                    *user_defined = false;
+                    change = PresetChange::Preset;
+                }
+            }
+            ui.separator();
+            if ui
+                .selectable_label(is_user_defined, lang.preset_custom())
+                .on_hover_text(tooltip)
+                .clicked()
+            {
+                *user_defined = true;
+                change = PresetChange::UserDefined;
+            }
+        })
+        .response
+        .on_hover_text(combo_tooltip);
+    change
 }
 
 pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {

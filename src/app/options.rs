@@ -1,9 +1,9 @@
 use super::{
     console::{log_line_color, LogKind},
-    theme::{draw_icon, eink_card_frame, format_toggle_button},
+    theme::{draw_icon, eink_card_frame, format_toggle_button, reader_preset_combo, PresetChange},
     App,
 };
-use crate::types::OutputFormat;
+use crate::types::{self, OutputFormat};
 use eframe::egui;
 
 impl App {
@@ -35,16 +35,16 @@ impl App {
                         format_toggle_button(
                             ui,
                             &mut self.format,
-                            OutputFormat::Webp,
-                            "WebP",
-                            tr.tooltip_format_webp,
+                            OutputFormat::Jpeg,
+                            "JPEG",
+                            tr.tooltip_format_jpeg,
                         );
                         format_toggle_button(
                             ui,
                             &mut self.format,
-                            OutputFormat::Jpeg,
-                            "JPEG",
-                            tr.tooltip_format_jpeg,
+                            OutputFormat::Webp,
+                            "WebP",
+                            tr.tooltip_format_webp,
                         );
                         format_toggle_button(
                             ui,
@@ -61,6 +61,23 @@ impl App {
                         OutputFormat::Png => false,
                     };
                     ui.add_space(4.0);
+                    let preset_change = ui
+                        .horizontal(|ui| {
+                            reader_preset_combo(
+                                ui,
+                                "main_reader_preset_combo",
+                                &mut self.width,
+                                &mut self.height,
+                                &mut self.main_user_defined,
+                                self.lang,
+                                270.0,
+                            )
+                        })
+                        .inner;
+                    let max_size_editable = self.main_user_defined
+                        || types::match_reader_preset(&self.width, &self.height).is_none();
+
+                    ui.add_space(2.0);
                     ui.horizontal(|ui| {
                         ui.label(
                             egui::RichText::new(self.lang.label_max_size())
@@ -68,23 +85,31 @@ impl App {
                                 .size(12.0),
                         )
                         .on_hover_text(tr.tooltip_dimensions);
-                        ui.add(
-                            egui::TextEdit::singleline(&mut self.width)
-                                .desired_width(46.0)
-                                .font(egui::TextStyle::Monospace),
-                        )
-                        .on_hover_text(tr.tooltip_dimensions);
+                        let w_resp = ui
+                            .add_enabled(
+                                max_size_editable,
+                                egui::TextEdit::singleline(&mut self.width)
+                                    .desired_width(46.0)
+                                    .font(egui::TextStyle::Monospace),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions)
+                            .on_disabled_hover_text(self.lang.tooltip_reader_preset());
                         ui.label(
                             egui::RichText::new("×")
                                 .family(egui::FontFamily::Monospace)
                                 .size(12.0),
                         );
-                        ui.add(
+                        ui.add_enabled(
+                            max_size_editable,
                             egui::TextEdit::singleline(&mut self.height)
                                 .desired_width(46.0)
                                 .font(egui::TextStyle::Monospace),
                         )
-                        .on_hover_text(tr.tooltip_dimensions);
+                        .on_hover_text(tr.tooltip_dimensions)
+                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                        if preset_change == PresetChange::UserDefined {
+                            w_resp.request_focus();
+                        }
                         ui.label(
                             egui::RichText::new(format!(
                                 "{} · {}",
@@ -119,6 +144,8 @@ impl App {
                         {
                             self.width = self.default_width.to_string();
                             self.height = self.default_height.to_string();
+                            self.main_user_defined =
+                                types::match_reader_preset(&self.width, &self.height).is_none();
                         }
                         if self.format == OutputFormat::Webp {
                             ui.add_space(8.0);

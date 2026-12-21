@@ -232,6 +232,10 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
             !lang.log_unused_stylesheets_removed().trim().is_empty(),
             "{lang:?}"
         );
+        assert!(!lang.label_reader_preset().trim().is_empty(), "{lang:?}");
+        assert!(!lang.tooltip_reader_preset().trim().is_empty(), "{lang:?}");
+        assert!(!lang.preset_custom().trim().is_empty(), "{lang:?}");
+        assert!(!lang.preset_default_name().trim().is_empty(), "{lang:?}");
 
         let (sp, sb) = lang.format_batch_summary(2, 3, 1.25, 42.5);
         assert!(sp.contains('2') && sp.contains('3'), "{lang:?}: {sp}");

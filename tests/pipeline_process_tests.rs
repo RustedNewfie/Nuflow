@@ -415,7 +415,7 @@ fn process_rejects_corrupt_zip_missing_opf_and_preserves_existing_output() {
     assert!(process(&missing_opf, Settings::default(), &out_dir).is_err());
 
     // 3. Existing output file must fail fast without clobbering or opening the input
-    let existing_out = out_dir.join("book_webp.epub");
+    let existing_out = out_dir.join("book_jpeg.epub");
     std::fs::write(&existing_out, b"SENTINEL_DO_NOT_OVERWRITE").unwrap();
     let nonexistent_input = tmp.path().join("book.epub");
     let err = process(&nonexistent_input, Settings::default(), &out_dir).unwrap_err();
