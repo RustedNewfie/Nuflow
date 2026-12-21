@@ -1,5 +1,17 @@
 # Nuflow - EPUB Optimizer
 
+<p align="center">
+  <img src="assets/banner.png" alt="Nuflow - EPUB Optimizer banner" width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/RustedNewfie/Nuflow/releases/latest"><b>Download</b></a> · <a href="#features">Features</a> · <a href="#documentation">Documentation</a> · <a href="#requirements-and-building-on-macos-windows--linux">Build</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/RustedNewfie/Nuflow/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/RustedNewfie/Nuflow/ci.yml?style=flat-square&label=CI&color=black" alt="CI"></a> <a href="https://github.com/RustedNewfie/Nuflow/releases/latest"><img src="https://img.shields.io/github/v/release/RustedNewfie/Nuflow?style=flat-square&label=release&color=black" alt="Latest release"></a> <a href="https://github.com/RustedNewfie/Nuflow/releases"><img src="https://img.shields.io/github/downloads/RustedNewfie/Nuflow/total?style=flat-square&label=downloads&color=grey" alt="Downloads"></a> <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-black?style=flat-square" alt="License: MIT"></a> <img src="https://img.shields.io/badge/Rust-1.92%2B-black?style=flat-square" alt="Rust"> <img src="https://img.shields.io/badge/macOS%20%7C%20Windows%20%7C%20Linux-grey?style=flat-square" alt="macOS, Windows, Linux">
+</p>
+
 A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, automatically strip stale `alt` attributes from `<img>` tags, remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals. Nuflow has a companion app, [Nufolio](https://github.com/RustedNewfie/Nufolio), a Sigil-compatible EPUB metadata & cover editor sharing the same E-Ink design system.
 
 > **v0.10.4 release status:** Patch release after the `v0.10.3` release (new Newfoundland press app icon, README aligned with Nufolio) (native **macOS**, **Windows 11/10 x64**, and **Linux `x86_64` & `aarch64` `.AppImage`**, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI, 5-job release workflow, **115 standalone integration tests**). Synchronizes version `0.10.4` (`CFBundleVersion` `31`) across manifests, lockfiles, `installer/windows/nuflow.iss`, docs, and `.preview/`. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
