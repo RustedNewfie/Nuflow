@@ -1,0 +1,156 @@
+name: CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  rust-macos:
+    name: Rust & Packaging (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check all targets
+        run: cargo check --locked --all-targets
+
+      - name: Run standalone tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Validate packaging scripts and version sync
+        run: |
+          bash -n scripts/build-universal.sh scripts/check-version-sync.sh
+          bash scripts/check-version-sync.sh
+
+  rust-windows:
+    name: Rust & Packaging (Windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check all targets
+        run: cargo check --locked --all-targets
+
+      - name: Run standalone tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Validate Windows installer script and assets
+        shell: pwsh
+        run: |
+          $errors = $null
+          $null = [System.Management.Automation.Language.Parser]::ParseFile(
+            (Resolve-Path "scripts/build-windows.ps1"),
+            [ref]$null,
+            [ref]$errors
+          )
+          if ($errors -and $errors.Count -gt 0) {
+            $errors | ForEach-Object { Write-Error $_.Message }
+            exit 1
+          }
+          foreach ($f in @("build.rs", "assets/icon.ico", "installer/windows/nuflow.iss", "scripts/build-windows.ps1")) {
+            if (-not (Test-Path $f)) {
+              Write-Error "Missing required Windows file: $f"
+              exit 1
+            }
+          }
+          Write-Host "OK: Windows packaging script and assets validated."
+
+  rust-linux:
+    name: Rust & Packaging (Linux ${{ matrix.arch }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-22.04
+          - arch: aarch64
+            runner: ubuntu-22.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Linux GTK3, Wayland/XKB & AppImage validation dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libgtk-3-dev \
+            libxkbcommon-dev \
+            pkg-config \
+            desktop-file-utils \
+            file
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check formatting
+        run: cargo fmt --check
+
+      - name: Check all targets
+        run: cargo check --locked --all-targets
+
+      - name: Run standalone tests
+        run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Validate Linux packaging script, desktop entry & version sync
+        run: |
+          bash -n scripts/build-linux.sh scripts/check-version-sync.sh
+          bash scripts/check-version-sync.sh
+          desktop-file-validate installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop
+
+  preview-web:
+    name: Preview App (Web)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint preview app
+        run: npm run lint
+
+      - name: Build preview app
+        run: npm run build
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
