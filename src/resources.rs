@@ -179,9 +179,7 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
                 depth += 1;
             }
             Event::End(e) if e.local_name().as_ref() == b"manifest" => {
-                if depth > 0 {
-                    depth -= 1;
-                }
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     let end_pos = reader.buffer_position() as usize;
                     return xml.get(..end_pos)?.rfind("</");
@@ -405,11 +403,7 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().check_end_names = false;
     let mut out = Vec::new();
-    loop {
-        let ev = match reader.read_event() {
-            Ok(ev) => ev,
-            Err(_) => break,
-        };
+    while let Ok(ev) = reader.read_event() {
         match ev {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"item" => {
                 let mut href = None;

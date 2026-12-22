@@ -192,7 +192,7 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                     let (w, h) = rgba.dimensions();
                     let raw = rgba.as_raw();
                     let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
-                    for px in raw.chunks_exact(4) {
+                    for px in raw.as_chunks::<4>().0 {
                         let a = px[3];
                         if a == 255 {
                             rgb.push(px[0]);
@@ -226,9 +226,9 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                 DynamicImage::ImageLumaA8(la) => {
                     let (w, h) = la.dimensions();
                     let raw = la.as_raw();
-                    if raw.chunks_exact(2).all(|px| px[1] == 255) {
+                    if raw.as_chunks::<2>().0.iter().all(|px| px[1] == 255) {
                         let mut luma = Vec::with_capacity((w as usize) * (h as usize));
-                        for px in raw.chunks_exact(2) {
+                        for px in raw.as_chunks::<2>().0 {
                             luma.push(px[0]);
                         }
                         encoder.write_image(&luma, w, h, ExtendedColorType::L8)?;
@@ -240,9 +240,9 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
                     let raw = rgba.as_raw();
-                    if raw.chunks_exact(4).all(|px| px[3] == 255) {
+                    if raw.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
                         let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
-                        for px in raw.chunks_exact(4) {
+                        for px in raw.as_chunks::<4>().0 {
                             rgb.push(px[0]);
                             rgb.push(px[1]);
                             rgb.push(px[2]);
