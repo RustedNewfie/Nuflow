@@ -644,7 +644,7 @@ fn remove_unused_css_handles_svg_style_empty_supports_and_import_cycles() {
 fn css_cleanup_edge_cases_braces_comments_important_raw_html_and_non_utf8() {
     // Escaped/quoted brace inside property value must not break layout rule stripping
     let css = r#".box { content: "{"; position: fixed; color: #111; }"#;
-    let (stripped, removed) = strip_unsupported_layout_css(css);
+    let (stripped, removed) = strip_unsupported_layout_css(css, false);
     assert_eq!(removed, 1);
     assert!(!stripped.contains("position: fixed"));
     assert!(stripped.contains(r#"content: "{""#));
@@ -657,7 +657,7 @@ fn css_cleanup_edge_cases_braces_comments_important_raw_html_and_non_utf8() {
             .to_vec(),
         false,
     )];
-    let layout_removed = drop_unsupported_layout(&mut layout_entries).unwrap();
+    let layout_removed = drop_unsupported_layout(&mut layout_entries);
     assert_eq!(layout_removed, 2);
     let html_out = String::from_utf8(layout_entries[0].1.clone()).unwrap();
     assert!(html_out.contains(r#"<!-- <meta name="viewport" content="width=800"> -->"#));
