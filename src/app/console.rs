@@ -184,7 +184,7 @@ pub fn format_full_log(lines: &[LogLine]) -> String {
 pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
     match (kind, is_dark) {
         (LogKind::Success, true) => egui::Color32::from_rgb(74, 222, 128),
-        (LogKind::Success, false) => egui::Color32::from_rgb(22, 163, 74),
+        (LogKind::Success, false) => egui::Color32::from_rgb(21, 128, 61),
         (LogKind::Error, true) => egui::Color32::from_rgb(248, 113, 113),
         (LogKind::Error, false) => egui::Color32::from_rgb(220, 38, 38),
         (LogKind::Info, true) => egui::Color32::WHITE,

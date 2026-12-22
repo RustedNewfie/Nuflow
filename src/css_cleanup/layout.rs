@@ -1,15 +1,10 @@
 use super::{
     scanner::{find_matching_brace, skip_css_comment, skip_quoted_string},
-    shared::{apply_to_html_style_blocks_and_attrs, is_css_file},
+    shared::{apply_to_html_style_blocks_and_attrs, is_css_file, replace_html_tags_outside_raw},
 };
 use crate::{html_cleanup, resources, types::Entry};
-use regex::{Captures, Regex};
+use regex::Regex;
 use std::sync::OnceLock;
-
-fn meta_tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)<meta\b[^>]*>"#).unwrap())
-}
 
 fn meta_name_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -204,6 +199,41 @@ fn clean_declaration_block(block: &str) -> (String, usize) {
     }
 }
 
+fn has_unescaped_brace(css: &str) -> bool {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = css[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            if let Some(end) = skip_css_comment(css, i) {
+                i = end;
+                continue;
+            }
+            break;
+        }
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = skip_quoted_string(css, i) {
+                i = end;
+                continue;
+            }
+            break;
+        }
+        if b == b'{' {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 /// Remove fixed, flex, and grid CSS rules from stylesheets or inline style strings.
 /// Leaves normal typography, chapters, body text, and TOC untouched.
 pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usize) {
@@ -246,7 +276,7 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
             if let Some(end_brace) = find_matching_brace(css, i) {
                 let body = &css[i + 1..end_brace];
                 // At-rules like @media { ... } contain nested rules rather than declarations
-                if body.contains('{') {
+                if has_unescaped_brace(body) {
                     let (inner_cleaned, inner_removed) = strip_unsupported_layout_css(body, false);
                     total_removed += inner_removed;
                     if !inner_cleaned.trim().is_empty() {
@@ -323,17 +353,14 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
                         cleaned
                     });
                 let mut vp_hits = 0usize;
-                let updated = meta_tag_re()
-                    .replace_all(&updated_styles, |c: &Captures| {
-                        let tag = &c[0];
-                        if is_fixed_viewport_meta(tag) {
-                            vp_hits += 1;
-                            String::new()
-                        } else {
-                            tag.to_owned()
-                        }
-                    })
-                    .into_owned();
+                let updated = replace_html_tags_outside_raw(&updated_styles, "meta", |tag| {
+                    if is_fixed_viewport_meta(tag) {
+                        vp_hits += 1;
+                        String::new()
+                    } else {
+                        tag.to_owned()
+                    }
+                });
                 local_n += vp_hits;
                 if local_n > 0 {
                     removed_count += local_n;

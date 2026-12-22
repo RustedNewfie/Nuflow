@@ -2,9 +2,14 @@
 //! Conservative: unrecognized references never justify deletion.
 use crate::types::{Entry, OutputFormat};
 use anyhow::{bail, Result};
+use quick_xml::{
+    events::{attributes::Attribute, Event},
+    Reader, XmlVersion,
+};
 use regex::{Captures, Regex};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{hash_map::DefaultHasher, HashMap, HashSet},
+    hash::{Hash, Hasher},
     sync::OnceLock,
 };
 
@@ -111,18 +116,72 @@ fn strip_comments(text: &str) -> String {
     html_comment_regex().replace_all(text, " ").into_owned()
 }
 
+fn cdata_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?s)<!\[CDATA\[(?:.*?\]\]>|.*)").unwrap())
+}
+
 fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
-    if !text.contains("<!--") {
-        return Vec::new();
+    let mut ranges = Vec::new();
+    if text.contains("<!--") {
+        ranges.extend(html_comment_regex().find_iter(text).map(|m| (m.start(), m.end())));
     }
-    html_comment_regex()
-        .find_iter(text)
-        .map(|m| (m.start(), m.end()))
-        .collect()
+    if text.contains("<![CDATA[") {
+        ranges.extend(cdata_regex().find_iter(text).map(|m| (m.start(), m.end())));
+    }
+    ranges
 }
 
 fn in_comment(pos: usize, ranges: &[(usize, usize)]) -> bool {
     ranges.iter().any(|&(start, end)| pos >= start && pos < end)
+}
+
+fn opf_attr_value(attr: &Attribute<'_>) -> Option<String> {
+    attr.normalized_value(XmlVersion::Implicit1_0)
+        .ok()
+        .map(|v| v.into_owned())
+}
+
+fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option<String> {
+    let mut reader = Reader::from_str(tag_snippet);
+    reader.config_mut().check_end_names = false;
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(e) | Event::Empty(e) => {
+                for attr in e.attributes().flatten() {
+                    if attr.key.local_name().as_ref().eq_ignore_ascii_case(attr_local) {
+                        return opf_attr_value(&attr);
+                    }
+                }
+                return None;
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
+}
+
+fn find_manifest_close_pos(xml: &str) -> Option<usize> {
+    let mut reader = Reader::from_str(xml);
+    let mut depth = 0usize;
+    loop {
+        match reader.read_event().ok()? {
+            Event::Start(e) if e.local_name().as_ref() == b"manifest" => {
+                depth += 1;
+            }
+            Event::End(e) if e.local_name().as_ref() == b"manifest" => {
+                if depth > 0 {
+                    depth -= 1;
+                }
+                if depth == 0 {
+                    let end_pos = reader.buffer_position() as usize;
+                    return xml.get(..end_pos)?.rfind("</");
+                }
+            }
+            Event::Eof => return None,
+            _ => {}
+        }
+    }
 }
 
 fn rewrite_outside_comments(text: &str, mut f: impl FnMut(&str) -> String) -> String {
@@ -190,11 +249,6 @@ fn href_attr_regex() -> &'static Regex {
 fn id_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?i)\bid\s*=\s*["']([^"']+)["']"#).unwrap())
-}
-
-fn properties_attr_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bproperties\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn media_attr_regex() -> &'static Regex {
@@ -339,40 +393,59 @@ struct ManifestEntry {
 }
 
 fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
-    let tag = opf_item_tag_regex();
-    let href = href_attr_regex();
-    let id = id_attr_regex();
-    let properties = properties_attr_regex();
-
-    tag.find_iter(text)
-        .filter_map(|m| {
-            let s = m.as_str();
-            let h = href.captures(s)?;
-            let path = resolve(opf, &h[1])?;
-            Some(ManifestEntry {
-                path,
-                id: id.captures(s).map(|c| c[1].to_owned()),
-                properties: properties
-                    .captures(s)
-                    .map(|c| c[1].to_owned())
-                    .unwrap_or_default(),
-            })
-        })
-        .collect()
+    let mut reader = Reader::from_str(text);
+    reader.config_mut().check_end_names = false;
+    let mut out = Vec::new();
+    loop {
+        let ev = match reader.read_event() {
+            Ok(ev) => ev,
+            Err(_) => break,
+        };
+        match ev {
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"item" => {
+                let mut href = None;
+                let mut id = None;
+                let mut properties = String::new();
+                for attr in e.attributes().flatten() {
+                    match attr.key.local_name().as_ref() {
+                        b"href" => href = opf_attr_value(&attr),
+                        b"id" => id = opf_attr_value(&attr),
+                        b"properties" => {
+                            properties = opf_attr_value(&attr).unwrap_or_default();
+                        }
+                        _ => {}
+                    }
+                }
+                if let Some(h) = href {
+                    if let Some(path) = resolve(opf, &h) {
+                        out.push(ManifestEntry {
+                            path,
+                            id,
+                            properties,
+                        });
+                    }
+                }
+            }
+            Event::Eof => break,
+            _ => {}
+        }
+    }
+    out
 }
 
 fn collect_guide_covers(opf: &str, text: &str) -> HashSet<String> {
     let ref_tag = guide_ref_tag_regex();
     let type_attr = type_attr_regex();
-    let href_attr = href_attr_regex();
     let mut covers = HashSet::new();
     for m in ref_tag.find_iter(text) {
         let tag = m.as_str();
-        let is_cover = type_attr
-            .captures(tag)
-            .is_some_and(|c| c[1].eq_ignore_ascii_case("cover"));
+        let is_cover = extract_decoded_attr_from_tag(tag, b"type")
+            .or_else(|| type_attr.captures(tag).map(|c| c[1].to_owned()))
+            .is_some_and(|t| t.eq_ignore_ascii_case("cover"));
         if is_cover {
-            if let Some(h) = href_attr.captures(tag).and_then(|c| resolve(opf, &c[1])) {
+            if let Some(h) =
+                extract_decoded_attr_from_tag(tag, b"href").and_then(|v| resolve(opf, &v))
+            {
                 covers.insert(h);
             }
         }
@@ -397,16 +470,26 @@ pub fn optimize(
 
     let mut redirects = HashMap::<String, String>::new();
     if duplicates {
-        let mut first = HashMap::<Vec<u8>, String>::new();
+        let path_to_idx: HashMap<&str, usize> = entries
+            .iter()
+            .enumerate()
+            .filter(|(_, (_, _, d))| !*d)
+            .map(|(i, (n, _, _))| (n.as_str(), i))
+            .collect();
+        let mut buckets: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
         for path in &image_paths {
-            let Some(entry) = entries.iter().find(|e| &e.0 == path) else {
+            let Some(&idx) = path_to_idx.get(path.as_str()) else {
                 continue;
             };
-            let bytes = &entry.1;
-            if let Some(canonical) = first.get(bytes) {
-                redirects.insert(path.clone(), canonical.clone());
+            let bytes = &entries[idx].1;
+            let mut hasher = DefaultHasher::new();
+            bytes.hash(&mut hasher);
+            let key = (bytes.len(), hasher.finish());
+            let bucket = buckets.entry(key).or_default();
+            if let Some(&canonical_idx) = bucket.iter().find(|&&i| entries[i].1 == *bytes) {
+                redirects.insert(path.clone(), entries[canonical_idx].0.clone());
             } else {
-                first.insert(bytes.clone(), path.clone());
+                bucket.push(idx);
             }
         }
     }
@@ -572,9 +655,9 @@ pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) 
                     if in_comment(m.start(), &comments) {
                         return item.to_owned();
                     }
-                    let drop = href
-                        .captures(item)
-                        .and_then(|h| resolve(name, &h[1]))
+                    let drop = extract_decoded_attr_from_tag(item, b"href")
+                        .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
+                        .and_then(|h| resolve(name, &h))
                         .is_some_and(|p| removed_paths.contains(&p));
                     if drop {
                         changed = true;
@@ -653,7 +736,10 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                 continue;
             }
             let item = m.as_str();
-            let Some(path) = href.captures(item).and_then(|h| resolve(&name, &h[1])) else {
+            let Some(path) = extract_decoded_attr_from_tag(item, b"href")
+                .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
+                .and_then(|h| resolve(&name, &h))
+            else {
                 continue;
             };
             let item_id = id.captures(item).map(|c| c[1].to_owned());
@@ -693,7 +779,10 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                 if in_comment(m.start(), &comments) {
                     return item.to_string();
                 }
-                let Some(path) = href.captures(item).and_then(|h| resolve(&name, &h[1])) else {
+                let Some(path) = extract_decoded_attr_from_tag(item, b"href")
+                    .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
+                    .and_then(|h| resolve(&name, &h))
+                else {
                     return item.to_string();
                 };
                 let item_id = id.captures(item).map(|m| m[1].to_string());
@@ -748,7 +837,7 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             }
         }
 
-        let updated = if let Some(pos) = cleaned.find("</manifest>") {
+        let updated = if let Some(pos) = find_manifest_close_pos(&cleaned) {
             let mut out = cleaned;
             out.insert_str(pos, &additions);
             out

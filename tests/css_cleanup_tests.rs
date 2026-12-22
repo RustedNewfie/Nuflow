@@ -639,3 +639,85 @@ fn remove_unused_css_handles_svg_style_empty_supports_and_import_cycles() {
     let css_b = String::from_utf8_lossy(&entries.iter().find(|e| e.0 == "OEBPS/b.css").unwrap().1);
     assert!(!css_b.contains(".dead-b"));
 }
+
+#[test]
+fn css_cleanup_edge_cases_braces_comments_important_raw_html_and_non_utf8() {
+    // Escaped/quoted brace inside property value must not break layout rule stripping
+    let css = r#".box { content: "{"; position: fixed; color: #111; }"#;
+    let (stripped, removed) = strip_unsupported_layout_css(css);
+    assert_eq!(removed, 1);
+    assert!(!stripped.contains("position: fixed"));
+    assert!(stripped.contains(r#"content: "{""#));
+    assert!(stripped.contains("color: #111"));
+
+    // Raw HTML blocks (<script>, comments) must not be mutated when stripping meta viewport / style
+    let mut layout_entries = vec![(
+        "OEBPS/ch1.xhtml".into(),
+        br#"<html><head><!-- <meta name="viewport" content="width=800"> --><meta name="viewport" content="width=800"></head><body><script>var h = '<p style="position:fixed">keep</p>';</script><p style="position: fixed; color: red;">ok</p></body></html>"#
+            .to_vec(),
+        false,
+    )];
+    let layout_removed = drop_unsupported_layout(&mut layout_entries).unwrap();
+    assert_eq!(layout_removed, 2);
+    let html_out = String::from_utf8(layout_entries[0].1.clone()).unwrap();
+    assert!(html_out.contains(r#"<!-- <meta name="viewport" content="width=800"> -->"#));
+    assert!(html_out.contains(r#"var h = '<p style="position:fixed">keep</p>';"#));
+    assert!(html_out.contains(r#"style="color: red;""#));
+
+    // Embedded font cleanup ignores commented @font-face, ignores quoted content strings,
+    // and preserves trailing !important on font-family declarations
+    let mut font_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><manifest><item id="f1" href="Fonts/TrickyFont.ttf" media-type="font/ttf"/><item id="c1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/TrickyFont.ttf".into(), vec![0, 1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            br#"/* @font-face { font-family: "KeepComment"; src: url("x.ttf"); } */
+@font-face { font-family: "TrickyFont"; src: url("Fonts/TrickyFont.ttf"); }
+p { content: "font-family: TrickyFont, serif"; font-family: TrickyFont, Georgia, serif !important; }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    let fonts_removed = remove_embedded_fonts(&mut font_entries).unwrap();
+    assert_eq!(fonts_removed, 1);
+    let font_css = String::from_utf8(font_entries[1].1.clone()).unwrap();
+    assert!(font_css.contains(r#"/* @font-face { font-family: "KeepComment""#));
+    assert!(!font_css.contains(r#"src: url("Fonts/TrickyFont.ttf")"#));
+    assert!(font_css.contains(r#"content: "font-family: TrickyFont, serif""#));
+    assert!(font_css.contains("font-family: Georgia, serif !important;"));
+
+    // Commented <script> must NOT block unused CSS pruning, and quoted '>' inside attrs must work
+    let mut unused_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><style>.used { color: #000; } .dead { color: #999; }</style></head><body><!-- <script> --><div title="a > b" class="used">ok</div></body></html>"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    let unused_stats = remove_unused_css(&mut unused_entries).unwrap();
+    assert_eq!(unused_stats.rules_removed, 1);
+    let unused_html = String::from_utf8(unused_entries[0].1.clone()).unwrap();
+    assert!(unused_html.contains(".used"));
+    assert!(!unused_html.contains(".dead"));
+
+    // Non-UTF-8 markup entry must fail closed even when there are no external .css files
+    let mut non_utf8_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><style>.used { color: #000; } .maybe { color: #999; }</style></head><body><p class="used">hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/bad.xhtml".into(), vec![0xFF, 0xFE, 0x80], false),
+    ];
+    let fail_closed_stats = remove_unused_css(&mut non_utf8_entries).unwrap();
+    assert_eq!(fail_closed_stats.stylesheets_removed, 0);
+    assert_eq!(fail_closed_stats.rules_removed, 0);
+}
+

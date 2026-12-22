@@ -637,10 +637,13 @@ pub fn save_prefs_to(
     append_format_suffix: bool,
     tr: &Translations,
 ) -> Result<AppPrefs, String> {
+    use std::io::Write;
     let (w, h) = validate_dimensions_localized(width_input, height_input, tr)?;
-    if let Some(parent) = path.parent() {
-        std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
-    }
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
     let mut body = format!(
         "default_width={w}\ndefault_height={h}\nappend_format_suffix={append_format_suffix}\n"
     );
@@ -650,7 +653,17 @@ pub fn save_prefs_to(
     if let Some(th) = theme {
         body.push_str(&format!("theme={}\n", th.as_str()));
     }
-    std::fs::write(path, body).map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    let mut tmp = tempfile::NamedTempFile::new_in(parent)
+        .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    tmp.write_all(body.as_bytes())
+        .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    tmp.flush()
+        .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    tmp.persist(path)
+        .map_err(|e| format!("{}: {}", tr.msg_save_failed, e.error))?;
     Ok(AppPrefs {
         default_width: w,
         default_height: h,

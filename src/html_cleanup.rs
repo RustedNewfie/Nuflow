@@ -90,7 +90,7 @@ pub fn strip_img_alt(source: &str) -> (String, usize) {
     (out, removed_count)
 }
 
-fn starts_with_tag_ci(slice: &str, tag: &str) -> bool {
+pub(crate) fn starts_with_tag_ci(slice: &str, tag: &str) -> bool {
     let b = slice.as_bytes();
     let t = tag.as_bytes();
     if b.len() <= 1 + t.len() || b[0] != b'<' {
@@ -103,7 +103,20 @@ fn starts_with_tag_ci(slice: &str, tag: &str) -> bool {
     next.is_ascii_whitespace() || next == b'/' || next == b'>'
 }
 
-fn find_closing_tag_ci(slice: &str, tag: &str) -> Option<usize> {
+pub(crate) fn starts_with_closing_tag_ci(slice: &str, tag: &str) -> bool {
+    let b = slice.as_bytes();
+    let t = tag.as_bytes();
+    if b.len() <= 2 + t.len() || b[0] != b'<' || b[1] != b'/' {
+        return false;
+    }
+    if !b[2..2 + t.len()].eq_ignore_ascii_case(t) {
+        return false;
+    }
+    let next = b[2 + t.len()];
+    next.is_ascii_whitespace() || next == b'/' || next == b'>'
+}
+
+pub(crate) fn find_closing_tag_bounds_ci(slice: &str, tag: &str) -> Option<(usize, usize)> {
     let bytes = slice.as_bytes();
     let t = tag.as_bytes();
     let mut j = 1 + t.len();
@@ -117,7 +130,7 @@ fn find_closing_tag_ci(slice: &str, tag: &str) -> Option<usize> {
                 k += 1;
             }
             if k < bytes.len() && bytes[k] == b'>' {
-                return Some(k + 1);
+                return Some((j, k + 1));
             }
         }
         j += 1;
@@ -125,7 +138,11 @@ fn find_closing_tag_ci(slice: &str, tag: &str) -> Option<usize> {
     None
 }
 
-fn find_tag_end(source: &str, mut pos: usize) -> Option<usize> {
+pub(crate) fn find_closing_tag_ci(slice: &str, tag: &str) -> Option<usize> {
+    find_closing_tag_bounds_ci(slice, tag).map(|(_, end)| end)
+}
+
+pub(crate) fn find_tag_end(source: &str, mut pos: usize) -> Option<usize> {
     let bytes = source.as_bytes();
     let mut quote: Option<u8> = None;
     while pos < bytes.len() {
@@ -238,11 +255,6 @@ fn strip_alt_from_img_inner(inner: &str) -> Option<(String, usize)> {
     Some((rebuilt, alt_count))
 }
 
-fn token_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?s)<[^>]*>|[^<]+").unwrap())
-}
-
 fn entity_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"&(nbsp|amp|lt|gt|quot|apos)([^A-Za-z0-9;]|$)").unwrap())
@@ -253,131 +265,222 @@ fn spaced_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"[ \t]{2,}").unwrap())
 }
 
-fn has_tag_boundary(low: &str, prefix: &str) -> bool {
-    let Some(rest) = low.strip_prefix(prefix) else {
-        return false;
-    };
-    rest.as_bytes()
-        .first()
-        .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/')
-}
-
-fn is_protected_open(part: &str, low: &str) -> bool {
-    if part.trim_end().ends_with("/>") {
-        return false;
+fn transform_text_node(
+    part: &str,
+    settings: Settings,
+    entity: &Regex,
+    spaced: &Regex,
+    counts: &mut BTreeMap<String, usize>,
+) -> String {
+    let mut text = part.to_owned();
+    if settings.repair {
+        let n = entity.find_iter(&text).count();
+        if n > 0 {
+            *counts
+                .entry("HTML: missing entity semicolon".to_string())
+                .or_insert(0) += n;
+            text = entity.replace_all(&text, "&$1;$2").into_owned();
+        }
     }
-    ["<pre", "<code", "<script", "<style"]
-        .iter()
-        .any(|p| has_tag_boundary(low, p))
-}
-
-fn is_protected_close(low: &str) -> bool {
-    ["</pre", "</code", "</script", "</style"]
-        .iter()
-        .any(|p| has_tag_boundary(low, p))
+    if settings.clean {
+        if settings.categories[0] {
+            for (ch, label) in [
+                ('\u{200B}', "U+200B zero-width space"),
+                ('\u{200C}', "U+200C zero-width non-joiner"),
+                ('\u{200D}', "U+200D zero-width joiner"),
+                ('\u{2060}', "U+2060 word joiner"),
+                ('\u{FEFF}', "U+FEFF BOM"),
+            ] {
+                let n = text.matches(ch).count();
+                if n > 0 {
+                    *counts.entry(label.to_string()).or_insert(0) += n;
+                    text = text.replace(ch, "");
+                }
+            }
+        }
+        if settings.categories[1] {
+            let ch = '\u{00AD}';
+            let n = text.matches(ch).count();
+            if n > 0 {
+                *counts.entry("U+00AD soft hyphen".to_string()).or_insert(0) += n;
+                text = text.replace(ch, "");
+            }
+        }
+        if settings.categories[2] {
+            for (from, to) in [
+                ("ﬁ", "fi"),
+                ("ﬂ", "fl"),
+                ("ﬀ", "ff"),
+                ("ﬃ", "ffi"),
+                ("ﬄ", "ffl"),
+                ("ﬅ", "st"),
+                ("ﬆ", "st"),
+            ] {
+                let n = text.matches(from).count();
+                if n > 0 {
+                    *counts.entry(format!("Ligature {from} → {to}")).or_insert(0) += n;
+                    text = text.replace(from, to);
+                }
+            }
+        }
+        if settings.categories[3] {
+            let n = spaced.find_iter(&text).count();
+            if n > 0 {
+                *counts
+                    .entry("Repeated spaces/tabs".to_string())
+                    .or_insert(0) += n;
+                text = spaced.replace_all(&text, " ").into_owned();
+            }
+        }
+        if settings.categories[4] {
+            let ch = '\u{00A0}';
+            let n = text.matches(ch).count();
+            if n > 0 {
+                *counts
+                    .entry("U+00A0 non-breaking space".to_string())
+                    .or_insert(0) += n;
+                text = text.replace(ch, " ");
+            }
+        }
+    }
+    text
 }
 
 /// Experimental text-node cleanup: operates on text nodes only, preserving tags,
-/// attributes, and nested `<pre>`, `<code>`, `<script>`, `<style>` blocks.
+/// attributes, HTML comments, CDATA sections, `<script>`/`<style>` raw blocks,
+/// and nested `<pre>`/`<code>` elements.
 pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<String, usize>) {
-    let token = token_regex();
     let entity = entity_regex();
     let spaced = spaced_regex();
-    let mut result = String::with_capacity(source.len());
-    let mut pos = 0;
-    let mut protected_depth = 0usize;
+    let bytes = source.as_bytes();
+    let len = bytes.len();
+    let mut result = String::with_capacity(len);
     let mut counts = BTreeMap::new();
+    let mut i = 0usize;
+    let mut text_start = 0usize;
+    let mut protected_depth = 0usize;
 
-    for m in token.find_iter(source) {
-        result.push_str(&source[pos..m.start()]);
-        let part = m.as_str();
-        if part.starts_with('<') {
-            let low = part.to_ascii_lowercase();
-            if is_protected_close(&low) {
-                protected_depth = protected_depth.saturating_sub(1);
+    let flush_text = |end: usize,
+                      start: &mut usize,
+                      depth: usize,
+                      out: &mut String,
+                      cnts: &mut BTreeMap<String, usize>| {
+        if *start < end {
+            let slice = &source[*start..end];
+            if depth > 0 {
+                out.push_str(slice);
+            } else {
+                out.push_str(&transform_text_node(slice, settings, entity, spaced, cnts));
             }
-            result.push_str(part);
-            if is_protected_open(part, &low) {
-                protected_depth += 1;
-            }
-        } else if protected_depth > 0 {
-            result.push_str(part);
-        } else {
-            let mut text = part.to_owned();
-            if settings.repair {
-                let n = entity.find_iter(&text).count();
-                if n > 0 {
-                    *counts
-                        .entry("HTML: missing entity semicolon".to_string())
-                        .or_insert(0) += n;
-                    text = entity.replace_all(&text, "&$1;$2").into_owned();
-                }
-            }
-            if settings.clean {
-                if settings.categories[0] {
-                    for (ch, label) in [
-                        ('\u{200B}', "U+200B zero-width space"),
-                        ('\u{200C}', "U+200C zero-width non-joiner"),
-                        ('\u{200D}', "U+200D zero-width joiner"),
-                        ('\u{2060}', "U+2060 word joiner"),
-                        ('\u{FEFF}', "U+FEFF BOM"),
-                    ] {
-                        let n = text.matches(ch).count();
-                        if n > 0 {
-                            *counts.entry(label.to_string()).or_insert(0) += n;
-                            text = text.replace(ch, "");
-                        }
-                    }
-                }
-                if settings.categories[1] {
-                    let ch = '\u{00AD}';
-                    let n = text.matches(ch).count();
-                    if n > 0 {
-                        *counts.entry("U+00AD soft hyphen".to_string()).or_insert(0) += n;
-                        text = text.replace(ch, "");
-                    }
-                }
-                if settings.categories[2] {
-                    for (from, to) in [
-                        ("ﬁ", "fi"),
-                        ("ﬂ", "fl"),
-                        ("ﬀ", "ff"),
-                        ("ﬃ", "ffi"),
-                        ("ﬄ", "ffl"),
-                        ("ﬅ", "st"),
-                        ("ﬆ", "st"),
-                    ] {
-                        let n = text.matches(from).count();
-                        if n > 0 {
-                            *counts.entry(format!("Ligature {from} → {to}")).or_insert(0) += n;
-                            text = text.replace(from, to);
-                        }
-                    }
-                }
-                if settings.categories[3] {
-                    let n = spaced.find_iter(&text).count();
-                    if n > 0 {
-                        *counts
-                            .entry("Repeated spaces/tabs".to_string())
-                            .or_insert(0) += n;
-                        text = spaced.replace_all(&text, " ").into_owned();
-                    }
-                }
-                if settings.categories[4] {
-                    let ch = '\u{00A0}';
-                    let n = text.matches(ch).count();
-                    if n > 0 {
-                        *counts
-                            .entry("U+00A0 non-breaking space".to_string())
-                            .or_insert(0) += n;
-                        text = text.replace(ch, " ");
-                    }
-                }
-            }
-            result.push_str(&text);
+            *start = end;
         }
-        pos = m.end();
+    };
+
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        let rest = &source[i..];
+
+        // Comments verbatim
+        if rest.starts_with("<!--") {
+            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            let end = rest
+                .get(4..)
+                .and_then(|s| s.find("-->"))
+                .map(|rel| i + 4 + rel + 3)
+                .unwrap_or(len);
+            result.push_str(&source[i..end]);
+            i = end;
+            text_start = end;
+            continue;
+        }
+
+        // CDATA verbatim
+        if rest.starts_with("<![CDATA[") {
+            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            let end = rest
+                .get(9..)
+                .and_then(|s| s.find("]]>"))
+                .map(|rel| i + 9 + rel + 3)
+                .unwrap_or(len);
+            result.push_str(&source[i..end]);
+            i = end;
+            text_start = end;
+            continue;
+        }
+
+        // <script> and <style> blocks verbatim (including raw JS/CSS containing `<`, `>`, etc.)
+        if starts_with_tag_ci(rest, "script") {
+            if let Some(tag_end) = find_tag_end(source, i + 7) {
+                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                let open_tag = &source[i..=tag_end];
+                if open_tag.trim_end().ends_with("/>") {
+                    result.push_str(open_tag);
+                    i = tag_end + 1;
+                } else {
+                    let end = find_closing_tag_ci(rest, "script")
+                        .map(|rel| i + rel)
+                        .unwrap_or(len);
+                    result.push_str(&source[i..end]);
+                    i = end;
+                }
+                text_start = i;
+                continue;
+            }
+        } else if starts_with_tag_ci(rest, "style") {
+            if let Some(tag_end) = find_tag_end(source, i + 6) {
+                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                let open_tag = &source[i..=tag_end];
+                if open_tag.trim_end().ends_with("/>") {
+                    result.push_str(open_tag);
+                    i = tag_end + 1;
+                } else {
+                    let end = find_closing_tag_ci(rest, "style")
+                        .map(|rel| i + rel)
+                        .unwrap_or(len);
+                    result.push_str(&source[i..end]);
+                    i = end;
+                }
+                text_start = i;
+                continue;
+            }
+        }
+
+        // Real markup tag: quote-aware end detection
+        let starts_like_tag = bytes
+            .get(i + 1)
+            .is_some_and(|b| b.is_ascii_alphabetic() || matches!(b, b'/' | b'!' | b'?'));
+        if starts_like_tag {
+            if let Some(tag_end) = find_tag_end(source, i + 1) {
+                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                let tag = &source[i..=tag_end];
+                if starts_with_closing_tag_ci(tag, "pre") || starts_with_closing_tag_ci(tag, "code")
+                {
+                    protected_depth = protected_depth.saturating_sub(1);
+                }
+                result.push_str(tag);
+                if (starts_with_tag_ci(tag, "pre") || starts_with_tag_ci(tag, "code"))
+                    && !tag.trim_end().ends_with("/>")
+                {
+                    protected_depth += 1;
+                }
+                i = tag_end + 1;
+                text_start = i;
+                continue;
+            }
+        }
+
+        i += 1;
     }
-    result.push_str(&source[pos..]);
+
+    flush_text(
+        len,
+        &mut text_start,
+        protected_depth,
+        &mut result,
+        &mut counts,
+    );
     (result, counts)
 }

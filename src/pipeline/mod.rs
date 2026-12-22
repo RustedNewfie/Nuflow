@@ -15,10 +15,49 @@ use std::{
 };
 use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
 
+pub(crate) const MAX_ZIP_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
+pub(crate) const MAX_TOTAL_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
+pub(crate) const MAX_COMPRESSION_RATIO: u64 = 200;
+const RATIO_CHECK_MIN_BYTES: u64 = 1024 * 1024;
+
 pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
     name.starts_with(['/', '\\']) || has_drive_prefix || name.split(['/', '\\']).any(|p| p == "..")
+}
+
+pub(crate) fn read_zip_entry_bounded<R: Read>(
+    reader: R,
+    name: &str,
+    compressed_size: u64,
+    max_entry_bytes: u64,
+    total_bytes: &mut u64,
+    max_total_bytes: u64,
+) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    let cap = max_entry_bytes.saturating_add(1);
+    reader
+        .take(cap)
+        .read_to_end(&mut bytes)
+        .with_context(|| format!("Reading ZIP entry {name}"))?;
+    let entry_len = bytes.len() as u64;
+    if entry_len > max_entry_bytes {
+        bail!("ZIP entry exceeds size limit ({max_entry_bytes} bytes): {name}");
+    }
+    if entry_len > RATIO_CHECK_MIN_BYTES {
+        let denom = compressed_size.max(1);
+        if entry_len / denom > MAX_COMPRESSION_RATIO {
+            bail!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}");
+        }
+    }
+    let next_total = total_bytes
+        .checked_add(entry_len)
+        .ok_or_else(|| anyhow::anyhow!("Archive decompressed size overflow at {name}"))?;
+    if next_total > max_total_bytes {
+        bail!("EPUB exceeds total decompressed size limit ({max_total_bytes} bytes)");
+    }
+    *total_bytes = next_total;
+    Ok(bytes)
 }
 
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {
@@ -31,25 +70,46 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     } else {
         format!("{stem}.epub")
     };
-    let output = output_dir.join(output_name);
-    if output == path || output.exists() {
+    let output = output_dir.join(&output_name);
+    let canon_input = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let canon_out_dir =
+        std::fs::canonicalize(output_dir).unwrap_or_else(|_| output_dir.to_path_buf());
+    let canon_output = canon_out_dir.join(&output_name);
+    let output_meta_exists = std::fs::symlink_metadata(&output).is_ok();
+    let canon_output_target = std::fs::canonicalize(&output).ok();
+    if output == path
+        || canon_output == canon_input
+        || canon_output_target.as_ref() == Some(&canon_input)
+        || output_meta_exists
+        || canon_output.exists()
+    {
         bail!("Output exists or matches original: {}", output.display());
     }
 
     let mut archive = ZipArchive::new(File::open(path)?)?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut names = HashSet::new();
+    let mut total_bytes = 0u64;
     for i in 0..archive.len() {
-        let mut f = archive.by_index(i)?;
+        let f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
         if is_unsafe_zip_entry_path(&name) || !names.insert(name.clone()) {
             bail!("Unsafe/duplicate ZIP entry: {name}");
         }
         let dir = f.is_dir();
-        let mut bytes = Vec::new();
-        if !dir {
-            f.read_to_end(&mut bytes)?;
-        }
+        let compressed_size = f.compressed_size();
+        let bytes = if dir {
+            Vec::new()
+        } else {
+            read_zip_entry_bounded(
+                f,
+                &name,
+                compressed_size,
+                MAX_ZIP_ENTRY_BYTES,
+                &mut total_bytes,
+                MAX_TOTAL_ARCHIVE_BYTES,
+            )?
+        };
         entries.push((name, bytes, dir));
     }
 

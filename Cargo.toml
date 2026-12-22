@@ -1,9 +1,9 @@
 [package]
 name = "nuflow-epub-optimizer"
-version = "0.10.4"
+version = "0.10.5"
 edition = "2021"
 rust-version = "1.92"
-description = "Batch-optimize EPUB images to WebP, JPEG, or PNG, strip embedded fonts, and clean reflow layout on macOS and Windows"
+description = "Batch-optimize EPUB images to WebP, JPEG, or PNG, strip embedded fonts, and clean reflow layout on macOS, Windows, and Linux"
 authors = ["RustedNewfie <RustedNewfie@iCloud.com>"]
 license = "MIT"
 homepage = "https://RustedNewfie.github.io"
@@ -18,7 +18,7 @@ name = "nuflow-epub-optimizer"
 path = "src/main.rs"
 
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "web_screen_reader", "x11"] }
+eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
 rfd = "0.18"
 zip = { version = "9.9", features = ["deflate"] }
 image = "0.25"

@@ -137,7 +137,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'Cargo.toml',
     group: 'Manifest & Docs',
     content: cargoTomlRaw,
-    summary: 'Nuflow - EPUB Optimizer v0.10.4 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
+    summary: 'Nuflow - EPUB Optimizer v0.10.5 manifest ([lib] + [[bin]]), MIT license, bundle metadata, and muda.',
   },
   {
     path: 'build.rs',
@@ -161,7 +161,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/app/mod.rs',
     group: 'Rust Modules',
     content: appModRsRaw,
-    summary: 'egui GUI shell (v0.10.4): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
+    summary: 'egui GUI shell (v0.10.5): Bitter Pro typography, Lucide icons, high-contrast E-Ink layout, queue, Settings/About wiring, and eframe entry point.',
   },
   {
     path: 'src/app/console.rs',
@@ -343,7 +343,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '22 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows & Linux AppImage packaging hygiene, I/O-failure settings save & batch worker tests.',
+    summary: '25 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows & Linux AppImage packaging hygiene, worker disconnect recovery, output collisions, atomic/I/O-failure settings save & batch worker tests.',
   },
   {
     path: 'tests/common/mod.rs',
@@ -361,13 +361,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '14 tests: embedded font removal, reflow CSS cleanup, CRLF handling, comments/escaped quotes, SVG <style>, empty @supports, @import cycles, and non-UTF-8/script fail-closed guards.',
+    summary: '15 tests: embedded font removal, reflow CSS cleanup, CRLF handling, comments/escaped quotes/!important, SVG <style>, empty @supports, @import cycles, and non-UTF-8/script fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: htmlCleanupTestsRsRaw,
-    summary: '14 tests: standard <img> alt cleanup, CRLF handling, CDATA/<style>/<script> protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
+    summary: '15 tests: standard <img> alt cleanup, CRLF handling, comment/CDATA/<style>/<script> state-machine protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
   },
   {
     path: 'tests/i18n_tests.rs',
@@ -379,37 +379,37 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/imaging_tests.rs',
     group: 'Standalone Tests',
     content: imagingTestsRsRaw,
-    summary: '7 tests: WebP/JPEG/PNG encoding, 4-level grayscale, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
+    summary: '9 tests: bounded decoding, EXIF orientation, WebP/JPEG/PNG fast-path encoding, 4-level grayscale, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
     path: 'tests/pipeline_process_tests.rs',
     group: 'Standalone Tests',
     content: pipelineProcessTestsRsRaw,
-    summary: '11 tests: end-to-end EPUB optimization, fail-fast existing-output check, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
+    summary: '13 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
   },
   {
     path: 'tests/pipeline_validator_tests.rs',
     group: 'Standalone Tests',
     content: pipelineValidatorTestsRsRaw,
-    summary: '8 tests: Sigil-inspired validator checks across UTF-8/XML/XHTML, OPF/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
+    summary: '9 tests: Sigil-inspired validator checks across bounded mimetype/entries, UTF-8/XML/XHTML, OPF/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '20 tests: OS junk detection & removal, uppercase OPF & XML comment skipping, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, cover/nav protection, and multi-rendition OPF sync.',
+    summary: '22 tests: OS junk detection & removal, uppercase OPF, XML entity decoding, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '7 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, cross-platform settings path resolution, and partial/corrupt prefs persistence.',
+    summary: '9 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, E-Ink presets, cross-platform settings path resolution, atomic save_prefs_to, and partial/corrupt prefs persistence.',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.4 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 115 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.5 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 129 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -421,7 +421,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'CHANGELOG.md',
     group: 'Manifest & Docs',
     content: changelogMdRaw,
-    summary: 'Release changelog covering v0.9.0 through v0.10.4.',
+    summary: 'Release changelog covering v0.9.0 through v0.10.5.',
   },
   {
     path: 'LICENSE',
@@ -433,7 +433,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 115 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 129 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
@@ -564,7 +564,7 @@ export async function downloadRustSourceArchive(): Promise<void> {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = 'nuflow-epub-optimizer-v0.10.4-src.zip';
+  a.download = 'nuflow-epub-optimizer-v0.10.5-src.zip';
   document.body.appendChild(a);
   a.click();
   a.remove();

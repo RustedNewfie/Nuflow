@@ -21,7 +21,11 @@ use crate::{
     types::{self, OutputFormat, Settings},
 };
 use eframe::egui;
-use std::{path::PathBuf, sync::mpsc::Receiver};
+use std::{
+    collections::BTreeMap,
+    path::PathBuf,
+    sync::mpsc::{Receiver, TryRecvError},
+};
 use theme::{
     apply_app_icon, eink_card_frame, load_icon_texture, primary_icon_button, render_app_icon,
     secondary_icon_button, AppIcons,
@@ -74,7 +78,18 @@ impl Default for App {
     fn default() -> Self {
         let prefs = types::load_saved_prefs();
         let lang = prefs.language.unwrap_or_else(i18n::detect_system_language);
+        Self::with_prefs(prefs, lang)
+    }
+}
+
+impl App {
+    pub fn with_prefs(prefs: types::AppPrefs, lang: i18n::Language) -> Self {
         let theme = prefs.theme.unwrap_or_default();
+        let is_user_defined = types::match_reader_preset(
+            &prefs.default_width.to_string(),
+            &prefs.default_height.to_string(),
+        )
+        .is_none();
         Self {
             files: vec![],
             output: None,
@@ -88,11 +103,7 @@ impl Default for App {
             lossless: false,
             width: prefs.default_width.to_string(),
             height: prefs.default_height.to_string(),
-            main_user_defined: types::match_reader_preset(
-                &prefs.default_width.to_string(),
-                &prefs.default_height.to_string(),
-            )
-            .is_none(),
+            main_user_defined: is_user_defined,
             default_width: prefs.default_width,
             default_height: prefs.default_height,
             lang,
@@ -109,11 +120,7 @@ impl Default for App {
             show_settings: false,
             settings_width: prefs.default_width.to_string(),
             settings_height: prefs.default_height.to_string(),
-            settings_user_defined: types::match_reader_preset(
-                &prefs.default_width.to_string(),
-                &prefs.default_height.to_string(),
-            )
-            .is_none(),
+            settings_user_defined: is_user_defined,
             settings_lang: lang,
             settings_theme: theme,
             settings_append_format_suffix: prefs.append_format_suffix,
@@ -126,9 +133,81 @@ impl Default for App {
             native_menu: None,
         }
     }
-}
 
-impl App {
+    pub fn detect_output_collisions(&self, settings: &Settings) -> Vec<(String, Vec<PathBuf>)> {
+        let mut by_name: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+        for path in &self.files {
+            let stem = path
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "book".into());
+            let out_name = if settings.append_format_suffix {
+                format!("{stem}_{}.epub", settings.format.output_suffix())
+            } else {
+                format!("{stem}.epub")
+            };
+            by_name.entry(out_name).or_default().push(path.clone());
+        }
+        by_name
+            .into_iter()
+            .filter(|(_, paths)| paths.len() > 1)
+            .collect()
+    }
+
+    pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
+        self.busy = true;
+        self.rx = Some(rx);
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.busy
+    }
+
+    pub fn log_lines(&self) -> &[LogLine] {
+        &self.log
+    }
+
+    pub fn poll_worker_events(&mut self) {
+        let mut new_logs = Vec::new();
+        let mut finished = false;
+        let mut disconnected_early = false;
+        if let Some(rx) = &self.rx {
+            loop {
+                match rx.try_recv() {
+                    Ok(WorkerEvent::Log(line)) => new_logs.push(line),
+                    Ok(WorkerEvent::Done) => {
+                        finished = true;
+                        break;
+                    }
+                    Err(TryRecvError::Empty) => break,
+                    Err(TryRecvError::Disconnected) => {
+                        disconnected_early = !finished;
+                        break;
+                    }
+                }
+            }
+        }
+        for line in new_logs {
+            self.push_log(line);
+        }
+        if finished {
+            self.busy = false;
+            self.rx = None;
+        } else if disconnected_early {
+            let tr = self.lang.tr();
+            self.push_log(LogLine {
+                kind: LogKind::Error,
+                text: format!(
+                    "✗ {} (worker stopped unexpectedly)",
+                    tr.log_failed
+                ),
+                bold_range: None,
+            });
+            self.busy = false;
+            self.rx = None;
+        }
+    }
+
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
@@ -289,6 +368,18 @@ impl App {
     fn start_batch(&mut self, settings: Settings, mode: BatchMode) {
         self.busy = true;
         self.clear_log();
+        if matches!(mode, BatchMode::Convert(_)) {
+            for (out_name, paths) in self.detect_output_collisions(&settings) {
+                self.push_log(LogLine {
+                    kind: LogKind::Error,
+                    text: format!(
+                        "⚠ Duplicate output filename '{out_name}' for {} queued inputs; later files will be skipped",
+                        paths.len()
+                    ),
+                    bold_range: None,
+                });
+            }
+        }
         self.rx = Some(spawn_batch_worker(
             self.files.clone(),
             settings,
@@ -315,7 +406,7 @@ impl App {
         lang_override: Option<i18n::Language>,
         theme_override: Option<types::AppTheme>,
     ) {
-        let active_tr = self.settings_lang.tr();
+        let active_tr = lang_override.unwrap_or(self.lang).tr();
         let target_theme = theme_override.unwrap_or(self.settings_theme);
         let res = match path_override {
             Some(path) => types::save_prefs_to(
@@ -412,22 +503,7 @@ impl eframe::App for App {
             }
         }
 
-        let mut new_logs = Vec::new();
-        let mut finished = false;
-        if let Some(rx) = &self.rx {
-            while let Ok(ev) = rx.try_recv() {
-                match ev {
-                    WorkerEvent::Log(line) => new_logs.push(line),
-                    WorkerEvent::Done => finished = true,
-                }
-            }
-        }
-        for line in new_logs {
-            self.push_log(line);
-        }
-        if finished {
-            self.busy = false;
-        }
+        self.poll_worker_events();
 
         let tr = self.lang.tr();
 
@@ -480,11 +556,17 @@ impl eframe::App for App {
             self.render_options_columns(ui, &dim_result);
 
             ui.horizontal(|ui| {
-                let out_label = self
-                    .output
-                    .as_ref()
-                    .map(|p| p.display().to_string())
-                    .unwrap_or_else(|| tr.label_no_output_folder.into());
+                let (out_label, out_tooltip) = match &self.output {
+                    Some(p) => {
+                        let full = p.display().to_string();
+                        let display = truncate_output_label(&full, 44);
+                        (display, format!("{}\n{full}", tr.tooltip_select_output))
+                    }
+                    None => (
+                        tr.label_no_output_folder.to_string(),
+                        tr.tooltip_select_output.to_string(),
+                    ),
+                };
                 let folder_btn = secondary_icon_button(
                     self.icons.as_ref().map(|i| &i.folder),
                     &out_label,
@@ -493,8 +575,8 @@ impl eframe::App for App {
                 );
                 if ui
                     .add_enabled(!self.busy, folder_btn)
-                    .on_hover_text(tr.tooltip_select_output)
-                    .on_disabled_hover_text(tr.tooltip_select_output)
+                    .on_hover_text(&out_tooltip)
+                    .on_disabled_hover_text(&out_tooltip)
                     .clicked()
                 {
                     if let Some(p) = rfd::FileDialog::new().pick_folder() {
@@ -589,6 +671,17 @@ impl eframe::App for App {
             ctx.request_repaint_after(std::time::Duration::from_millis(100));
         }
     }
+}
+
+fn truncate_output_label(full: &str, max_chars: usize) -> String {
+    let char_count = full.chars().count();
+    if char_count <= max_chars || max_chars <= 3 {
+        return full.to_owned();
+    }
+    let keep = max_chars - 1;
+    let skip = char_count - keep;
+    let suffix: String = full.chars().skip(skip).collect();
+    format!("…{suffix}")
 }
 
 pub fn run() -> eframe::Result<()> {

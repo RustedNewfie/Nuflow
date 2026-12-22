@@ -1,10 +1,15 @@
 use crate::types::{Entry, OutputFormat, Settings, Stats};
 use anyhow::{bail, Context, Result};
-use image::{imageops::FilterType, DynamicImage, ExtendedColorType, ImageEncoder};
+use image::{imageops::FilterType, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits};
 use std::{
     collections::{HashMap, HashSet},
+    io::Cursor,
     path::Path,
 };
+
+pub const MAX_IMAGE_WIDTH: u32 = 16_384;
+pub const MAX_IMAGE_HEIGHT: u32 = 16_384;
+pub const MAX_IMAGE_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 
 pub fn is_convertible_image(path: &str) -> bool {
     matches!(
@@ -16,6 +21,128 @@ pub fn is_convertible_image(path: &str) -> bool {
             .as_str(),
         "jpg" | "jpeg" | "png" | "gif" | "bmp" | "tif" | "tiff" | "webp"
     )
+}
+
+fn read_u16_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u16> {
+    let slice = bytes.get(offset..offset + 2)?;
+    Some(if little_endian {
+        u16::from_le_bytes([slice[0], slice[1]])
+    } else {
+        u16::from_be_bytes([slice[0], slice[1]])
+    })
+}
+
+fn read_u32_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u32> {
+    let slice = bytes.get(offset..offset + 4)?;
+    Some(if little_endian {
+        u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]])
+    } else {
+        u32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]])
+    })
+}
+
+/// Read JPEG EXIF orientation tag (0x0112) from APP1 segment without extra dependencies.
+/// Returns 1 when absent, invalid, or non-JPEG.
+pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
+    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+        return 1;
+    }
+    let mut pos = 2usize;
+    while pos < bytes.len() {
+        while pos < bytes.len() && bytes[pos] == 0xFF {
+            pos += 1;
+        }
+        if pos >= bytes.len() {
+            break;
+        }
+        let marker = bytes[pos];
+        pos += 1;
+        // Start of Scan (DA) or End of Image (D9) or stuffed zero
+        if marker == 0xDA || marker == 0xD9 || marker == 0x00 {
+            break;
+        }
+        // Standalone markers without length
+        if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
+            continue;
+        }
+        let Some(seg_len) = read_u16_endian(bytes, pos, false).map(|v| v as usize) else {
+            break;
+        };
+        if seg_len < 2 || pos + seg_len > bytes.len() {
+            break;
+        }
+        let payload = &bytes[pos + 2..pos + seg_len];
+        if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
+            let tiff = &payload[6..];
+            let little_endian = match tiff.get(0..2) {
+                Some(b"II") => true,
+                Some(b"MM") => false,
+                _ => return 1,
+            };
+            if read_u16_endian(tiff, 2, little_endian) != Some(42) {
+                return 1;
+            }
+            let Some(ifd_offset) = read_u32_endian(tiff, 4, little_endian).map(|v| v as usize)
+            else {
+                return 1;
+            };
+            let Some(entry_count) =
+                read_u16_endian(tiff, ifd_offset, little_endian).map(|v| v as usize)
+            else {
+                return 1;
+            };
+            let entries_start = ifd_offset + 2;
+            for i in 0..entry_count {
+                let Some(entry_off) = entries_start.checked_add(i * 12) else {
+                    break;
+                };
+                if entry_off + 12 > tiff.len() {
+                    break;
+                }
+                let tag = read_u16_endian(tiff, entry_off, little_endian);
+                let field_type = read_u16_endian(tiff, entry_off + 2, little_endian);
+                let count = read_u32_endian(tiff, entry_off + 4, little_endian);
+                if tag == Some(0x0112) && field_type == Some(3) && count == Some(1) {
+                    if let Some(orient) = read_u16_endian(tiff, entry_off + 8, little_endian) {
+                        if (1..=8).contains(&orient) {
+                            return orient as u8;
+                        }
+                    }
+                    return 1;
+                }
+            }
+            return 1;
+        }
+        pos += seg_len;
+    }
+    1
+}
+
+fn apply_exif_orientation(img: DynamicImage, orientation: u8) -> DynamicImage {
+    match orientation {
+        2 => img.fliph(),
+        3 => img.rotate180(),
+        4 => img.flipv(),
+        5 => img.rotate90().fliph(),
+        6 => img.rotate90(),
+        7 => img.rotate270().fliph(),
+        8 => img.rotate270(),
+        _ => img,
+    }
+}
+
+pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
+    let mut reader = ImageReader::new(Cursor::new(bytes))
+        .with_guessed_format()
+        .context("Detect image format")?;
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_WIDTH);
+    limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
+    limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
+    reader.limits(limits);
+    let img = reader.decode()?;
+    let orientation = read_jpeg_exif_orientation(bytes);
+    Ok(apply_exif_orientation(img, orientation))
 }
 
 /// Quantize luminance to four exact gray values (0, 85, 170, 255) while preserving alpha.
@@ -45,38 +172,85 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
             .to_vec())
         }
         OutputFormat::Jpeg => {
-            // Composite alpha onto white so transparent images do not turn black in JPEG.
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            let mut rgb = image::RgbImage::new(w, h);
-            for (x, y, px) in rgba.enumerate_pixels() {
-                let a = px[3] as f32 / 255.0;
-                let inv = 1.0 - a;
-                let r = (px[0] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-                let g = (px[1] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-                let b = (px[2] as f32 * a + 255.0 * inv).round().clamp(0.0, 255.0) as u8;
-                rgb.put_pixel(x, y, image::Rgb([r, g, b]));
-            }
             let mut out = Vec::new();
             let quality = settings.quality.round().clamp(1.0, 100.0) as u8;
-            image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality).write_image(
-                rgb.as_raw(),
-                w,
-                h,
-                ExtendedColorType::Rgb8,
-            )?;
+            let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
+            match img {
+                DynamicImage::ImageLuma8(luma) => {
+                    let (w, h) = luma.dimensions();
+                    encoder.write_image(luma.as_raw(), w, h, ExtendedColorType::L8)?;
+                }
+                DynamicImage::ImageRgb8(rgb) => {
+                    let (w, h) = rgb.dimensions();
+                    encoder.write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)?;
+                }
+                _ => {
+                    // Composite alpha onto white so transparent images do not turn black in JPEG.
+                    let rgba = img.to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    let raw = rgba.as_raw();
+                    let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+                    for px in raw.chunks_exact(4) {
+                        let a = px[3];
+                        if a == 255 {
+                            rgb.push(px[0]);
+                            rgb.push(px[1]);
+                            rgb.push(px[2]);
+                        } else {
+                            let a_u = a as u32;
+                            let inv = 255 - a_u;
+                            rgb.push(((px[0] as u32 * a_u + 255 * inv + 127) / 255) as u8);
+                            rgb.push(((px[1] as u32 * a_u + 255 * inv + 127) / 255) as u8);
+                            rgb.push(((px[2] as u32 * a_u + 255 * inv + 127) / 255) as u8);
+                        }
+                    }
+                    encoder.write_image(&rgb, w, h, ExtendedColorType::Rgb8)?;
+                }
+            }
             Ok(out)
         }
         OutputFormat::Png => {
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
             let mut out = Vec::new();
-            image::codecs::png::PngEncoder::new(&mut out).write_image(
-                rgba.as_raw(),
-                w,
-                h,
-                ExtendedColorType::Rgba8,
-            )?;
+            let encoder = image::codecs::png::PngEncoder::new(&mut out);
+            match img {
+                DynamicImage::ImageLuma8(luma) => {
+                    let (w, h) = luma.dimensions();
+                    encoder.write_image(luma.as_raw(), w, h, ExtendedColorType::L8)?;
+                }
+                DynamicImage::ImageRgb8(rgb) => {
+                    let (w, h) = rgb.dimensions();
+                    encoder.write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)?;
+                }
+                DynamicImage::ImageLumaA8(la) => {
+                    let (w, h) = la.dimensions();
+                    let raw = la.as_raw();
+                    if raw.chunks_exact(2).all(|px| px[1] == 255) {
+                        let mut luma = Vec::with_capacity((w as usize) * (h as usize));
+                        for px in raw.chunks_exact(2) {
+                            luma.push(px[0]);
+                        }
+                        encoder.write_image(&luma, w, h, ExtendedColorType::L8)?;
+                    } else {
+                        encoder.write_image(raw, w, h, ExtendedColorType::La8)?;
+                    }
+                }
+                _ => {
+                    let rgba = img.to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    let raw = rgba.as_raw();
+                    if raw.chunks_exact(4).all(|px| px[3] == 255) {
+                        let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+                        for px in raw.chunks_exact(4) {
+                            rgb.push(px[0]);
+                            rgb.push(px[1]);
+                            rgb.push(px[2]);
+                        }
+                        encoder.write_image(&rgb, w, h, ExtendedColorType::Rgb8)?;
+                    } else {
+                        encoder.write_image(raw, w, h, ExtendedColorType::Rgba8)?;
+                    }
+                }
+            }
             Ok(out)
         }
     }
@@ -105,7 +279,7 @@ pub fn convert_entries(
             bail!("Target image already exists: {target}");
         }
 
-        let mut img = image::load_from_memory(bytes).with_context(|| format!("Decode {name}"))?;
+        let mut img = decode_image_bounded(bytes).with_context(|| format!("Decode {name}"))?;
         if let Some((w, h)) = settings.limits {
             if img.width() > w || img.height() > h {
                 img = img.resize(w, h, FilterType::Lanczos3);

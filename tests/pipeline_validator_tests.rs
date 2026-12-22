@@ -506,3 +506,28 @@ fn validate_accepts_uppercase_content_opf_and_skips_revalidating_it_as_xhtml() {
 
     assert!(validate(&epub, OutputFormat::Png).is_ok());
 }
+
+#[test]
+fn validate_rejects_oversized_mimetype_entry() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("oversized_mime.epub");
+    let file = File::create(&epub).unwrap();
+    let mut zip = ZipWriter::new(file);
+    zip.start_file(
+        "mimetype",
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+    )
+    .unwrap();
+    let mut mime = b"application/epub+zip".to_vec();
+    mime.resize(512, b' ');
+    zip.write_all(&mime).unwrap();
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    zip.start_file("META-INF/container.xml", opts).unwrap();
+    zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+    zip.start_file("OEBPS/package.opf", opts).unwrap();
+    zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+    zip.finish().unwrap();
+
+    assert!(validate(&epub, OutputFormat::Jpeg).is_err());
+}
+

@@ -17,7 +17,6 @@ impl App {
             ui.columns(2, |cols| {
                 let left_ui = &mut cols[0];
                 eink_card_frame(left_ui).show(left_ui, |ui| {
-                    ui.set_min_height(340.0);
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
 
                     ui.horizontal(|ui| {
@@ -174,7 +173,6 @@ impl App {
 
                 let right_ui = &mut cols[1];
                 eink_card_frame(right_ui).show(right_ui, |ui| {
-                    ui.set_min_height(340.0);
                     ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Wrap);
 
                     ui.horizontal(|ui| {

@@ -699,3 +699,58 @@ fn process_handles_uppercase_content_opf_end_to_end() {
     assert!(opf.contains(">reflowable</meta>"));
     assert!(opf.contains("media-type=\"image/webp\""));
 }
+
+#[test]
+fn process_rejects_high_ratio_zip_bomb_entry_and_canonical_same_path() {
+    let tmp = tempfile::tempdir().unwrap();
+    let bomb_epub = tmp.path().join("bomb.epub");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    {
+        let file = File::create(&bomb_epub).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#).unwrap();
+        zip.start_file("OEBPS/bomb.txt", opts).unwrap();
+        // 2 MiB of zeros compresses > 1000:1, exceeding MAX_COMPRESSION_RATIO (200:1)
+        zip.write_all(&vec![0u8; 2 * 1024 * 1024]).unwrap();
+        zip.finish().unwrap();
+    }
+
+    let err = process(&bomb_epub, Settings::default(), &out_dir).unwrap_err();
+    assert!(
+        err.to_string().contains("compression ratio limit"),
+        "unexpected error: {err}"
+    );
+
+    // Non-normalized path (sub/..) resolving to the same directory must still be refused
+    let book = tmp.path().join("same.epub");
+    build_synthetic_epub(&book);
+    let sub = tmp.path().join("sub");
+    std::fs::create_dir_all(&sub).unwrap();
+    let same_via_dotdot = sub.join("..");
+    let no_suffix = Settings {
+        append_format_suffix: false,
+        ..Default::default()
+    };
+    let same_err = process(&book, no_suffix, &same_via_dotdot).unwrap_err();
+    assert!(
+        same_err
+            .to_string()
+            .contains("Output exists or matches original"),
+        "unexpected same-path error: {same_err}"
+    );
+}
+

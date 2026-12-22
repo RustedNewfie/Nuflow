@@ -21,7 +21,7 @@ fn bundled_unicode_font_and_polish_gui_paths() {
     assert!(font_license.contains("Bitter Pro"));
     assert!(font_license.contains("SIL Open Font License"));
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     let tmp = tempfile::tempdir().unwrap();
     let polish_dir = tmp.path().join("Książki_ąęłńóśźż");
     std::fs::create_dir_all(&polish_dir).unwrap();
@@ -43,7 +43,7 @@ fn settings_window_validates_bounds_and_persists_defaults_and_language() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg_path = tmp.path().join("settings.cfg");
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     app.open_settings();
     app.settings_lang = i18n::Language::En;
     app.lang = i18n::Language::En;
@@ -110,7 +110,7 @@ fn add_scans_folders_non_recursively_skips_non_epubs_and_deduplicates() {
     std::fs::write(&txt_file, b"ignore").unwrap();
     std::fs::write(&nested_epub, b"").unwrap();
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     app.add(vec![root.clone(), txt_file, top_epub.clone()]);
     assert_eq!(app.files, vec![top_epub]);
 }
@@ -120,7 +120,7 @@ fn invalid_settings_save_preserves_prior_defaults_and_language() {
     let tmp = tempfile::tempdir().unwrap();
     let cfg_path = tmp.path().join("settings.cfg");
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     app.open_settings();
     app.settings_width = "960".into();
     app.settings_height = "1400".into();
@@ -230,7 +230,7 @@ fn open_settings_discards_unsaved_edits_and_reset_save_preserves_auto_language()
     let tmp = tempfile::tempdir().unwrap();
     let cfg_path = tmp.path().join("settings.cfg");
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     app.apply_and_save_settings(
         Some(&cfg_path),
         Some(i18n::Language::Es),
@@ -275,7 +275,7 @@ fn add_accepts_uppercase_epub_ignores_missing_and_preserves_queue_order() {
     std::fs::write(&first, b"").unwrap();
     std::fs::write(&second, b"").unwrap();
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     app.add(vec![first.clone(), missing, second.clone(), first.clone()]);
     assert_eq!(app.files, vec![first, second]);
 }
@@ -903,6 +903,9 @@ fn linux_packaging_desktop_entry_and_appimage_script_hygiene() {
         "--no-appstream",
         "Nuflow-${version}-linux-${arch}.AppImage",
         "sha256sum",
+        "APPIMAGETOOL_VERSION",
+        "APPIMAGETOOL_SHA256",
+        "APPIMAGETOOL_REQUIRE_SHA256",
     ] {
         assert!(
             script.contains(token),
@@ -923,7 +926,7 @@ fn apply_and_save_settings_io_failure_preserves_state() {
     let cfg_as_dir = tmp.path().join("settings_dir");
     std::fs::create_dir_all(&cfg_as_dir).unwrap();
 
-    let mut app = App::default();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
     let orig_default_w = app.default_width;
     let orig_default_h = app.default_height;
     let orig_lang = app.lang;
@@ -1032,3 +1035,78 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
     assert!(convert_logs.iter().any(|l| l.text.contains("1 out of 2")));
     assert!(out_dir.join("valid_jpeg.epub").exists());
 }
+
+#[test]
+fn poll_worker_events_recovers_from_unexpected_disconnect() {
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let (tx, rx) = std::sync::mpsc::channel::<WorkerEvent>();
+    app.attach_worker(rx);
+    assert!(app.is_busy());
+    drop(tx);
+
+    app.poll_worker_events();
+    assert!(!app.is_busy());
+    assert!(app
+        .log_lines()
+        .iter()
+        .any(|l| l.kind == LogKind::Error && l.text.contains("worker stopped unexpectedly")));
+}
+
+#[test]
+fn reset_defaults_error_uses_active_language_not_unsaved_settings_lang() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.open_settings();
+    app.settings_lang = i18n::Language::Pl;
+    app.settings_width = "100".into();
+    app.settings_height = "1280".into();
+
+    app.apply_and_save_settings(Some(&cfg_path), None, Some(types::AppTheme::Light));
+    assert_eq!(
+        app.settings_status,
+        Some((false, i18n::Language::En.tr().err_width_range.to_string()))
+    );
+    assert!(!cfg_path.exists());
+}
+
+#[test]
+fn detect_output_collisions_finds_same_stem_across_directories() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir_a = tmp.path().join("a");
+    let dir_b = tmp.path().join("b");
+    let dir_c = tmp.path().join("c");
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+    std::fs::create_dir_all(&dir_c).unwrap();
+    let a = dir_a.join("book.epub");
+    let b = dir_b.join("book.epub");
+    let c = dir_c.join("unique.epub");
+    std::fs::write(&a, b"").unwrap();
+    std::fs::write(&b, b"").unwrap();
+    std::fs::write(&c, b"").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.add(vec![a.clone(), b.clone(), c]);
+
+    let with_suffix = types::Settings {
+        append_format_suffix: true,
+        format: types::OutputFormat::Jpeg,
+        ..Default::default()
+    };
+    let collisions = app.detect_output_collisions(&with_suffix);
+    assert_eq!(collisions.len(), 1);
+    assert_eq!(collisions[0].0, "book_jpeg.epub");
+    assert_eq!(collisions[0].1, vec![a.clone(), b.clone()]);
+
+    let no_suffix = types::Settings {
+        append_format_suffix: false,
+        format: types::OutputFormat::Jpeg,
+        ..Default::default()
+    };
+    let collisions_plain = app.detect_output_collisions(&no_suffix);
+    assert_eq!(collisions_plain.len(), 1);
+    assert_eq!(collisions_plain[0].0, "book.epub");
+    assert_eq!(collisions_plain[0].1, vec![a, b]);
+}
+

@@ -1,6 +1,12 @@
-use image::{DynamicImage, ExtendedColorType, ImageEncoder, ImageFormat, Rgba, RgbaImage};
+use image::{
+    DynamicImage, ExtendedColorType, GrayImage, ImageEncoder, ImageFormat, Rgb, RgbImage, Rgba,
+    RgbaImage,
+};
 use nuflow_epub_optimizer::{
-    imaging::{apply_eink_grayscale, convert_entries, encode_image, is_convertible_image},
+    imaging::{
+        apply_eink_grayscale, convert_entries, decode_image_bounded, encode_image,
+        is_convertible_image, read_jpeg_exif_orientation,
+    },
     types::{Entry, OutputFormat, Settings, Stats},
 };
 use std::collections::HashSet;
@@ -246,3 +252,171 @@ fn convert_entries_rejects_corrupt_bytes_and_encodes_lossy_webp_with_clamped_jpe
     .unwrap_err();
     assert!(err.to_string().contains("Decode OEBPS/broken.png"));
 }
+
+fn crc32_ieee(data: &[u8]) -> u32 {
+    let mut crc = 0xFFFF_FFFFu32;
+    for &byte in data {
+        crc ^= byte as u32;
+        for _ in 0..8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+        }
+    }
+    !crc
+}
+
+fn jpeg_with_exif_orientation(jpeg: &[u8], orientation: u16, little_endian: bool) -> Vec<u8> {
+    assert!(jpeg.starts_with(&[0xFF, 0xD8]));
+    let mut tiff = Vec::new();
+    if little_endian {
+        tiff.extend_from_slice(b"II");
+        tiff.extend_from_slice(&42u16.to_le_bytes());
+        tiff.extend_from_slice(&8u32.to_le_bytes());
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&0x0112u16.to_le_bytes());
+        tiff.extend_from_slice(&3u16.to_le_bytes());
+        tiff.extend_from_slice(&1u32.to_le_bytes());
+        tiff.extend_from_slice(&orientation.to_le_bytes());
+        tiff.extend_from_slice(&[0, 0]);
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+    } else {
+        tiff.extend_from_slice(b"MM");
+        tiff.extend_from_slice(&42u16.to_be_bytes());
+        tiff.extend_from_slice(&8u32.to_be_bytes());
+        tiff.extend_from_slice(&1u16.to_be_bytes());
+        tiff.extend_from_slice(&0x0112u16.to_be_bytes());
+        tiff.extend_from_slice(&3u16.to_be_bytes());
+        tiff.extend_from_slice(&1u32.to_be_bytes());
+        tiff.extend_from_slice(&orientation.to_be_bytes());
+        tiff.extend_from_slice(&[0, 0]);
+        tiff.extend_from_slice(&0u32.to_be_bytes());
+    }
+    let mut payload = b"Exif\0\0".to_vec();
+    payload.extend_from_slice(&tiff);
+    let seg_len = (payload.len() + 2) as u16;
+
+    let mut out = vec![0xFF, 0xD8, 0xFF, 0xE1];
+    out.extend_from_slice(&seg_len.to_be_bytes());
+    out.extend_from_slice(&payload);
+    out.extend_from_slice(&jpeg[2..]);
+    out
+}
+
+#[test]
+fn decode_image_bounded_rejects_excessive_dimensions_and_applies_exif_orientation() {
+    // Minimal PNG with valid IHDR CRC claiming 20000x20000 dimensions (> 16384 limit)
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend_from_slice(&20_000u32.to_be_bytes());
+    ihdr.extend_from_slice(&20_000u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(&ihdr);
+    png.extend_from_slice(&crc32_ieee(&ihdr).to_be_bytes());
+    png.extend_from_slice(&0u32.to_be_bytes());
+    png.extend_from_slice(b"IEND");
+    png.extend_from_slice(&crc32_ieee(b"IEND").to_be_bytes());
+    assert!(decode_image_bounded(&png).is_err());
+
+    // Build a 4x2 asymmetric JPEG (red on top-left half, blue on bottom-right)
+    let mut rgb = RgbImage::from_pixel(4, 2, Rgb([20, 40, 220]));
+    rgb.put_pixel(0, 0, Rgb([240, 20, 20]));
+    let mut base_jpg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut base_jpg, 95)
+        .write_image(rgb.as_raw(), 4, 2, ExtendedColorType::Rgb8)
+        .unwrap();
+    assert_eq!(read_jpeg_exif_orientation(&base_jpg), 1);
+
+    let orient_6 = jpeg_with_exif_orientation(&base_jpg, 6, true);
+    assert_eq!(read_jpeg_exif_orientation(&orient_6), 6);
+    let rotated_6 = decode_image_bounded(&orient_6).unwrap();
+    assert_eq!((rotated_6.width(), rotated_6.height()), (2, 4));
+
+    let orient_3 = jpeg_with_exif_orientation(&base_jpg, 3, false);
+    assert_eq!(read_jpeg_exif_orientation(&orient_3), 3);
+    let rotated_3 = decode_image_bounded(&orient_3).unwrap();
+    assert_eq!((rotated_3.width(), rotated_3.height()), (4, 2));
+    let px = rotated_3.to_rgb8();
+    // 180-degree rotation moves the red corner from (0, 0) to (3, 1)
+    assert!(px.get_pixel(3, 1)[0] > px.get_pixel(0, 0)[0]);
+}
+
+#[test]
+fn encode_image_fast_paths_preserve_opaque_rgb_jpeg_and_png_color_types() {
+    let rgb = DynamicImage::ImageRgb8(RgbImage::from_pixel(8, 8, Rgb([120, 80, 40])));
+    let luma = DynamicImage::ImageLuma8(GrayImage::from_pixel(8, 8, image::Luma([128])));
+    let opaque_rgba = sample_rgba(10, 120, 200, 255);
+    let alpha_rgba = sample_rgba(10, 120, 200, 128);
+
+    let jpg_rgb = encode_image(
+        &rgb,
+        Settings {
+            format: OutputFormat::Jpeg,
+            quality: 85.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(image::guess_format(&jpg_rgb).unwrap(), ImageFormat::Jpeg);
+    assert_eq!(
+        image::load_from_memory(&jpg_rgb).unwrap().color(),
+        image::ColorType::Rgb8
+    );
+
+    let jpg_luma = encode_image(
+        &luma,
+        Settings {
+            format: OutputFormat::Jpeg,
+            quality: 85.0,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory(&jpg_luma).unwrap().color(),
+        image::ColorType::L8
+    );
+
+    let png_luma = encode_image(
+        &luma,
+        Settings {
+            format: OutputFormat::Png,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory(&png_luma).unwrap().color(),
+        image::ColorType::L8
+    );
+
+    let png_opaque = encode_image(
+        &opaque_rgba,
+        Settings {
+            format: OutputFormat::Png,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory(&png_opaque).unwrap().color(),
+        image::ColorType::Rgb8
+    );
+
+    let png_alpha = encode_image(
+        &alpha_rgba,
+        Settings {
+            format: OutputFormat::Png,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(
+        image::load_from_memory(&png_alpha).unwrap().color(),
+        image::ColorType::Rgba8
+    );
+}
+

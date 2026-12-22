@@ -127,6 +127,11 @@ impl App {
             .open(&mut open)
             .show(ctx, |ui| {
                 ui.set_min_width(480.0);
+                egui::ScrollArea::vertical()
+                    .id_salt("settings_window_scroll")
+                    .max_height(460.0)
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     draw_icon(ui, self.icons.as_ref().map(|i| &i.image_resizer), 17.0);
                     ui.heading(tr.settings_dims_heading);
@@ -281,7 +286,11 @@ impl App {
                     ui.colored_label(log_line_color(kind, is_dark), msg);
                 }
 
+                });
+
                 ui.add_space(8.0);
+                ui.separator();
+                ui.add_space(4.0);
                 ui.horizontal(|ui| {
                     if ui
                         .add(primary_icon_button(

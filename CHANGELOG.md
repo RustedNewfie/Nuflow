@@ -2,6 +2,11 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.5] - Unreleased
+
+### Changed
+- Version bump to `0.10.5` (`CFBundleVersion` `32`) after unreleased `0.10.4`, synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.5`), all 4 `.md` files, and `.preview/` (`nuflow-epub-optimizer-v0.10.5-src.zip`).
+
 ## [0.10.4] - Unreleased
 
 ### Added
@@ -13,8 +18,22 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 - **macOS runner pinned to `macos-15`:** CI, release, and nightly workflows use `macos-15` instead of `macos-latest` (2026-12-22), after hosted macOS arm64 jobs were repeatedly cancelled in queue without a runner.
 
 ### Changed
-- Version bump to 0.10.4 (`CFBundleVersion` `31`) after the v0.10.3 release (new app icon, README aligned with Nufolio), synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, docs, and `.preview/` (preview references updated from `v0.10.2`).
+- Version bump to 0.10.4 (`CFBundleVersion` `31`) after the v0.10.3 release (new app icon, README aligned with Nufolio), synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, docs, and `.preview/` (preview references updated from `v0.10.2`), and updated `Cargo.toml` crate description to cover macOS, Windows, and Linux.
 - Changed the default output format from **WebP** to **JPEG** (`OutputFormat::default()`, `Settings::default()`, `App::default()`, tests, `.preview/`, and docs).
+- **Performance & image encoding improvements (`src/resources.rs`, `src/imaging.rs`):** replaced `Vec<u8>`-keyed cloning and linear lookup in duplicate image detection with indexed size/hash buckets + exact byte equality; added JPEG `L8`/`Rgb8` and PNG `L8`/`Rgb8`/opaque-stripped fast paths plus bounds-checked JPEG APP1 EXIF orientation normalization (`0x0112`, orientations 2–8) inside `decode_image_bounded`.
+- **UI/UX polish (`src/app/{dialogs,theme,console,options,mod}.rs`):** made the **Settings** dialog body scrollable with footer actions pinned below, improved disabled button foreground contrast and light-mode console success color contrast (`(21, 128, 61)`), removed rigid minimum card heights in **Options**, truncated overly long selected output folder labels with full path tooltips, and added `App::with_prefs` for deterministic test isolation.
+
+### Fixed & Hardened
+- **Worker panic & disconnect recovery (`src/app/worker.rs`, `src/app/mod.rs`):** wrapped batch worker execution in `std::panic::catch_unwind` with a `DoneGuard` so panics report a `LogKind::Error` line and finish cleanly, and handled `TryRecvError::Disconnected` in `poll_worker_events` so unexpected worker termination resets busy state instead of hanging the UI.
+- **Bounded ZIP extraction & image decoding (`src/pipeline/{mod,validator}.rs`, `src/imaging.rs`):** enforced per-entry (`256 MiB`), total archive (`1 GiB`), and compression ratio (`200:1` above `1 MiB`) guards in `read_zip_entry_bounded`, bounded `mimetype` reading (`<= 256` bytes), and bounded `ImageReader` dimensions (`16,384 × 16,384`) and decoded allocation (`256 MiB`) via `decode_image_bounded`.
+- **Atomic settings writes & localization consistency (`src/types.rs`, `src/app/mod.rs`):** updated `save_prefs_to` to write and `sync_all` a sibling `NamedTempFile` before atomic `persist` (preserving existing `settings.cfg` on error), and fixed **Reset defaults** error reporting to use the active UI language (`lang_override.unwrap_or(self.lang).tr()`) rather than unsaved `settings_lang`.
+- **XML/OPF, HTML & CSS parser hardening (`src/resources.rs`, `src/html_cleanup.rs`, `src/css_cleanup/{shared,layout,fonts,unused}.rs`):**
+  - Switched OPF attribute reads to `quick_xml` entity-decoded parsing (`&amp;`, `&#38;`) and ignored commented/CDATA `</manifest>` tags while supporting `</opf:manifest>` and whitespace variants.
+  - Replaced regex looping in `transform_html` with a comment/CDATA/`<script>`/`<style>`-aware state machine that preserves raw blocks, bare `<`, and quoted `>` inside attributes.
+  - Made HTML style extraction/viewport stripping, `@font-face` / `font-family` stripping (preserving quoted `content:` strings and `!important`), brace detection (`content: "{"`), and unused CSS guards (`<!-- <script> -->`, quoted `>`, non-UTF-8 markup fail-closed) comment-, string-, and raw-block-aware.
+- **Canonical path collision & batch duplicate warnings (`src/pipeline/mod.rs`, `src/app/mod.rs`):** canonicalized input/output paths with `symlink_metadata` collision checks in `process()`, and logged upfront collision warnings (`detect_output_collisions`) when multiple queued EPUBs map to the same output filename.
+- **Build, Linux packaging & workflow hardening (`Cargo.toml`, `scripts/build-linux.sh`, `scripts/build-universal.sh`, `.github/workflows/{ci,release}.yml`):** pinned `APPIMAGETOOL_VERSION` (`1.9.1`) with optional `APPIMAGETOOL_SHA256` / `APPIMAGETOOL_REQUIRE_SHA256=1` verification hooks, removed unused `web_screen_reader` feature, enforced `--locked` and `CFBundleVersion` env override in `build-universal.sh`, added `cargo fmt --check` (`rust-windows`) + `npm audit --audit-level=high` (`preview-web`) to CI, and moved `${{ github.* }}`/`${{ inputs.* }}` workflow context values into `env:` blocks in `release.yml`.
+- **Expanded test suite (117 → 129 standalone integration tests across `tests/*_tests.rs`):** added tests for worker disconnect recovery, Reset Defaults active-language error, duplicate output filename collisions, atomic `save_prefs_to`, bounded decoding + EXIF orientation + RGB/L8 fast paths, OPF entity decoding + manifest close tag variants + image dedup, HTML/CSS scanner edge cases + non-UTF-8 fail-closed guard, ZIP bomb ratio limits + canonical same-path refusal, oversized `mimetype` rejection, and `APPIMAGETOOL_*` script hygiene, and synchronized test counts across `README.md`, `USER_GUIDE.md`, and `SKILL.md`.
 
 ## [0.10.3] - 2026-12-20
 

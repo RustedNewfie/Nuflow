@@ -51,6 +51,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
+      - name: Check formatting
+        run: cargo fmt --check
+
       - name: Check all targets
         run: cargo check --locked --all-targets
 
@@ -148,3 +151,6 @@ jobs:
 
       - name: Build preview app
         run: npm run build
+
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high

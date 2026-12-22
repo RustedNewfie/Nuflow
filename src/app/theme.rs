@@ -157,9 +157,9 @@ pub(super) fn secondary_icon_button(
     };
     let fg = if !enabled {
         if is_dark {
-            egui::Color32::from_gray(100)
+            egui::Color32::from_gray(150)
         } else {
-            egui::Color32::from_gray(160)
+            egui::Color32::from_gray(110)
         }
     } else if is_dark {
         egui::Color32::from_rgb(255, 255, 255)
@@ -200,9 +200,9 @@ pub(super) fn primary_icon_button(
                 egui::Color32::from_gray(230)
             },
             if is_dark {
-                egui::Color32::from_gray(100)
-            } else {
                 egui::Color32::from_gray(150)
+            } else {
+                egui::Color32::from_gray(95)
             },
         )
     } else if is_dark {

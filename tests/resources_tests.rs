@@ -1,11 +1,11 @@
 use nuflow_epub_optimizer::{
     resources::{
-        is_os_artifact, optimize, reconcile_manifest, relative, remove_os_artifacts, resolve,
-        rewrite,
+        is_os_artifact, optimize, reconcile_manifest, relative, remove_opf_items,
+        remove_os_artifacts, resolve, rewrite,
     },
     types::OutputFormat,
 };
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[test]
 fn unicode_and_percent_encoded_paths() {
@@ -628,3 +628,90 @@ fn reconcile_manifest_drops_image_item_colliding_with_later_non_image_id() {
         opf.contains(r#"<item id="img_added_0" href="images/pic.webp" media-type="image/webp"/>"#)
     );
 }
+
+#[test]
+fn opf_entity_decoding_and_manifest_close_tag_variants() {
+    let mut entries = vec![
+        (
+            "OEBPS/content.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="amp" href="img/a&amp;b.webp" media-type="image/webp" properties="cover-image"/><item id="num" href="img/x&#38;y.webp" media-type="image/webp"/><!-- </manifest> --></manifest ></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><body><img src="img/a&amp;b.webp"/><img src="img/x&#38;y.webp"/></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/img/a&b.webp".into(), vec![1, 2, 3, 4], false),
+        ("OEBPS/img/x&y.webp".into(), vec![5, 6, 7, 8], false),
+        ("OEBPS/img/new.webp".into(), vec![9, 10, 11, 12], false),
+    ];
+
+    // reconcile_manifest inserts before the real </manifest >, ignoring the commented close tag
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"<!-- </manifest> -->"#));
+    let added_pos = opf.find(r#"href="img/new.webp""#).unwrap();
+    let close_pos = opf.find("</manifest >").unwrap();
+    assert!(added_pos < close_pos);
+    assert!(added_pos > opf.find("<!-- </manifest> -->").unwrap());
+
+    // Entity-encoded item href is decoded properly by remove_opf_items
+    let removed = HashSet::from(["OEBPS/img/x&y.webp".to_string()]);
+    remove_opf_items(&mut entries, &removed).unwrap();
+    let opf_after = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!opf_after.contains(r#"id="num""#));
+    assert!(opf_after.contains(r#"id="amp""#));
+
+    // Namespace-prefixed closing tag </opf:manifest> also works
+    let mut pref_entries = vec![
+        (
+            "OEBPS/content.opf".into(),
+            br#"<opf:package><opf:manifest><opf:item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></opf:manifest></opf:package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/img/p.webp".into(), vec![42, 43], false),
+    ];
+    reconcile_manifest(&mut pref_entries, OutputFormat::Webp).unwrap();
+    let pref_opf = String::from_utf8(pref_entries[0].1.clone()).unwrap();
+    assert!(pref_opf.contains(r#"href="img/p.webp""#));
+    assert!(pref_opf.find(r#"href="img/p.webp""#).unwrap() < pref_opf.find("</opf:manifest>").unwrap());
+}
+
+#[test]
+fn optimize_dedup_handles_multiple_identical_and_distinct_images() {
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i1" href="img/a.webp" media-type="image/webp"/><item id="i2" href="img/b.webp" media-type="image/webp"/><item id="i3" href="img/c.webp" media-type="image/webp"/><item id="i4" href="img/d.webp" media-type="image/webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch1.xhtml".into(),
+            br#"<html><body><img src="img/a.webp"/><img src="img/b.webp"/><img src="img/c.webp"/><img src="img/d.webp"/></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/img/a.webp".into(), vec![10, 20, 30, 40], false),
+        ("OPS/img/b.webp".into(), vec![10, 20, 30, 40], false),
+        // Same length as a/b, different content
+        ("OPS/img/c.webp".into(), vec![10, 20, 30, 99], false),
+        ("OPS/img/d.webp".into(), vec![10, 20, 30, 40], false),
+    ];
+
+    let (dups, unused) = optimize(&mut entries, OutputFormat::Webp, true, false).unwrap();
+    assert_eq!((dups, unused), (2, 0));
+    assert!(entries.iter().any(|e| e.0 == "OPS/img/a.webp"));
+    assert!(entries.iter().any(|e| e.0 == "OPS/img/c.webp"));
+    assert!(!entries.iter().any(|e| e.0 == "OPS/img/b.webp"));
+    assert!(!entries.iter().any(|e| e.0 == "OPS/img/d.webp"));
+    let ch = String::from_utf8(entries[1].1.clone()).unwrap();
+    assert!(!ch.contains("img/b.webp"));
+    assert!(!ch.contains("img/d.webp"));
+    assert!(ch.contains("img/c.webp"));
+}
+

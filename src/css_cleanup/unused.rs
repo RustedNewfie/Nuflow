@@ -5,7 +5,7 @@ use super::{
     },
     shared::{is_css_file, is_markup_for_css, style_block_re},
 };
-use crate::{resources, types::Entry};
+use crate::{html_cleanup, resources, types::Entry};
 use anyhow::Result;
 use regex::{Captures, Regex};
 use std::{
@@ -19,14 +19,27 @@ pub struct UnusedCssStats {
     pub stylesheets_removed: usize,
 }
 
-fn script_tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)<script\b"#).unwrap())
-}
-
 fn html_comment_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?s)<!--.*?-->"#).unwrap())
+}
+
+fn cdata_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?s)<!\[CDATA\[.*?\]\]>"#).unwrap())
+}
+
+fn strip_comments_and_cdata(markup: &str) -> String {
+    let without_comments = if markup.contains("<!--") {
+        html_comment_re().replace_all(markup, "")
+    } else {
+        std::borrow::Cow::Borrowed(markup)
+    };
+    if without_comments.contains("<![CDATA[") {
+        cdata_re().replace_all(&without_comments, "").into_owned()
+    } else {
+        without_comments.into_owned()
+    }
 }
 
 fn link_tag_re() -> &'static Regex {
@@ -59,11 +72,6 @@ fn css_import_re() -> &'static Regex {
     })
 }
 
-fn html_open_tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?s)<[A-Za-z][^>]*>"#).unwrap())
-}
-
 fn class_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -78,8 +86,41 @@ fn id_attr_re() -> &'static Regex {
     })
 }
 
+fn markup_has_script_tag(markup: &str) -> bool {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        let rest = &markup[i..];
+        if rest.starts_with("<!--") {
+            i = rest
+                .get(4..)
+                .and_then(|s| s.find("-->"))
+                .map(|rel| i + 4 + rel + 3)
+                .unwrap_or(len);
+            continue;
+        }
+        if rest.starts_with("<![CDATA[") {
+            i = rest
+                .get(9..)
+                .and_then(|s| s.find("]]>"))
+                .map(|rel| i + 9 + rel + 3)
+                .unwrap_or(len);
+            continue;
+        }
+        if html_cleanup::starts_with_tag_ci(rest, "script") {
+            return true;
+        }
+        i += 1;
+    }
+    false
+}
+
 fn has_dynamic_script(entries: &[Entry]) -> bool {
-    let script_re = script_tag_re();
     for (name, bytes, dir) in entries {
         if *dir {
             continue;
@@ -96,7 +137,7 @@ fn has_dynamic_script(entries: &[Entry]) -> bool {
         }
         if is_markup_for_css(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
-                if script_re.is_match(text) {
+                if markup_has_script_tag(text) {
                     return true;
                 }
             }
@@ -387,30 +428,40 @@ fn prune_unused_css_rules(
 }
 
 fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mut HashSet<String>) {
-    let no_comments = html_comment_re().replace_all(markup, "");
+    let no_comments = strip_comments_and_cdata(markup);
     let no_styles = style_block_re().replace_all(&no_comments, "");
     let class_re = class_attr_re();
     let id_re = id_attr_re();
+    let bytes = no_styles.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
 
-    for m in html_open_tag_re().find_iter(&no_styles) {
-        let tag = m.as_str();
-        for cap in class_re.captures_iter(tag) {
-            if let Some(val) = capture_first_group(&cap, &[1, 2]) {
-                for tok in val.split_whitespace() {
-                    if !tok.is_empty() {
-                        classes.insert(tok.to_owned());
+    while i < len {
+        if bytes[i] == b'<' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            if let Some(tag_end) = html_cleanup::find_tag_end(&no_styles, i + 1) {
+                let tag = &no_styles[i..=tag_end];
+                for cap in class_re.captures_iter(tag) {
+                    if let Some(val) = capture_first_group(&cap, &[1, 2]) {
+                        for tok in val.split_whitespace() {
+                            if !tok.is_empty() {
+                                classes.insert(tok.to_owned());
+                            }
+                        }
                     }
                 }
-            }
-        }
-        for cap in id_re.captures_iter(tag) {
-            if let Some(val) = capture_first_group(&cap, &[1, 2]) {
-                let tok = val.trim();
-                if !tok.is_empty() {
-                    ids.insert(tok.to_owned());
+                for cap in id_re.captures_iter(tag) {
+                    if let Some(val) = capture_first_group(&cap, &[1, 2]) {
+                        let tok = val.trim();
+                        if !tok.is_empty() {
+                            ids.insert(tok.to_owned());
+                        }
+                    }
                 }
+                i = tag_end + 1;
+                continue;
             }
         }
+        i += 1;
     }
 }
 
@@ -428,7 +479,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         .map(|(n, _, _)| n.clone())
         .collect();
     let mut stats = UnusedCssStats::default();
-    let comment_re = html_comment_re();
     let style_re = style_block_re();
 
     if !all_css.is_empty() {
@@ -462,7 +512,7 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 can_remove_files = false;
                 continue;
             };
-            let stripped = comment_re.replace_all(text, "");
+            let stripped = strip_comments_and_cdata(text);
 
             for m in link_re.find_iter(&stripped) {
                 let tag = m.as_str();
@@ -547,13 +597,19 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     // Pass 2: harvest used class/id tokens and prune demonstrably unused CSS selector rules
     let mut used_classes = HashSet::new();
     let mut used_ids = HashSet::new();
+    let mut non_utf8_markup = false;
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_markup_for_css(name) {
             continue;
         }
         if let Ok(text) = std::str::from_utf8(bytes) {
             harvest_classes_and_ids(text, &mut used_classes, &mut used_ids);
+        } else {
+            non_utf8_markup = true;
         }
+    }
+    if non_utf8_markup {
+        return Ok(stats);
     }
 
     for (name, bytes, dir) in entries.iter_mut() {

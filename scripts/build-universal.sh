@@ -8,7 +8,7 @@ done
 
 version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
 [[ -n "$version" ]] || { echo "Failed to read version from Cargo.toml" >&2; exit 1; }
-bundle_version="31"
+bundle_version="${CFBundleVersion:-${GITHUB_RUN_NUMBER:-32}}"
 
 # Wrapper to execute hdiutil while stripping macOS deprecation advisory notices from stderr
 hdiutil_clean() {
@@ -27,13 +27,13 @@ hdiutil_clean() {
 }
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo test
+cargo test --locked
 
 arm_bin="target/aarch64-apple-darwin/release/nuflow-epub-optimizer"
 intel_bin="target/x86_64-apple-darwin/release/nuflow-epub-optimizer"
 
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo build --release --target "$arch"
+  cargo build --release --locked --target "$arch"
 done
 
 dist_dir="$PWD/dist"

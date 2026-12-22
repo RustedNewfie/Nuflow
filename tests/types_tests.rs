@@ -449,3 +449,60 @@ fn eink_reader_presets_are_valid_unique_and_match_dimensions() {
     assert_eq!(match_reader_preset("999", "1234"), None);
     assert_eq!(match_reader_preset("abc", "1280"), None);
 }
+
+#[test]
+fn save_prefs_to_is_atomic_and_preserves_existing_file_on_invalid_input() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
+    let tr = Language::En.tr();
+
+    save_prefs_to(
+        &cfg_path,
+        "1024",
+        "1448",
+        Some(Language::En),
+        Some(AppTheme::Dark),
+        false,
+        tr,
+    )
+    .unwrap();
+    let initial_bytes = std::fs::read(&cfg_path).unwrap();
+
+    // Invalid input must fail without modifying or removing the existing file
+    assert!(save_prefs_to(
+        &cfg_path,
+        "100",
+        "1448",
+        Some(Language::Pl),
+        Some(AppTheme::Light),
+        true,
+        tr,
+    )
+    .is_err());
+    assert_eq!(std::fs::read(&cfg_path).unwrap(), initial_bytes);
+
+    // Valid overwrite replaces content atomically and leaves no temp files behind
+    save_prefs_to(
+        &cfg_path,
+        "1264",
+        "1680",
+        Some(Language::Pl),
+        Some(AppTheme::Light),
+        true,
+        tr,
+    )
+    .unwrap();
+    let reloaded = load_saved_prefs_from(&cfg_path);
+    assert_eq!(reloaded.default_width, 1264);
+    assert_eq!(reloaded.default_height, 1680);
+    assert_eq!(reloaded.language, Some(Language::Pl));
+    assert_eq!(reloaded.theme, Some(AppTheme::Light));
+    assert!(reloaded.append_format_suffix);
+
+    let file_names: Vec<String> = std::fs::read_dir(tmp.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(file_names, vec!["settings.cfg".to_string()]);
+}
+

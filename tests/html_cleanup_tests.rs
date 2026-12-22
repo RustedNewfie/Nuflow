@@ -257,3 +257,31 @@ fn strip_img_alt_and_transform_html_handle_windows_crlf_endings() {
     assert_eq!(counts.get("HTML: missing entity semicolon"), Some(&1));
     assert_eq!(counts.get("Ligature ﬁ → fi"), Some(&1));
 }
+
+#[test]
+fn transform_html_ignores_comments_cdata_script_angles_and_quoted_gt() {
+    let input = concat!(
+        r#"<html><body>"#,
+        r#"<!-- <pre>keep  raw</pre> --><p>a  b</p>"#,
+        r#"<![CDATA[<pre>cdata  raw</pre>]]><p>c  d</p>"#,
+        r#"<script>if (a < b && c > d) { var s = "</script>"; var t = "x  y"; }</script>"#,
+        r#"<p>1 < 2  3</p>"#,
+        r#"<span title="a > b">e  f</span>"#,
+        r#"</body></html>"#,
+    );
+    let settings = Settings {
+        repair: true,
+        clean: true,
+        categories: [true; 5],
+        ..Default::default()
+    };
+    let (out, _counts) = transform_html(input, settings);
+    assert!(out.contains(r#"<!-- <pre>keep  raw</pre> --><p>a b</p>"#));
+    assert!(out.contains(r#"<![CDATA[<pre>cdata  raw</pre>]]><p>c d</p>"#));
+    assert!(out.contains(
+        r#"<script>if (a < b && c > d) { var s = "</script>"; var t = "x  y"; }</script>"#
+    ));
+    assert!(out.contains(r#"<p>1 < 2 3</p>"#));
+    assert!(out.contains(r#"<span title="a > b">e f</span>"#));
+}
+

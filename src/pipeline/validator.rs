@@ -657,21 +657,22 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         bail!("EPUB has too few entries");
     }
     {
-        let mut first = zip.by_index(0)?;
+        let first = zip.by_index(0)?;
         if first.name()? != "mimetype" || first.compression() != CompressionMethod::Stored {
             bail!("Invalid mimetype entry");
         }
-        let mut s = String::new();
-        first.read_to_string(&mut s)?;
-        if s != "application/epub+zip" {
+        let mut mime_bytes = Vec::new();
+        first.take(257).read_to_end(&mut mime_bytes)?;
+        if mime_bytes.len() > 256 || mime_bytes.as_slice() != b"application/epub+zip" {
             bail!("Wrong EPUB MIME type");
         }
     }
 
     let mut archive_files = HashSet::new();
     let mut text_entries = BTreeMap::new();
+    let mut total_bytes = 0u64;
     for i in 0..zip.len() {
-        let mut f = zip.by_index(i)?;
+        let f = zip.by_index(i)?;
         let name = f.name()?.into_owned();
         if super::is_unsafe_zip_entry_path(&name) {
             bail!("Unsafe ZIP entry path: {name}");
@@ -683,8 +684,15 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
             bail!("Duplicate ZIP entry: {name}");
         }
         if xml_doc_kind(&name).is_some() || css_cleanup::is_css_file(&name) {
-            let mut bytes = Vec::new();
-            f.read_to_end(&mut bytes)?;
+            let compressed_size = f.compressed_size();
+            let bytes = super::read_zip_entry_bounded(
+                f,
+                &name,
+                compressed_size,
+                super::MAX_ZIP_ENTRY_BYTES,
+                &mut total_bytes,
+                super::MAX_TOTAL_ARCHIVE_BYTES,
+            )?;
             let text =
                 String::from_utf8(bytes).with_context(|| format!("Invalid UTF-8 in {name}"))?;
             text_entries.insert(name, text);
