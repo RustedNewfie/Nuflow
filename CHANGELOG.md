@@ -2,13 +2,15 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
-## [0.10.4] - 2026-12-20
+## [0.10.4] - Unreleased
 
 ### Added
+- **Append format suffix option:** new **Append format suffix (_jpeg, _webp, _png)** checkbox in Settings (on by default, persisted as `append_format_suffix` in `settings.cfg`, translated into all 44 languages). When enabled, outputs are saved as `name_jpeg.epub` / `name_webp.epub` / `name_png.epub`; when disabled, the original filename is kept. Originals and existing files are never overwritten.
 - README banner (`assets/banner.png`), centered section links, and shields.io badges (CI, release, downloads, license, Rust, platforms).
 - **Nightly macOS builds & release promotion:** `.github/workflows/nightly-macos.yml` builds the 3 macOS DMGs nightly at 02:30 UTC (macOS only) and stores them as a non-public artifact `nightly-macos-<version>-<sha>` with 30-day retention. Dispatching `release.yml` with `macos_run_id` set to a nightly run promotes those DMGs into the release (after verifying the nightly `head_sha` matches the current commit) instead of rebuilding on a macOS runner; Windows/Linux are still built in the release run. Promotion requires the identical commit within the 30-day window, so any new commit on `main` needs a fresh nightly first.
 - **Dependabot patch auto-merge & branch protection:** `.github/workflows/dependabot-auto-merge.yml` auto-merges (squash) Dependabot **patch** updates once CI is green; minor/major updates remain manual. Branch protection on `main` requires the Windows, Linux, and web-preview checks (macOS deliberately not required, as free macOS runners can be cancelled in queue), and "Allow auto-merge" plus automatic head-branch deletion are enabled.
 - Repository About description, website link, topics, and social preview image (README banner) set on GitHub.
+- **macOS runner pinned to `macos-15`:** CI, release, and nightly workflows use `macos-15` instead of `macos-latest` (2026-12-22), after hosted macOS arm64 jobs were repeatedly cancelled in queue without a runner.
 
 ### Changed
 - Version bump to 0.10.4 (`CFBundleVersion` `31`) after the v0.10.3 release (new app icon, README aligned with Nufolio), synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, docs, and `.preview/` (preview references updated from `v0.10.2`).

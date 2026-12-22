@@ -39,7 +39,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.4`), a native **macOS, Windows 11
    shasum -a 256 -c Nuflow-0.10.4-universal.dmg.sha256
    ```
 3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.10.4`) and drag `Nuflow.app` across the arrow into the `Applications` box.
-4. If macOS Gatekeeper warns on first launch for an ad-hoc signed release, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open**.
+4. If macOS Gatekeeper blocks the first launch of this ad-hoc signed (not notarized) release, open **System Settings → Privacy & Security**, scroll to the message about `Nuflow.app` being blocked, click **Open Anyway**, and confirm. On older macOS versions, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open** instead. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflow.app`.
 
 ### macOS — Option B: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
@@ -110,7 +110,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.4`), a native **macOS, Windows 11
 4. **Pick Output Folder:** Click **Select output folder…** and choose a destination directory.
 5. **Preview or Convert:**
    - Click **Preview savings & issues (dry run)** to run a dry-run in temporary storage and inspect exact MB savings and report counts before writing anything.
-   - Click **Convert, validate & save** to save `<book>_webp.epub`, `<book>_jpeg.epub`, or `<book>_png.epub` into the chosen folder.
+   - Click **Convert, validate & save** to save `<book>_webp.epub`, `<book>_jpeg.epub`, or `<book>_png.epub` into the chosen folder (or the original filename, if **Append format suffix** is turned off in **Settings**).
 
 ---
 
@@ -136,6 +136,10 @@ The **Output image format** selector sits directly above the quality controls (h
 | **WebP** | `_webp.epub` | Lossy quality slider (`1–100`, default **80**) or **Lossless WebP** checkbox | Preserved | Modern readers (Kobo, Apple Books, PocketBook, KOReader, Thorium, modern Kindles via Send to Kindle) seeking smallest file sizes |
 | **JPEG** *(default)* | `_jpeg.epub` | Quality slider (`1–100`, default **80**) | Composited onto a **solid white** background | Older e-readers or strict compatibility with legacy EPUB2 devices |
 | **PNG** | `_png.epub` | Lossless (slider disabled) | Preserved | Line art, manga/diagrams, or exact **4-level E-Ink grayscale** without compression artifacts |
+
+### Output filename suffix
+- **Append format suffix (_jpeg, _webp, _png)** in **Settings** is **on by default**: outputs are saved as `name_jpeg.epub`, `name_webp.epub`, or `name_png.epub`, matching the selected format.
+- Turn it off to keep the original filename. Originals and existing files are never overwritten either way.
 
 ### Notes on Image Handling
 - Only the first frame of an animated GIF is preserved when converted.
