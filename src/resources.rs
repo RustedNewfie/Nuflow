@@ -124,7 +124,11 @@ fn cdata_regex() -> &'static Regex {
 fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     if text.contains("<!--") {
-        ranges.extend(html_comment_regex().find_iter(text).map(|m| (m.start(), m.end())));
+        ranges.extend(
+            html_comment_regex()
+                .find_iter(text)
+                .map(|m| (m.start(), m.end())),
+        );
     }
     if text.contains("<![CDATA[") {
         ranges.extend(cdata_regex().find_iter(text).map(|m| (m.start(), m.end())));
@@ -149,7 +153,12 @@ fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option
         match reader.read_event().ok()? {
             Event::Start(e) | Event::Empty(e) => {
                 for attr in e.attributes().flatten() {
-                    if attr.key.local_name().as_ref().eq_ignore_ascii_case(attr_local) {
+                    if attr
+                        .key
+                        .local_name()
+                        .as_ref()
+                        .eq_ignore_ascii_case(attr_local)
+                    {
                         return opf_attr_value(&attr);
                     }
                 }

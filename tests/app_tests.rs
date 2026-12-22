@@ -1109,4 +1109,3 @@ fn detect_output_collisions_finds_same_stem_across_directories() {
     assert_eq!(collisions_plain[0].0, "book.epub");
     assert_eq!(collisions_plain[0].1, vec![a, b]);
 }
-

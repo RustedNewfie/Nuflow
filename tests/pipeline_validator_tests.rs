@@ -530,4 +530,3 @@ fn validate_rejects_oversized_mimetype_entry() {
 
     assert!(validate(&epub, OutputFormat::Jpeg).is_err());
 }
-

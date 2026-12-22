@@ -505,4 +505,3 @@ fn save_prefs_to_is_atomic_and_preserves_existing_file_on_invalid_input() {
         .collect();
     assert_eq!(file_names, vec!["settings.cfg".to_string()]);
 }
-

@@ -720,4 +720,3 @@ p { content: "font-family: TrickyFont, serif"; font-family: TrickyFont, Georgia,
     assert_eq!(fail_closed_stats.stylesheets_removed, 0);
     assert_eq!(fail_closed_stats.rules_removed, 0);
 }
-

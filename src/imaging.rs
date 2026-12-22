@@ -1,6 +1,8 @@
 use crate::types::{Entry, OutputFormat, Settings, Stats};
 use anyhow::{bail, Context, Result};
-use image::{imageops::FilterType, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits};
+use image::{
+    imageops::FilterType, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits,
+};
 use std::{
     collections::{HashMap, HashSet},
     io::Cursor,

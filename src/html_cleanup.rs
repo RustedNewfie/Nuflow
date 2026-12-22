@@ -385,7 +385,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
 
         // Comments verbatim
         if rest.starts_with("<!--") {
-            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            flush_text(
+                i,
+                &mut text_start,
+                protected_depth,
+                &mut result,
+                &mut counts,
+            );
             let end = rest
                 .get(4..)
                 .and_then(|s| s.find("-->"))
@@ -399,7 +405,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
 
         // CDATA verbatim
         if rest.starts_with("<![CDATA[") {
-            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            flush_text(
+                i,
+                &mut text_start,
+                protected_depth,
+                &mut result,
+                &mut counts,
+            );
             let end = rest
                 .get(9..)
                 .and_then(|s| s.find("]]>"))
@@ -414,7 +426,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
         // <script> and <style> blocks verbatim (including raw JS/CSS containing `<`, `>`, etc.)
         if starts_with_tag_ci(rest, "script") {
             if let Some(tag_end) = find_tag_end(source, i + 7) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let open_tag = &source[i..=tag_end];
                 if open_tag.trim_end().ends_with("/>") {
                     result.push_str(open_tag);
@@ -431,7 +449,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             }
         } else if starts_with_tag_ci(rest, "style") {
             if let Some(tag_end) = find_tag_end(source, i + 6) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let open_tag = &source[i..=tag_end];
                 if open_tag.trim_end().ends_with("/>") {
                     result.push_str(open_tag);
@@ -454,7 +478,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             .is_some_and(|b| b.is_ascii_alphabetic() || matches!(b, b'/' | b'!' | b'?'));
         if starts_like_tag {
             if let Some(tag_end) = find_tag_end(source, i + 1) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let tag = &source[i..=tag_end];
                 if starts_with_closing_tag_ci(tag, "pre") || starts_with_closing_tag_ci(tag, "code")
                 {

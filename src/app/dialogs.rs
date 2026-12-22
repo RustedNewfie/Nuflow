@@ -132,161 +132,167 @@ impl App {
                     .max_height(460.0)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    draw_icon(ui, self.icons.as_ref().map(|i| &i.image_resizer), 17.0);
-                    ui.heading(tr.settings_dims_heading);
-                });
-                ui.label(tr.settings_dims_desc);
-                ui.small(tr.dim_range_info);
-                ui.add_space(6.0);
+                        ui.horizontal(|ui| {
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.image_resizer), 17.0);
+                            ui.heading(tr.settings_dims_heading);
+                        });
+                        ui.label(tr.settings_dims_desc);
+                        ui.small(tr.dim_range_info);
+                        ui.add_space(6.0);
 
-                let preset_change = ui
-                    .horizontal(|ui| {
-                        reader_preset_combo(
-                            ui,
-                            "settings_reader_preset_combo",
-                            &mut self.settings_width,
-                            &mut self.settings_height,
-                            &mut self.settings_user_defined,
-                            self.lang,
-                            360.0,
-                        )
-                    })
-                    .inner;
-                if preset_change != PresetChange::None {
-                    self.settings_status = None;
-                }
-                let dims_editable = self.settings_user_defined
-                    || types::match_reader_preset(&self.settings_width, &self.settings_height)
-                        .is_none();
+                        let preset_change = ui
+                            .horizontal(|ui| {
+                                reader_preset_combo(
+                                    ui,
+                                    "settings_reader_preset_combo",
+                                    &mut self.settings_width,
+                                    &mut self.settings_height,
+                                    &mut self.settings_user_defined,
+                                    self.lang,
+                                    360.0,
+                                )
+                            })
+                            .inner;
+                        if preset_change != PresetChange::None {
+                            self.settings_status = None;
+                        }
+                        let dims_editable = self.settings_user_defined
+                            || types::match_reader_preset(
+                                &self.settings_width,
+                                &self.settings_height,
+                            )
+                            .is_none();
 
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(tr.label_default_width)
-                        .on_hover_text(tr.tooltip_dimensions);
-                    let w_resp = ui
-                        .add_enabled(
-                            dims_editable,
-                            egui::TextEdit::singleline(&mut self.settings_width).desired_width(65.),
-                        )
-                        .on_hover_text(tr.tooltip_dimensions)
-                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
-                    ui.label(tr.label_default_height)
-                        .on_hover_text(tr.tooltip_dimensions);
-                    let h_resp = ui
-                        .add_enabled(
-                            dims_editable,
-                            egui::TextEdit::singleline(&mut self.settings_height)
-                                .desired_width(65.),
-                        )
-                        .on_hover_text(tr.tooltip_dimensions)
-                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
-                    ui.label(tr.unit_px);
-                    if w_resp.changed() || h_resp.changed() {
-                        self.settings_status = None;
-                    }
-                    if preset_change == PresetChange::UserDefined {
-                        w_resp.request_focus();
-                    }
-                });
+                        ui.add_space(4.0);
+                        ui.horizontal(|ui| {
+                            ui.label(tr.label_default_width)
+                                .on_hover_text(tr.tooltip_dimensions);
+                            let w_resp = ui
+                                .add_enabled(
+                                    dims_editable,
+                                    egui::TextEdit::singleline(&mut self.settings_width)
+                                        .desired_width(65.),
+                                )
+                                .on_hover_text(tr.tooltip_dimensions)
+                                .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                            ui.label(tr.label_default_height)
+                                .on_hover_text(tr.tooltip_dimensions);
+                            let h_resp = ui
+                                .add_enabled(
+                                    dims_editable,
+                                    egui::TextEdit::singleline(&mut self.settings_height)
+                                        .desired_width(65.),
+                                )
+                                .on_hover_text(tr.tooltip_dimensions)
+                                .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                            ui.label(tr.unit_px);
+                            if w_resp.changed() || h_resp.changed() {
+                                self.settings_status = None;
+                            }
+                            if preset_change == PresetChange::UserDefined {
+                                w_resp.request_focus();
+                            }
+                        });
 
-                ui.add_space(8.0);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    draw_icon(ui, self.icons.as_ref().map(|i| &i.translate), 17.0);
-                    ui.heading(tr.settings_lang_heading);
-                });
-                ui.label(tr.settings_lang_desc);
-                ui.add_space(4.0);
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.translate), 17.0);
+                            ui.heading(tr.settings_lang_heading);
+                        });
+                        ui.label(tr.settings_lang_desc);
+                        ui.add_space(4.0);
 
-                ui.horizontal(|ui| {
-                    ui.label(tr.label_app_language)
-                        .on_hover_text(tr.tooltip_app_language);
-                    paint_flag_icon(ui, self.settings_lang);
-                    egui::ComboBox::from_id_salt("app_language_combo")
-                        .width(210.0)
-                        .height(260.0)
-                        .selected_text(self.settings_lang.native_name())
-                        .show_ui(ui, |ui| {
-                            for candidate in i18n::Language::ALL {
-                                let selected = self.settings_lang == candidate;
-                                let clicked = ui
-                                    .horizontal(|ui| {
-                                        paint_flag_icon(ui, candidate);
-                                        ui.selectable_label(selected, candidate.native_name())
-                                            .clicked()
-                                    })
-                                    .inner;
-                                if clicked && self.settings_lang != candidate {
-                                    self.settings_lang = candidate;
+                        ui.horizontal(|ui| {
+                            ui.label(tr.label_app_language)
+                                .on_hover_text(tr.tooltip_app_language);
+                            paint_flag_icon(ui, self.settings_lang);
+                            egui::ComboBox::from_id_salt("app_language_combo")
+                                .width(210.0)
+                                .height(260.0)
+                                .selected_text(self.settings_lang.native_name())
+                                .show_ui(ui, |ui| {
+                                    for candidate in i18n::Language::ALL {
+                                        let selected = self.settings_lang == candidate;
+                                        let clicked = ui
+                                            .horizontal(|ui| {
+                                                paint_flag_icon(ui, candidate);
+                                                ui.selectable_label(
+                                                    selected,
+                                                    candidate.native_name(),
+                                                )
+                                                .clicked()
+                                            })
+                                            .inner;
+                                        if clicked && self.settings_lang != candidate {
+                                            self.settings_lang = candidate;
+                                            self.settings_status = None;
+                                        }
+                                    }
+                                })
+                                .response
+                                .on_hover_text(tr.tooltip_app_language);
+                        });
+
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.layout), 17.0);
+                            ui.heading(self.lang.appearance_heading());
+                        });
+                        ui.label(self.lang.appearance_desc());
+                        ui.add_space(4.0);
+
+                        ui.horizontal(|ui| {
+                            for candidate in types::AppTheme::ALL {
+                                let selected = self.settings_theme == candidate;
+                                if ui
+                                    .selectable_label(selected, candidate.label(self.lang))
+                                    .clicked()
+                                    && self.settings_theme != candidate
+                                {
+                                    self.settings_theme = candidate;
                                     self.settings_status = None;
                                 }
                             }
-                        })
-                        .response
-                        .on_hover_text(tr.tooltip_app_language);
-                });
+                        });
 
-                ui.add_space(8.0);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    draw_icon(ui, self.icons.as_ref().map(|i| &i.layout), 17.0);
-                    ui.heading(self.lang.appearance_heading());
-                });
-                ui.label(self.lang.appearance_desc());
-                ui.add_space(4.0);
-
-                ui.horizontal(|ui| {
-                    for candidate in types::AppTheme::ALL {
-                        let selected = self.settings_theme == candidate;
+                        ui.add_space(8.0);
+                        ui.separator();
+                        ui.horizontal(|ui| {
+                            draw_icon(ui, self.icons.as_ref().map(|i| &i.folder), 17.0);
+                            ui.heading(self.lang.settings_output_heading());
+                        });
+                        ui.add_space(4.0);
                         if ui
-                            .selectable_label(selected, candidate.label(self.lang))
-                            .clicked()
-                            && self.settings_theme != candidate
+                            .checkbox(
+                                &mut self.settings_append_format_suffix,
+                                self.lang.chk_append_format_suffix(),
+                            )
+                            .on_hover_text(self.lang.tooltip_append_format_suffix())
+                            .changed()
                         {
-                            self.settings_theme = candidate;
                             self.settings_status = None;
                         }
-                    }
-                });
 
-                ui.add_space(8.0);
-                ui.separator();
-                ui.horizontal(|ui| {
-                    draw_icon(ui, self.icons.as_ref().map(|i| &i.folder), 17.0);
-                    ui.heading(self.lang.settings_output_heading());
-                });
-                ui.add_space(4.0);
-                if ui
-                    .checkbox(
-                        &mut self.settings_append_format_suffix,
-                        self.lang.chk_append_format_suffix(),
-                    )
-                    .on_hover_text(self.lang.tooltip_append_format_suffix())
-                    .changed()
-                {
-                    self.settings_status = None;
-                }
-
-                ui.add_space(6.0);
-                let live_check = types::validate_dimensions_localized(
-                    &self.settings_width,
-                    &self.settings_height,
-                    self.lang.tr(),
-                );
-                let is_dark = self.theme.is_dark();
-                if let Err(err) = &live_check {
-                    ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
-                } else if let Some((ok, msg)) = &self.settings_status {
-                    let kind = if *ok {
-                        LogKind::Success
-                    } else {
-                        LogKind::Error
-                    };
-                    ui.colored_label(log_line_color(kind, is_dark), msg);
-                }
-
-                });
+                        ui.add_space(6.0);
+                        let live_check = types::validate_dimensions_localized(
+                            &self.settings_width,
+                            &self.settings_height,
+                            self.lang.tr(),
+                        );
+                        let is_dark = self.theme.is_dark();
+                        if let Err(err) = &live_check {
+                            ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
+                        } else if let Some((ok, msg)) = &self.settings_status {
+                            let kind = if *ok {
+                                LogKind::Success
+                            } else {
+                                LogKind::Error
+                            };
+                            ui.colored_label(log_line_color(kind, is_dark), msg);
+                        }
+                    });
 
                 ui.add_space(8.0);
                 ui.separator();

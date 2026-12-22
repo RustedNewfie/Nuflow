@@ -722,7 +722,10 @@ fn process_rejects_high_ratio_zip_bomb_entry_and_canonical_same_path() {
         zip.start_file("OEBPS/package.opf", opts).unwrap();
         zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#).unwrap();
+        zip.write_all(
+            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#,
+        )
+        .unwrap();
         zip.start_file("OEBPS/bomb.txt", opts).unwrap();
         // 2 MiB of zeros compresses > 1000:1, exceeding MAX_COMPRESSION_RATIO (200:1)
         zip.write_all(&vec![0u8; 2 * 1024 * 1024]).unwrap();
@@ -753,4 +756,3 @@ fn process_rejects_high_ratio_zip_bomb_entry_and_canonical_same_path() {
         "unexpected same-path error: {same_err}"
     );
 }
-

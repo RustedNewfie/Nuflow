@@ -284,4 +284,3 @@ fn transform_html_ignores_comments_cdata_script_angles_and_quoted_gt() {
     assert!(out.contains(r#"<p>1 < 2 3</p>"#));
     assert!(out.contains(r#"<span title="a > b">e f</span>"#));
 }
-
