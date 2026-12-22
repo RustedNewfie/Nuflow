@@ -116,24 +116,65 @@ pub(crate) fn starts_with_closing_tag_ci(slice: &str, tag: &str) -> bool {
     next.is_ascii_whitespace() || next == b'/' || next == b'>'
 }
 
+/// Find the closing tag for a raw-text element (`<script>`/`<style>`),
+/// ignoring apparent closing tags inside quoted strings (e.g.
+/// `var s = "</script>";`) and comments, so such blocks are preserved
+/// verbatim instead of being cut at the first `</script>` inside a string.
 pub(crate) fn find_closing_tag_bounds_ci(slice: &str, tag: &str) -> Option<(usize, usize)> {
     let bytes = slice.as_bytes();
     let t = tag.as_bytes();
+    let is_script = t.eq_ignore_ascii_case(b"script");
     let mut j = 1 + t.len();
-    while j + 2 + t.len() <= bytes.len() {
-        if bytes[j] == b'<'
-            && bytes[j + 1] == b'/'
-            && bytes[j + 2..j + 2 + t.len()].eq_ignore_ascii_case(t)
-        {
-            let mut k = j + 2 + t.len();
-            while k < bytes.len() && bytes[k].is_ascii_whitespace() {
-                k += 1;
+    let mut quote: Option<u8> = None;
+    while j < bytes.len() {
+        let b = bytes[j];
+        if let Some(q) = quote {
+            if b == b'\\' {
+                j += 2;
+                continue;
             }
-            if k < bytes.len() && bytes[k] == b'>' {
-                return Some((j, k + 1));
+            // Single/double-quoted JS/CSS strings cannot span lines; an
+            // unterminated quote (e.g. an apostrophe in text) ends here.
+            if b == q || (b == b'\n' && q != b'`') {
+                quote = None;
             }
+            j += 1;
+            continue;
         }
-        j += 1;
+        match b {
+            b'"' | b'\'' | b'`' => {
+                quote = Some(b);
+                j += 1;
+            }
+            b'/' if bytes.get(j + 1) == Some(&b'*') => {
+                // Block comment (JS and CSS): skip to `*/`.
+                j += 2;
+                while j + 1 < bytes.len() && !(bytes[j] == b'*' && bytes[j + 1] == b'/') {
+                    j += 1;
+                }
+                j = (j + 2).min(bytes.len());
+            }
+            b'/' if is_script && bytes.get(j + 1) == Some(&b'/') => {
+                // JS line comment: skip to end of line.
+                while j < bytes.len() && bytes[j] != b'\n' {
+                    j += 1;
+                }
+            }
+            b'<' if j + 2 + t.len() <= bytes.len()
+                && bytes[j + 1] == b'/'
+                && bytes[j + 2..j + 2 + t.len()].eq_ignore_ascii_case(t) =>
+            {
+                let mut k = j + 2 + t.len();
+                while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                    k += 1;
+                }
+                if k < bytes.len() && bytes[k] == b'>' {
+                    return Some((j, k + 1));
+                }
+                j += 1;
+            }
+            _ => j += 1,
+        }
     }
     None
 }
@@ -385,7 +426,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
 
         // Comments verbatim
         if rest.starts_with("<!--") {
-            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            flush_text(
+                i,
+                &mut text_start,
+                protected_depth,
+                &mut result,
+                &mut counts,
+            );
             let end = rest
                 .get(4..)
                 .and_then(|s| s.find("-->"))
@@ -399,7 +446,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
 
         // CDATA verbatim
         if rest.starts_with("<![CDATA[") {
-            flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+            flush_text(
+                i,
+                &mut text_start,
+                protected_depth,
+                &mut result,
+                &mut counts,
+            );
             let end = rest
                 .get(9..)
                 .and_then(|s| s.find("]]>"))
@@ -414,7 +467,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
         // <script> and <style> blocks verbatim (including raw JS/CSS containing `<`, `>`, etc.)
         if starts_with_tag_ci(rest, "script") {
             if let Some(tag_end) = find_tag_end(source, i + 7) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let open_tag = &source[i..=tag_end];
                 if open_tag.trim_end().ends_with("/>") {
                     result.push_str(open_tag);
@@ -431,7 +490,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             }
         } else if starts_with_tag_ci(rest, "style") {
             if let Some(tag_end) = find_tag_end(source, i + 6) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let open_tag = &source[i..=tag_end];
                 if open_tag.trim_end().ends_with("/>") {
                     result.push_str(open_tag);
@@ -454,7 +519,13 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             .is_some_and(|b| b.is_ascii_alphabetic() || matches!(b, b'/' | b'!' | b'?'));
         if starts_like_tag {
             if let Some(tag_end) = find_tag_end(source, i + 1) {
-                flush_text(i, &mut text_start, protected_depth, &mut result, &mut counts);
+                flush_text(
+                    i,
+                    &mut text_start,
+                    protected_depth,
+                    &mut result,
+                    &mut counts,
+                );
                 let tag = &source[i..=tag_end];
                 if starts_with_closing_tag_ci(tag, "pre") || starts_with_closing_tag_ci(tag, "code")
                 {

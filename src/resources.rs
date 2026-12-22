@@ -124,7 +124,11 @@ fn cdata_regex() -> &'static Regex {
 fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
     if text.contains("<!--") {
-        ranges.extend(html_comment_regex().find_iter(text).map(|m| (m.start(), m.end())));
+        ranges.extend(
+            html_comment_regex()
+                .find_iter(text)
+                .map(|m| (m.start(), m.end())),
+        );
     }
     if text.contains("<![CDATA[") {
         ranges.extend(cdata_regex().find_iter(text).map(|m| (m.start(), m.end())));
@@ -149,7 +153,12 @@ fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option
         match reader.read_event().ok()? {
             Event::Start(e) | Event::Empty(e) => {
                 for attr in e.attributes().flatten() {
-                    if attr.key.local_name().as_ref().eq_ignore_ascii_case(attr_local) {
+                    if attr
+                        .key
+                        .local_name()
+                        .as_ref()
+                        .eq_ignore_ascii_case(attr_local)
+                    {
                         return opf_attr_value(&attr);
                     }
                 }
@@ -170,9 +179,7 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
                 depth += 1;
             }
             Event::End(e) if e.local_name().as_ref() == b"manifest" => {
-                if depth > 0 {
-                    depth -= 1;
-                }
+                depth = depth.saturating_sub(1);
                 if depth == 0 {
                     let end_pos = reader.buffer_position() as usize;
                     return xml.get(..end_pos)?.rfind("</");
@@ -396,11 +403,7 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().check_end_names = false;
     let mut out = Vec::new();
-    loop {
-        let ev = match reader.read_event() {
-            Ok(ev) => ev,
-            Err(_) => break,
-        };
+    while let Ok(ev) = reader.read_event() {
         match ev {
             Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"item" => {
                 let mut href = None;

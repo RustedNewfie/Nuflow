@@ -419,4 +419,3 @@ fn encode_image_fast_paths_preserve_opaque_rgb_jpeg_and_png_color_types() {
         image::ColorType::Rgba8
     );
 }
-

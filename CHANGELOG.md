@@ -4,6 +4,10 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.10.5] - Unreleased
 
+### Fixed
+- **Raw-text closing tags inside strings:** `<script>`/`<style>` blocks are no longer cut at an apparent `</script>`/`</style>` inside a quoted string or comment (e.g. `var s = "</script>";`); the closing-tag scan is now quote- and comment-aware, so such blocks are preserved verbatim.
+- **CI green again:** `cargo fmt` applied across `src/` and `tests/`, `Cargo.lock` regenerated (orphaned wgpu-era dependencies removed), the CSS edge-case test updated for the new layout API, and Clippy lints (`as_chunks`, saturating subtraction, while-let) fixed.
+
 ### Changed
 - Version bump to `0.10.5` (`CFBundleVersion` `32`) after unreleased `0.10.4`, synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.5`), all 4 `.md` files, and `.preview/` (`nuflow-epub-optimizer-v0.10.5-src.zip`).
 

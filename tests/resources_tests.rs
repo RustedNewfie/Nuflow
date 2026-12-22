@@ -678,7 +678,9 @@ fn opf_entity_decoding_and_manifest_close_tag_variants() {
     reconcile_manifest(&mut pref_entries, OutputFormat::Webp).unwrap();
     let pref_opf = String::from_utf8(pref_entries[0].1.clone()).unwrap();
     assert!(pref_opf.contains(r#"href="img/p.webp""#));
-    assert!(pref_opf.find(r#"href="img/p.webp""#).unwrap() < pref_opf.find("</opf:manifest>").unwrap());
+    assert!(
+        pref_opf.find(r#"href="img/p.webp""#).unwrap() < pref_opf.find("</opf:manifest>").unwrap()
+    );
 }
 
 #[test]
@@ -714,4 +716,3 @@ fn optimize_dedup_handles_multiple_identical_and_distinct_images() {
     assert!(!ch.contains("img/d.webp"));
     assert!(ch.contains("img/c.webp"));
 }
-

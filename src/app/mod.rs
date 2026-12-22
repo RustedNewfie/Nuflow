@@ -197,10 +197,7 @@ impl App {
             let tr = self.lang.tr();
             self.push_log(LogLine {
                 kind: LogKind::Error,
-                text: format!(
-                    "✗ {} (worker stopped unexpectedly)",
-                    tr.log_failed
-                ),
+                text: format!("✗ {} (worker stopped unexpectedly)", tr.log_failed),
                 bold_range: None,
             });
             self.busy = false;
