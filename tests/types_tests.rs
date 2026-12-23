@@ -505,3 +505,27 @@ fn save_prefs_to_is_atomic_and_preserves_existing_file_on_invalid_input() {
         .collect();
     assert_eq!(file_names, vec!["settings.cfg".to_string()]);
 }
+
+#[test]
+fn collision_key_folds_case_and_unicode_normalization() {
+    use nuflow_epub_optimizer::types::collision_key;
+
+    assert_eq!(collision_key("Book.epub"), collision_key("book.EPUB"));
+    assert_eq!(
+        collision_key("OEBPS/Foo.JPG"),
+        collision_key("oebps/foo.jpg")
+    );
+    // NFC vs NFD spellings of the same name must collide.
+    assert_eq!(
+        collision_key("café.epub"),
+        collision_key("cafe\u{301}.epub")
+    );
+    assert_eq!(
+        collision_key("ŻÓŁĆ.epub"),
+        collision_key("z\u{307}o\u{301}łc\u{301}.epub")
+    );
+    assert_eq!(collision_key("straße.epub"), collision_key("STRASSE.epub"));
+    // Genuinely different names must not collide.
+    assert_ne!(collision_key("cafe.epub"), collision_key("café.epub"));
+    assert_ne!(collision_key("book.epub"), collision_key("books.epub"));
+}

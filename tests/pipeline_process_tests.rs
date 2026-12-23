@@ -756,3 +756,86 @@ fn process_rejects_high_ratio_zip_bomb_entry_and_canonical_same_path() {
         "unexpected same-path error: {same_err}"
     );
 }
+
+#[test]
+fn process_rejects_case_and_normalization_variant_entries() {
+    // `Foo.jpg`/`foo.jpg` and NFC/NFD twins are duplicates on case-insensitive,
+    // normalization-insensitive filesystems (NF-15).
+    for (first, second) in [
+        ("OEBPS/img/Foo.jpg", "OEBPS/img/foo.jpg"),
+        ("OEBPS/café.xhtml", "OEBPS/cafe\u{301}.xhtml"),
+    ] {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("dup.epub");
+        write_custom_epub(
+            &src,
+            &[
+                (
+                    "OEBPS/package.opf",
+                    br#"<package><manifest/><spine/></package>"#,
+                ),
+                (first, b"x"),
+                (second, b"y"),
+            ],
+        );
+        let out_dir = tmp.path().join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+
+        let err = process(&src, Settings::default(), &out_dir).unwrap_err();
+        assert!(
+            err.to_string().contains("Unsafe/duplicate ZIP entry"),
+            "{first} vs {second}: {err}"
+        );
+    }
+}
+
+#[test]
+fn process_refuses_case_variant_existing_output() {
+    let tmp = tempfile::tempdir().unwrap();
+    let in_dir = tmp.path().join("in");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&in_dir).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let src = in_dir.join("Book.epub");
+    build_synthetic_epub(&src);
+    // A case variant of the would-be output already sits in the output dir.
+    std::fs::write(out_dir.join("book_jpeg.epub"), b"existing").unwrap();
+
+    let err = process(&src, Settings::default(), &out_dir).unwrap_err();
+    assert!(err.to_string().contains("Output exists"), "{err}");
+    assert_eq!(
+        std::fs::read(out_dir.join("book_jpeg.epub")).unwrap(),
+        b"existing"
+    );
+}
+
+#[test]
+fn process_output_is_byte_identical_across_runs_with_normalized_timestamps() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("novel.epub");
+    build_synthetic_epub(&src);
+
+    let mut outputs = Vec::new();
+    for run in ["run1", "run2"] {
+        let out_dir = tmp.path().join(run);
+        std::fs::create_dir_all(&out_dir).unwrap();
+        let (out_epub, _stats) = process(&src, Settings::default(), &out_dir).unwrap();
+        outputs.push(std::fs::read(&out_epub).unwrap());
+
+        let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+        for i in 0..zip.len() {
+            let entry = zip.by_index(i).unwrap();
+            let modified = entry.last_modified().expect("entry timestamp");
+            assert_eq!(
+                (modified.year(), modified.month(), modified.day()),
+                (1980, 1, 1),
+                "entry {} must carry the normalized ZIP-epoch timestamp",
+                entry.name().unwrap()
+            );
+        }
+    }
+    assert_eq!(
+        outputs[0], outputs[1],
+        "identical input must produce byte-identical EPUBs"
+    );
+}

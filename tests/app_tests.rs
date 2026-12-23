@@ -1172,6 +1172,7 @@ fn ci_and_release_workflows_pin_macos_15_sha256_and_action_shas() {
                 if action.starts_with("actions/")
                     || action.starts_with("Swatinem/")
                     || action.starts_with("dependabot/")
+                    || action.starts_with("dtolnay/")
                 {
                     let spec = action.split_whitespace().next().unwrap_or("");
                     let (_, ref_part) = spec.split_once('@').expect("uses: must include @ref");
@@ -1183,4 +1184,51 @@ fn ci_and_release_workflows_pin_macos_15_sha256_and_action_shas() {
             }
         }
     }
+}
+
+#[test]
+fn detect_output_collisions_folds_case_and_normalization() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir_a = tmp.path().join("a");
+    let dir_b = tmp.path().join("b");
+    let dir_c = tmp.path().join("c");
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+    std::fs::create_dir_all(&dir_c).unwrap();
+    let a = dir_a.join("Book.epub");
+    let b = dir_b.join("book.epub");
+    let c = dir_c.join("café.epub");
+    let d = dir_a.join("cafe\u{301}.epub");
+    for p in [&a, &b, &c, &d] {
+        std::fs::write(p, b"").unwrap();
+    }
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.add(vec![a, b, c, d]);
+    let settings = types::Settings {
+        append_format_suffix: false,
+        ..Default::default()
+    };
+    let collisions = app.detect_output_collisions(&settings);
+    assert_eq!(collisions.len(), 2, "{collisions:?}");
+}
+
+#[test]
+fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
+    let ci = include_str!("../.github/workflows/ci.yml");
+
+    // Every CI job is time-boxed (NF-13).
+    assert_eq!(ci.matches("timeout-minutes:").count(), 6, "{ci}");
+    // MSRV declared in Cargo.toml (1.92) is actually exercised.
+    assert!(ci.contains("msrv:"), "CI must have an MSRV job");
+    assert!(
+        ci.contains("toolchain: \"1.92\""),
+        "MSRV job must pin Rust 1.92"
+    );
+    // cargo-audit install is version-pinned, not floating latest.
+    assert!(
+        ci.contains("cargo install --locked --version 0.23.0 cargo-audit"),
+        "cargo-audit must be pinned"
+    );
+    assert!(!ci.contains("dtolnay/rust-toolchain@stable"));
 }

@@ -148,8 +148,16 @@ fn is_convertible_image_and_case_only_extension_normalization() {
         );
     }
 
+    let jpeg_bytes = encode_image(
+        &sample_rgba(40, 120, 200, 255),
+        Settings {
+            format: OutputFormat::Jpeg,
+            ..Default::default()
+        },
+    )
+    .unwrap();
     let mut entries: Vec<Entry> = vec![
-        ("OEBPS/IMG/COVER.JPG".into(), png_bytes(10, 10), false),
+        ("OEBPS/IMG/COVER.JPG".into(), jpeg_bytes, false),
         ("OEBPS/IMG/FIG.PNG".into(), png_bytes(10, 10), false),
     ];
     let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
@@ -250,7 +258,7 @@ fn convert_entries_rejects_corrupt_bytes_and_encodes_lossy_webp_with_clamped_jpe
         &mut stats,
     )
     .unwrap_err();
-    assert!(err.to_string().contains("Decode OEBPS/broken.png"));
+    assert!(err.to_string().contains("OEBPS/broken.png"), "{err}");
 }
 
 fn crc32_ieee(data: &[u8]) -> u32 {
@@ -479,5 +487,52 @@ fn webp_dimension_limit_matches_libwebp_16383_and_exif_orientations() {
             out.get_pixel(rx, ry)[0] > 150 && out.get_pixel(rx, ry)[2] < 100,
             "orientation={orient} expected red marker at ({rx}, {ry})"
         );
+    }
+}
+
+#[test]
+fn convert_entries_rejects_misnamed_image_format() {
+    // PNG bytes in a .jpg entry must not reach the JPEG decoder (NF-03).
+    let mut entries: Vec<Entry> = vec![("OEBPS/img/fake.jpg".into(), png_bytes(8, 8), false)];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let settings = Settings {
+        format: OutputFormat::Png,
+        ..Default::default()
+    };
+
+    let err = convert_entries(&mut entries, &mut names, settings, &mut stats).unwrap_err();
+    assert!(
+        err.to_string().contains("Image format mismatch"),
+        "unexpected error: {err}"
+    );
+    assert_eq!(stats.images, 0);
+}
+
+#[test]
+fn convert_entries_accepts_supported_gif_bmp_tiff_webp_inputs() {
+    // Every format left enabled in Cargo.toml must still decode (NF-03).
+    for (name, format) in [
+        ("OEBPS/img/a.gif", ImageFormat::Gif),
+        ("OEBPS/img/b.bmp", ImageFormat::Bmp),
+        ("OEBPS/img/c.tiff", ImageFormat::Tiff),
+        ("OEBPS/img/d.webp", ImageFormat::WebP),
+    ] {
+        let mut bytes = Vec::new();
+        sample_rgba(10, 120, 200, 255)
+            .write_to(&mut std::io::Cursor::new(&mut bytes), format)
+            .unwrap();
+        let mut entries: Vec<Entry> = vec![(name.into(), bytes, false)];
+        let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+        let mut stats = Stats::default();
+        let settings = Settings {
+            format: OutputFormat::Png,
+            ..Default::default()
+        };
+
+        convert_entries(&mut entries, &mut names, settings, &mut stats)
+            .unwrap_or_else(|e| panic!("{name} ({format:?}) should convert: {e}"));
+        assert_eq!(stats.images, 1, "{name}");
+        assert!(entries[0].0.ends_with(".png"), "{name} -> {}", entries[0].0);
     }
 }

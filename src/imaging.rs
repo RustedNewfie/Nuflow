@@ -1,8 +1,8 @@
-use crate::types::{Entry, OutputFormat, Settings, Stats};
+use crate::types::{collision_key, Entry, OutputFormat, Settings, Stats};
 use anyhow::{bail, Context, Result};
 use image::{
     imageops::FilterType, metadata::Orientation, DynamicImage, ExtendedColorType, ImageEncoder,
-    ImageReader, Limits,
+    ImageFormat, ImageReader, Limits,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -128,10 +128,63 @@ fn apply_exif_orientation(mut img: DynamicImage, orientation: u8) -> DynamicImag
     img
 }
 
+/// Image formats Nuflow intentionally decodes (matches the `image` crate
+/// features enabled in Cargo.toml and `is_convertible_image` extensions).
+fn is_supported_image_format(format: ImageFormat) -> bool {
+    matches!(
+        format,
+        ImageFormat::Jpeg
+            | ImageFormat::Png
+            | ImageFormat::Gif
+            | ImageFormat::Bmp
+            | ImageFormat::Tiff
+            | ImageFormat::WebP
+    )
+}
+
+fn expected_image_format(path: &str) -> Option<ImageFormat> {
+    match Path::new(path)
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase()
+        .as_str()
+    {
+        "jpg" | "jpeg" => Some(ImageFormat::Jpeg),
+        "png" => Some(ImageFormat::Png),
+        "gif" => Some(ImageFormat::Gif),
+        "bmp" => Some(ImageFormat::Bmp),
+        "tif" | "tiff" => Some(ImageFormat::Tiff),
+        "webp" => Some(ImageFormat::WebP),
+        _ => None,
+    }
+}
+
+/// Reject images whose actual (sniffed) format does not match the file
+/// extension family, so a misnamed file cannot reach an unintended decoder.
+pub fn ensure_image_format_matches_extension(name: &str, bytes: &[u8]) -> Result<()> {
+    let expected = expected_image_format(name)
+        .ok_or_else(|| anyhow::anyhow!("Unsupported image extension: {name}"))?;
+    let guessed =
+        image::guess_format(bytes).with_context(|| format!("Detect image format of {name}"))?;
+    if guessed != expected {
+        bail!(
+            "Image format mismatch: {name} has a .{} extension but contains {guessed:?} data",
+            expected.extensions_str().first().copied().unwrap_or("?")
+        );
+    }
+    Ok(())
+}
+
 pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(bytes))
         .with_guessed_format()
         .context("Detect image format")?;
+    if let Some(format) = reader.format() {
+        if !is_supported_image_format(format) {
+            bail!("Unsupported image format: {format:?}");
+        }
+    }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_WIDTH);
     limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
@@ -266,7 +319,7 @@ pub fn convert_entries(
     stats: &mut Stats,
 ) -> Result<HashMap<String, String>> {
     let mut refs = HashMap::new();
-    let mut lower_names: HashSet<String> = names.iter().map(|n| n.to_ascii_lowercase()).collect();
+    let mut lower_names: HashSet<String> = names.iter().map(|n| collision_key(n)).collect();
 
     for (name, bytes, dir) in entries.iter_mut() {
         if *dir || !is_convertible_image(name) {
@@ -274,7 +327,7 @@ pub fn convert_entries(
         }
         let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
         let target = format!("{stem}.{}", settings.format.extension());
-        let target_lower = target.to_ascii_lowercase();
+        let target_lower = collision_key(&target);
         let same_case_fold = target.eq_ignore_ascii_case(name);
         if target != *name
             && ((!same_case_fold && lower_names.contains(&target_lower)) || names.contains(&target))
@@ -282,6 +335,7 @@ pub fn convert_entries(
             bail!("Target image already exists: {target}");
         }
 
+        ensure_image_format_matches_extension(name, bytes)?;
         let mut img = decode_image_bounded(bytes).with_context(|| format!("Decode {name}"))?;
         if let Some((w, h)) = settings.limits {
             if img.width() > w || img.height() > h {

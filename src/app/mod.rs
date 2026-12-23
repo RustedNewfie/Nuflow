@@ -135,7 +135,10 @@ impl App {
     }
 
     pub fn detect_output_collisions(&self, settings: &Settings) -> Vec<(String, Vec<PathBuf>)> {
-        let mut by_name: BTreeMap<String, Vec<PathBuf>> = BTreeMap::new();
+        // Group by case/NFC-folded key so `Book.epub` and `book.epub` (or NFC/NFD
+        // spellings) are reported as colliding on case-insensitive filesystems;
+        // the first-seen spelling is kept for display.
+        let mut by_name: BTreeMap<String, (String, Vec<PathBuf>)> = BTreeMap::new();
         for path in &self.files {
             let stem = path
                 .file_stem()
@@ -146,10 +149,14 @@ impl App {
             } else {
                 format!("{stem}.epub")
             };
-            by_name.entry(out_name).or_default().push(path.clone());
+            by_name
+                .entry(types::collision_key(&out_name))
+                .or_insert_with(|| (out_name, Vec::new()))
+                .1
+                .push(path.clone());
         }
         by_name
-            .into_iter()
+            .into_values()
             .filter(|(_, paths)| paths.len() > 1)
             .collect()
     }
