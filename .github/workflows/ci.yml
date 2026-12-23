@@ -156,6 +156,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check preview locale drift (NF-08)
+        run: python3 scripts/generate-preview-locales.py --check
+
       - name: Lint preview app
         run: npm run lint
 
@@ -224,3 +227,27 @@ jobs:
       - name: Run EPUBCheck on corpus sample
         run: |
           java -jar epubcheck-5.4.0/epubcheck.jar tests/corpus/pl/pan-tadeusz.epub
+
+  coverage:
+    name: Coverage (informational)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
+          components: llvm-tools-preview
+
+      - name: Install Linux GTK3 and Wayland/XKB dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libxkbcommon-dev libwayland-dev
+
+      - name: Install cargo-llvm-cov (pinned)
+        run: cargo install --locked --version 0.8.5 cargo-llvm-cov
+
+      - name: Report coverage (NF-12, informational)
+        run: cargo llvm-cov --locked --summary-only
