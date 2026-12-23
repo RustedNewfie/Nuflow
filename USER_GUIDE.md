@@ -42,7 +42,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 4. If macOS Gatekeeper blocks the first launch of this ad-hoc signed (not notarized) release, open **System Settings → Privacy & Security**, scroll to the message about `Nuflow.app` being blocked, click **Open Anyway**, and confirm. On older macOS versions, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open** instead. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflow.app`.
 
 ### macOS — Option B: Building from Source
-1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
+1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.96+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
 2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.10.6-universal.dmg`, `Nuflow-0.10.6-apple-silicon.dmg`, `Nuflow-0.10.6-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
@@ -69,7 +69,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 2. Extract the archive anywhere and launch `nuflow-epub-optimizer.exe` directly (no installation required).
 
 ### Windows 11 / 10 (x64) — Option C: Building from Source
-1. Install **Visual Studio Build Tools** (C++ workload for `rc.exe`), **Rust 1.92+** (`x86_64-pc-windows-msvc`), and **Inno Setup 6** (`choco install innosetup`).
+1. Install **Visual Studio Build Tools** (C++ workload for `rc.exe`), **Rust 1.96+** (`x86_64-pc-windows-msvc`), and **Inno Setup 6** (`choco install innosetup`).
 2. Run:
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
@@ -90,7 +90,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 4. **Runtime notes:** Built on Ubuntu 22.04 (`glibc 2.35+`) using your host GTK3 (`libgtk-3-0`) and OpenGL/EGL drivers. On Ubuntu 22.04+ / 24.04 if FUSE2 (`libfuse2` / `libfuse2t64`) is not installed, launch with `--appimage-extract-and-run` (or install `libfuse2t64`).
 
 ### Linux (`x86_64` & `aarch64`) — Option B: Building from Source
-1. Install build dependencies and **Rust 1.92+**:
+1. Install build dependencies and **Rust 1.96+**:
    ```sh
    sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev pkg-config desktop-file-utils file
    ```
@@ -278,7 +278,7 @@ Before saving any output file, Nuflow runs `pipeline::validate()`:
 - Verifies **UTF-8** validity and **XML/XHTML well-formedness** across `.opf`, `.ncx`, `.xhtml`, `.svg`, `.smil`, `.xml`, and legacy `.html`/`.htm` (tolerating HTML void tags like `<br>`, `<img>`, `<meta>`).
 - Verifies OPF `<manifest>` ID uniqueness, a non-empty `<spine>`, valid `<itemref idref="...">` and `toc` references, valid `<meta name="cover">` and `<guide><reference>` targets, and matching image `media-type` values.
 - Scans HTML/XHTML, CSS (`url(...)`, `@import`), SVG, and NCX references (ignoring comments, `<script>` bodies, external URLs, and `#fragments`) to ensure no broken internal file links exist.
-- Nuflow's automated regression suite (**136 standalone integration tests** across 10 test files in `tests/`, including `tests/corpus_tests.rs`, sharing `tests/common/mod.rs`) also verifies packaging, OS junk scrubbing, Windows backslash/drive-letter traversal guards, CRLF handling, uppercase `CONTENT.OPF`, XML/CSS comment handling, unused CSS pruning (incl. non-UTF-8 fail-closed & `@import` cycles), hyphenated `data-*` attribute boundary safety, font stripping, layout cleanup, image conversion (incl. libwebp-aligned `16,383 × 16,383` bounded decoding, WebP encode bounds & EXIF orientations 2–8), animated GIF first-frame preservation, fail-closed safety guards (incl. no duplicate-ref rewrites when uncertain or protected), self-closing `<img alt=foo/>` and `<script/>`/`<style/>` handling, UI/settings state (incl. atomic save & I/O failure preservation) & batch worker execution, cross-platform settings paths, 44-language parity + Win32 locale parsing, asset & CI/workflow hygiene (13 Lucide icons, `assets/icon.ico`, `nuflow.iss`, `build.rs`, Linux `.desktop` & pinned `appimagetool` SHA-256, `macos-15`, `cargo-audit`, SHA-pinned Actions, `rustArchive.ts`, strict cross-file version sync), and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
+- Nuflow's automated regression suite (**144 standalone integration tests** across 10 test files in `tests/`, including `tests/corpus_tests.rs`, sharing `tests/common/mod.rs`) also verifies packaging, OS junk scrubbing, Windows backslash/drive-letter traversal guards, CRLF handling, uppercase `CONTENT.OPF`, XML/CSS comment handling, unused CSS pruning (incl. non-UTF-8 fail-closed & `@import` cycles), hyphenated `data-*` attribute boundary safety, font stripping, layout cleanup, image conversion (incl. libwebp-aligned `16,383 × 16,383` bounded decoding, WebP encode bounds & EXIF orientations 2–8), animated GIF first-frame preservation, fail-closed safety guards (incl. no duplicate-ref rewrites when uncertain or protected), self-closing `<img alt=foo/>` and `<script/>`/`<style/>` handling, UI/settings state (incl. atomic save & I/O failure preservation) & batch worker execution, cross-platform settings paths, 44-language parity + Win32 locale parsing, asset & CI/workflow hygiene (13 Lucide icons, `assets/icon.ico`, `nuflow.iss`, `build.rs`, Linux `.desktop` & pinned `appimagetool` SHA-256, `macos-15`, `cargo-audit`, SHA-pinned Actions, `rustArchive.ts`, strict cross-file version sync), and `validate()` across a 132-book Public Domain / CC0 EPUB corpus covering all 44 supported languages (`tests/corpus/`).
 
 > **Important:** Nuflow's built-in validator catches packaging, XML, OPF, and broken-link errors quickly, but it is **not** a substitute for full W3C/IDPF conformance testing. For publishing workflows, double-check final files with **EPUBCheck**, **Sigil**, **Calibre**, and **Apple Books**.
 

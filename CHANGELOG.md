@@ -4,6 +4,15 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.10.6] - Unreleased
 
+### Fixed
+- **Case/NFC filename collisions (`NF-15`, `src/types.rs`, `src/pipeline/{mod,validator}.rs`, `src/app/mod.rs`, `src/imaging.rs`):** duplicate ZIP entries, image-conversion targets, queued-output collisions, and pre-existing output files are now compared with a case-folded, normalization-insensitive `collision_key`, so `Foo.jpg`/`foo.jpg`, `Book.epub`/`book.epub`, and NFC/NFD spellings are refused up front instead of failing late on case-insensitive macOS/Windows volumes.
+- **Reproducible, crash-safe output (`NF-16`, `src/pipeline/mod.rs`):** output ZIP entries carry normalized ZIP-epoch (1980-01-01) timestamps, so identical input and settings produce byte-identical EPUBs, and the temporary file is `sync_all`-ed before the atomic no-clobber persist.
+
+### Security & CI
+- **Image decoder surface reduction (`NF-03`, `Cargo.toml`, `src/imaging.rs`):** `image` is built with `default-features = false` and only the `jpeg`/`png`/`gif`/`bmp`/`tiff`/`webp` features Nuflow actually uses (lockfile 533 → 479 packages; EXR/QOI/AVIF and other unused decoders removed), and an image whose sniffed format does not match its extension family is rejected before decoding.
+- **CI supply-chain hardening (`NF-13`, `.github/workflows/{ci,release,nightly-macos}.yml`):** `dtolnay/rust-toolchain` is pinned to a commit SHA with an explicit `toolchain:` input (`stable`, and `1.96` in the new MSRV job), every CI job has `timeout-minutes`, `cargo-audit` is installed at a pinned version (`0.23.0`), and a new `msrv` job runs `cargo check --locked --all-targets` on the declared Rust 1.96 MSRV (corrected from 1.92: eframe/egui 0.38.1 require Rust 1.95 and `parlance` 0.1.2, pulled in via eframe system fonts, requires Rust 1.96).
+- **Expanded standalone integration test suite (136 → 144 tests):** misnamed-format rejection and GIF/BMP/TIFF/WebP conversion (`imaging_tests.rs` 10 → 12), `collision_key` folding (`types_tests.rs` 9 → 10), case/NFC entry and output collisions plus byte-identical reproducible output (`pipeline_process_tests.rs` 13 → 16), and case/NFC output-collision detection plus CI timeout/MSRV/pinned-audit hygiene (`app_tests.rs` 26 → 28).
+
 ### Changed
 - Version bump to `0.10.6` (`CFBundleVersion` `33`) after unreleased `0.10.5`, synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.6`), all 4 `.md` files, and `.preview/` (`nuflow-epub-optimizer-v0.10.6-src.zip`).
 

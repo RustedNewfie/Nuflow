@@ -10,6 +10,53 @@ pub const MIN_MAX_HEIGHT: u32 = 320;
 pub const MAX_MAX_HEIGHT: u32 = 7_680;
 pub const DIMENSION_RANGE_INFO: &str = "Allowed range: width 240–4,320 px, height 320–7,680 px.";
 
+/// Case-folded, normalization-insensitive key for filename collision checks.
+///
+/// Lowercases (full Unicode), maps `ß`/`ς` to their case-fold equivalents, and
+/// decomposes common precomposed Latin/Greek/Cyrillic letters to base + combining
+/// mark so NFC and NFD spellings of the same name collide, matching the behaviour
+/// of case-insensitive, normalization-insensitive filesystems (default macOS and
+/// Windows volumes). Scripts outside the decomposition table are case-folded only.
+pub fn collision_key(name: &str) -> String {
+    // Triples of (precomposed, base, combining mark) from Unicode NFD data for
+    // U+00C0..U+017F, U+0386..U+03CF and U+0400..U+044F (lowercase forms).
+    const DECOMPOSITIONS: &str = concat!(
+    "\u{e0}a\u{300}\u{e1}a\u{301}\u{e2}a\u{302}\u{e3}a\u{303}\u{e4}a\u{308}\u{e5}a\u{30a}\u{e7}c\u{327}\u{e8}e\u{300}\u{e9}e\u{301}\u{ea}e\u{302}\u{eb}e\u{308}\u{ec}i\u{300}\u{ed}i\u{301}\u{ee}i\u{302}\u{ef}i\u{308}\u{f1}n\u{303}\u{f2}o\u{300}\u{f3}o\u{301}\u{f4}o\u{302}\u{f5}o\u{303}\u{f6}o\u{308}\u{f9}u\u{300}\u{fa}u\u{301}\u{fb}u\u{302}\u{fc}u\u{308}\u{fd}y\u{301}\u{ff}y\u{308}\u{101}a\u{304}\u{103}a\u{306}\u{105}a\u{328}",
+    "\u{107}c\u{301}\u{109}c\u{302}\u{10b}c\u{307}\u{10d}c\u{30c}\u{10f}d\u{30c}\u{113}e\u{304}\u{115}e\u{306}\u{117}e\u{307}\u{119}e\u{328}\u{11b}e\u{30c}\u{11d}g\u{302}\u{11f}g\u{306}\u{121}g\u{307}\u{123}g\u{327}\u{125}h\u{302}\u{129}i\u{303}\u{12b}i\u{304}\u{12d}i\u{306}\u{12f}i\u{328}\u{135}j\u{302}\u{137}k\u{327}\u{13a}l\u{301}\u{13c}l\u{327}\u{13e}l\u{30c}\u{144}n\u{301}\u{146}n\u{327}\u{148}n\u{30c}\u{14d}o\u{304}\u{14f}o\u{306}\u{151}o\u{30b}",
+    "\u{155}r\u{301}\u{157}r\u{327}\u{159}r\u{30c}\u{15b}s\u{301}\u{15d}s\u{302}\u{15f}s\u{327}\u{161}s\u{30c}\u{163}t\u{327}\u{165}t\u{30c}\u{169}u\u{303}\u{16b}u\u{304}\u{16d}u\u{306}\u{16f}u\u{30a}\u{171}u\u{30b}\u{173}u\u{328}\u{175}w\u{302}\u{177}y\u{302}\u{17a}z\u{301}\u{17c}z\u{307}\u{17e}z\u{30c}\u{3ac}\u{3b1}\u{301}\u{3ad}\u{3b5}\u{301}\u{3ae}\u{3b7}\u{301}\u{3af}\u{3b9}\u{301}\u{3cc}\u{3bf}\u{301}\u{3cd}\u{3c5}\u{301}\u{3ce}\u{3c9}\u{301}\u{3ca}\u{3b9}\u{308}\u{3cb}\u{3c5}\u{308}\u{450}\u{435}\u{300}",
+    "\u{451}\u{435}\u{308}\u{453}\u{433}\u{301}\u{457}\u{456}\u{308}\u{45c}\u{43a}\u{301}\u{45d}\u{438}\u{300}\u{45e}\u{443}\u{306}\u{439}\u{438}\u{306}",
+    );
+    let mut key = String::with_capacity(name.len());
+    for ch in name.chars() {
+        for lower in ch.to_lowercase() {
+            match lower {
+                'ß' => key.push_str("ss"),
+                'ς' => key.push('σ'),
+                _ => {
+                    let mut chars = DECOMPOSITIONS.chars();
+                    let mut decomposed = None;
+                    while let (Some(precomposed), Some(base), Some(mark)) =
+                        (chars.next(), chars.next(), chars.next())
+                    {
+                        if precomposed == lower {
+                            decomposed = Some((base, mark));
+                            break;
+                        }
+                    }
+                    match decomposed {
+                        Some((base, mark)) => {
+                            key.push(base);
+                            key.push(mark);
+                        }
+                        None => key.push(lower),
+                    }
+                }
+            }
+        }
+    }
+    key
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ReaderPreset {
     pub id: &'static str,

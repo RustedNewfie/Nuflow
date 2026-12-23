@@ -669,6 +669,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     }
 
     let mut archive_files = HashSet::new();
+    let mut archive_file_keys = HashSet::new();
     let mut text_entries = BTreeMap::new();
     let mut total_bytes = 0u64;
     for i in 0..zip.len() {
@@ -680,7 +681,9 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if f.is_dir() {
             continue;
         }
-        if !archive_files.insert(name.clone()) {
+        if !archive_files.insert(name.clone())
+            || !archive_file_keys.insert(crate::types::collision_key(&name))
+        {
             bail!("Duplicate ZIP entry: {name}");
         }
         if xml_doc_kind(&name).is_some() || css_cleanup::is_css_file(&name) {

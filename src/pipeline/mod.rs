@@ -4,7 +4,7 @@ pub use validator::validate;
 
 use crate::{
     css_cleanup, html_cleanup, imaging,
-    types::{Entry, Settings, Stats},
+    types::{collision_key, Entry, Settings, Stats},
 };
 use anyhow::{bail, Context, Result};
 use std::{
@@ -13,7 +13,9 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
 };
-use zip::{write::SimpleFileOptions, CompressionMethod, ZipArchive, ZipWriter};
+use zip::{
+    write::SimpleFileOptions, CompressionMethod, DateTime as ZipDateTime, ZipArchive, ZipWriter,
+};
 
 pub(crate) const MAX_ZIP_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) const MAX_TOTAL_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
@@ -77,11 +79,23 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     let canon_output = canon_out_dir.join(&output_name);
     let output_meta_exists = std::fs::symlink_metadata(&output).is_ok();
     let canon_output_target = std::fs::canonicalize(&output).ok();
+    // Also refuse when a case/NFC variant of the output name already exists in
+    // the output directory: on case-insensitive filesystems (default macOS and
+    // Windows volumes) it would be the same file, discovered only at persist.
+    let output_key = collision_key(&output_name);
+    let case_variant_exists = std::fs::read_dir(output_dir)
+        .map(|entries| {
+            entries
+                .flatten()
+                .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key)
+        })
+        .unwrap_or(false);
     if output == path
         || canon_output == canon_input
         || canon_output_target.as_ref() == Some(&canon_input)
         || output_meta_exists
         || canon_output.exists()
+        || case_variant_exists
     {
         bail!("Output exists or matches original: {}", output.display());
     }
@@ -89,11 +103,15 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     let mut archive = ZipArchive::new(File::open(path)?)?;
     let mut entries: Vec<Entry> = Vec::new();
     let mut names = HashSet::new();
+    let mut name_keys = HashSet::new();
     let mut total_bytes = 0u64;
     for i in 0..archive.len() {
         let f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
-        if is_unsafe_zip_entry_path(&name) || !names.insert(name.clone()) {
+        if is_unsafe_zip_entry_path(&name)
+            || !names.insert(name.clone())
+            || !name_keys.insert(collision_key(&name))
+        {
             bail!("Unsafe/duplicate ZIP entry: {name}");
         }
         let dir = f.is_dir();
@@ -196,9 +214,13 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         .tempfile_in(output_dir)?;
     {
         let mut writer = ZipWriter::new(tmp.reopen()?);
+        // Normalized entry timestamps (ZIP epoch) make outputs reproducible:
+        // identical input and settings produce byte-identical EPUBs.
         writer.start_file(
             "mimetype",
-            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+            SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .last_modified_time(ZipDateTime::default()),
         )?;
         writer.write_all(b"application/epub+zip")?;
         for (name, bytes, dir) in &entries {
@@ -207,7 +229,8 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
             }
             let opts = SimpleFileOptions::default()
                 .compression_method(CompressionMethod::Deflated)
-                .compression_level(Some(9));
+                .compression_level(Some(9))
+                .last_modified_time(ZipDateTime::default());
             if *dir {
                 writer.add_directory(name, opts)?;
             } else {
@@ -215,7 +238,10 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
                 writer.write_all(bytes)?;
             }
         }
-        writer.finish()?;
+        let file = writer.finish()?;
+        // Flush to disk before the atomic persist so a crash cannot leave a
+        // truncated EPUB behind (mirrors the settings save in types.rs).
+        file.sync_all()?;
     }
 
     validate(tmp.path(), settings.format)?;
