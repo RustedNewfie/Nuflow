@@ -240,7 +240,9 @@ fn css_import_regex() -> &'static Regex {
 
 fn srcset_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)((?:^|[\s"'/])srcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r#"(?i)((?:^|[\s"'/])srcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap()
+    })
 }
 
 fn opf_item_tag_regex() -> &'static Regex {
@@ -276,7 +278,8 @@ fn type_attr_regex() -> &'static Regex {
 fn meta_cover_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?meta\b[^>]*[\s"'/]name\s*=\s*["']cover["'][^>]*>"#).unwrap()
+        Regex::new(r#"(?is)<(?:[\w.-]+:)?meta\b[^>]*[\s"'/]name\s*=\s*["']cover["'][^>]*>"#)
+            .unwrap()
     })
 }
 
