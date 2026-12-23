@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Endurheimta sjálfgefna breidd og hæð sem vistuð er í Stillingum.",
     chk_remove_fonts: "Fjarlægja innfelld letur (ráðlagt; notar letur lesarans)",
     tooltip_remove_fonts: "Eyðir innfelldum leturskrám (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF færslum, leturdulkóðun og @font-face reglum.",
-    note_standard_cleanup: "Sjálfvirk stöðluð hreinsun: fjarlægir alltaf alt eiginleika úr <img> merkjum í HTML/XHTML en varðveitir src, style, class, id, data-* og uppbyggingu.",
+    note_standard_cleanup: "Sjálfgefið er merkingarbær alt-texti varðveittur; aðeins tómur eða skráarnafnalíkur er fjarlægður. Virkjaðu til að fjarlægja allt.",
 
     chk_drop_layout: "Fjarlægja fixed, flex og grid CSS sem truflar textabrot",
     tooltip_drop_layout: "Fjarlægir fixed/absolute/sticky staðsetningu, flex/grid reglur, fastar pixla-glugga og pre-paginated lýsigögn en heldur texta og efnisyfirliti.",

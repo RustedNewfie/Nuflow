@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Obnoví výchozí šířku a výšku uložené v Nastavení.",
     chk_remove_fonts: "Odstranit vložená písma (doporučeno; čtečka použije vlastní písma)",
     tooltip_remove_fonts: "Odstraní vložené soubory písem (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), položky OPF, šifrování písem a pravidla @font-face.",
-    note_standard_cleanup: "Automatické standardní čištění: vždy odstraní atributy alt u značek <img> v HTML/XHTML při zachování src, style, class, id, data-* a struktury.",
+    note_standard_cleanup: "Výchozí: smysluplný alt zůstává; odstraňuje se jen prázdný nebo jako název souboru. Zapněte pro odstranění všeho.",
 
     chk_drop_layout: "Odstranit CSS rozložení fixed, flex a grid narušující přelamování textu",
     tooltip_drop_layout: "Odstraní pozicování fixed/absolute/sticky, pravidla flex/grid, pevné pixelové viewporty a metadata pre-paginated bez zásahu do textu a navigace.",

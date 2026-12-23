@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Restore the default max width and height saved in Settings.",
     chk_remove_fonts: "Remove embedded fonts (recommended; uses reader's built-in fonts)",
     tooltip_remove_fonts: "Deletes bundled fonts (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF items, font-only encryption entries, and @font-face rules.",
-    note_standard_cleanup: "Automatic standard cleanup: always strips alt attributes from <img> tags in HTML/XHTML files while preserving src, style, class, id, data-*, and book structure.",
+    note_standard_cleanup: "By default meaningful alt text is kept for accessibility; only empty or filename-like alt is removed. Enable to remove all alt text.",
 
     chk_drop_layout: "Drop fixed, flex, and grid layout CSS that breaks e-reader reflow",
     tooltip_drop_layout: "Strips fixed/absolute/sticky positioning, flex/grid rules, fixed-pixel viewports, and pre-paginated metadata while keeping text and navigation intact.",

@@ -78,12 +78,13 @@ impl App {
 
                     ui.add_space(2.0);
                     ui.horizontal(|ui| {
-                        ui.label(
-                            egui::RichText::new(self.lang.label_max_size())
-                                .family(egui::FontFamily::Monospace)
-                                .size(12.0),
-                        )
-                        .on_hover_text(tr.tooltip_dimensions);
+                        let max_size_label = ui
+                            .label(
+                                egui::RichText::new(self.lang.label_max_size())
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions);
                         let w_resp = ui
                             .add_enabled(
                                 max_size_editable,
@@ -92,7 +93,8 @@ impl App {
                                     .font(egui::TextStyle::Monospace),
                             )
                             .on_hover_text(tr.tooltip_dimensions)
-                            .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                            .on_disabled_hover_text(self.lang.tooltip_reader_preset())
+                            .labelled_by(max_size_label.id);
                         ui.label(
                             egui::RichText::new("×")
                                 .family(egui::FontFamily::Monospace)
@@ -136,7 +138,7 @@ impl App {
                                 egui::Button::new(
                                     egui::RichText::new(tr.btn_use_default).size(10.0),
                                 )
-                                .small(),
+                                .min_size(egui::vec2(0.0, 24.0)),
                             )
                             .on_hover_text(tr.tooltip_use_default)
                             .clicked()
@@ -168,6 +170,8 @@ impl App {
                     ui.add_space(4.0);
                     ui.checkbox(&mut self.remove_fonts, tr.chk_remove_fonts)
                         .on_hover_text(tr.tooltip_remove_fonts);
+                    ui.checkbox(&mut self.strip_alt, self.lang.chk_strip_alt())
+                        .on_hover_text(self.lang.tooltip_strip_alt());
                     ui.small(tr.note_standard_cleanup);
                 });
 
@@ -210,9 +214,13 @@ impl App {
                             .iter()
                             .enumerate()
                             {
-                                ui.checkbox(&mut self.categories[i], *label)
-                                    .on_hover_text(tr.tooltip_clean_text)
-                                    .on_disabled_hover_text(tr.tooltip_clean_text);
+                                if let Some(flag) = self.categories.get_mut(i) {
+                                    ui.checkbox(flag, *label)
+                                } else {
+                                    ui.label(*label)
+                                }
+                                .on_hover_text(tr.tooltip_clean_text)
+                                .on_disabled_hover_text(tr.tooltip_clean_text);
                             }
                         });
                     });

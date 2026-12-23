@@ -12,6 +12,7 @@ import appOptionsRsRaw from '../../../src/app/options.rs?raw';
 import appQueueRsRaw from '../../../src/app/queue.rs?raw';
 import appWorkerRsRaw from '../../../src/app/worker.rs?raw';
 import typesRsRaw from '../../../src/types.rs?raw';
+import errorsRsRaw from '../../../src/errors.rs?raw';
 import menuRsRaw from '../../../src/menu.rs?raw';
 import imagingRsRaw from '../../../src/imaging.rs?raw';
 import htmlCleanupRsRaw from '../../../src/html_cleanup.rs?raw';
@@ -37,6 +38,7 @@ import pipelineProcessTestsRsRaw from '../../../tests/pipeline_process_tests.rs?
 import pipelineValidatorTestsRsRaw from '../../../tests/pipeline_validator_tests.rs?raw';
 import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
+import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
 import i18nEsRsRaw from '../../../src/i18n/es.rs?raw';
 import i18nFrRsRaw from '../../../src/i18n/fr.rs?raw';
@@ -210,6 +212,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Rust Modules',
     content: typesRsRaw,
     summary: 'AppTheme, OutputFormat, Settings, Stats, dimension bounds, and settings.cfg persistence.',
+  },
+  {
+    path: 'src/errors.rs',
+    group: 'Rust Modules',
+    content: errorsRsRaw,
+    summary: 'Typed error codes for localized pipeline error headlines (NF-10).',
   },
   {
     path: 'src/menu.rs',
@@ -404,6 +412,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
     summary: '9 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, E-Ink presets, cross-platform settings path resolution, atomic save_prefs_to, and partial/corrupt prefs persistence.',
+  },
+  {
+    path: 'tests/wave2_tests.rs',
+    group: 'Standalone Tests',
+    content: wave2TestsRsRaw,
+    summary: '9 tests: audit Wave 2 (NF-02/04/05/07/09/10/11/14).',
   },
   {
     path: 'README.md',

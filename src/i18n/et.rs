@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Taasta Seadetes salvestatud vaikimisi laius ja kõrgus.",
     chk_remove_fonts: "Eemalda manustatud fondid (soovitatav; kasutab lugeri omi)",
     tooltip_remove_fonts: "Kustutab manustatud fondifailid (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-kirjed, fontide krüpteeringu ja @font-face reeglid.",
-    note_standard_cleanup: "Automaatne tavapuhastus: eemaldab alati alt-atribuudid HTML/XHTML <img>-siltidest, säilitades src, style, class, id, data-* ja struktuuri.",
+    note_standard_cleanup: "Vaikimisi säilib tähenduslik alt; eemaldatakse ainult tühi või failinime sarnane. Lülitage sisse kogu alt eemaldamiseks.",
 
     chk_drop_layout: "Eemalda tekstivoogu rikkuv fixed-, flex- ja grid-CSS",
     tooltip_drop_layout: "Eemaldab fixed/absolute/sticky paigutuse, flex/grid reeglid, fikseeritud pikslitega vaateavad ja pre-paginated metaandmed, jättes teksti ja sisukorra alles.",

@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Khôi phục chiều rộng và chiều cao mặc định đã lưu trong Cài đặt.",
     chk_remove_fonts: "Xóa phông chữ nhúng (khuyên dùng; dùng phông của máy đọc)",
     tooltip_remove_fonts: "Xóa tệp phông chữ (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), mục OPF, mã hóa phông và quy tắc @font-face.",
-    note_standard_cleanup: "Dọn dẹp chuẩn tự động: luôn xóa thuộc tính alt khỏi thẻ <img> trong HTML/XHTML nhưng giữ nguyên src, style, class, id, data-* và cấu trúc.",
+    note_standard_cleanup: "Mặc định giữ alt có ý nghĩa; chỉ xóa alt trống hoặc giống tên tệp. Bật để xóa toàn bộ alt.",
 
     chk_drop_layout: "Bỏ CSS fixed, flex và grid làm hỏng khả năng dàn trang",
     tooltip_drop_layout: "Xóa định vị fixed/absolute/sticky, quy tắc flex/grid, viewport pixel cố định và siêu dữ liệu pre-paginated mà giữ nguyên văn bản và mục lục.",

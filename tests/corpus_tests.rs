@@ -119,11 +119,12 @@ fn test_corpus_process_and_validate_all_44_languages() {
         remove_unused_css: false,
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         duplicates: true,
         unused: true,
         grayscale: false,
         append_format_suffix: true,
+        strip_alt: false,
     };
 
     for (i, &lang) in ALL_LANGUAGES.iter().enumerate() {
@@ -195,7 +196,7 @@ fn test_corpus_format_conversion_jpeg_and_png() {
 }
 
 #[test]
-fn test_corpus_eink_grayscale_and_alt_stripping() {
+fn test_corpus_eink_grayscale_and_alt_preservation() {
     let root = corpus_root();
     let tmp = tempfile::tempdir().unwrap();
 
@@ -219,8 +220,8 @@ fn test_corpus_eink_grayscale_and_alt_stripping() {
     ch.read_to_string(&mut text).unwrap();
 
     assert!(
-        !text.contains("alt=\"Cover"),
-        "Alt attribute must be stripped: {text}"
+        text.contains("alt=\"Cover"),
+        "Meaningful alt must be preserved by default (NF-04): {text}"
     );
     assert!(text.contains("<img"), "Image tag must remain in ch1.xhtml");
 }

@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "აღადგინეთ პარამეტრებში შენახული ნაგულისხმევი მაქსიმალური სიგანე და სიმაღლე.",
     chk_remove_fonts: "ჩაშენებული შრიფტების წაშლა (რეკომენდებულია; იყენებს მკითხველის შრიფტებს)",
     tooltip_remove_fonts: "შლის ჩაშენებულ შრიფტებს (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF ერთეულებს, მხოლოდ შრიფტების დაშიფვრის ჩანაწერებს და @font-face წესებს.",
-    note_standard_cleanup: "ავტომატური სტანდარტული გასუფთავება: ყოველთვის შლის alt ატრიბუტებს <img> ტეგებიდან HTML/XHTML ფაილებში, src, style, class, id, data-* და წიგნის სტრუქტურის შენარჩუნებით.",
+    note_standard_cleanup: "ნაგულისხმევად მნიშვნელოვანი alt ინახება; იშლება მხოლოდ ცარიელი ან ფაილის სახელის მსგავსი. ჩართეთ ყველას წასაშლელად.",
 
     chk_drop_layout: "fixed, flex და grid CSS განლაგების მოშორება, რომელიც არღვევს გადაწყობას",
     tooltip_drop_layout: "შლის fixed/absolute/sticky პოზიციონირებას, flex/grid წესებს, ფიქსირებულ პიქსელურ viewport-ებს და pre-paginated მეტამონაცემებს ტექსტისა და ნავიგაციის შენარჩუნებით.",

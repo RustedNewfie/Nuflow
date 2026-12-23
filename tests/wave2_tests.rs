@@ -1,0 +1,325 @@
+#[allow(dead_code)]
+mod common;
+use common::tiny_png;
+use nuflow_epub_optimizer::{
+    app::{format_error_localized, spawn_batch_worker_cancellable, BatchMode, WorkerEvent},
+    clean_img_alt, convert_entries, detect_image_traits,
+    errors::{error_code, ErrorCode},
+    i18n::Language,
+    pipeline::{process, validate},
+    types::{CancelToken, CleanCategories, OutputFormat, Settings, Stats},
+};
+use std::{collections::HashSet, fs::File, io::Write, path::Path};
+use zip::{write::SimpleFileOptions, CompressionMethod, ZipWriter};
+
+fn write_epub(path: &Path, opf: &[u8], extra: &[(&str, &[u8])]) {
+    let file = File::create(path).unwrap();
+    let mut zip = ZipWriter::new(file);
+    zip.start_file(
+        "mimetype",
+        SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+    )
+    .unwrap();
+    zip.write_all(b"application/epub+zip").unwrap();
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    zip.start_file("META-INF/container.xml", opts).unwrap();
+    zip.write_all(br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+    zip.start_file("OEBPS/package.opf", opts).unwrap();
+    zip.write_all(opf).unwrap();
+    for (name, bytes) in extra {
+        zip.start_file(*name, opts).unwrap();
+        zip.write_all(bytes).unwrap();
+    }
+    zip.finish().unwrap();
+}
+
+const OPF: &[u8] = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+
+fn animated_gif() -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = image::codecs::gif::GifEncoder::new(&mut out);
+        for shade in [0u8, 255] {
+            let frame = image::Frame::new(image::RgbaImage::from_pixel(
+                2,
+                2,
+                image::Rgba([shade, shade, shade, 255]),
+            ));
+            enc.encode_frame(frame).unwrap();
+        }
+    }
+    out
+}
+
+fn multipage_tiff() -> Vec<u8> {
+    // Little-endian TIFF, two IFDs chained, BitsPerSample=16, CMYK, ICC tag.
+    let mut b = Vec::new();
+    b.extend_from_slice(b"II*\0");
+    b.extend_from_slice(&8u32.to_le_bytes()); // first IFD at 8
+    let ifd = |b: &mut Vec<u8>, next: u32| {
+        b.extend_from_slice(&3u16.to_le_bytes());
+        for (tag, value) in [(258u16, 16u16), (262, 5), (34675, 0)] {
+            b.extend_from_slice(&tag.to_le_bytes());
+            b.extend_from_slice(&3u16.to_le_bytes());
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&value.to_le_bytes());
+            b.extend_from_slice(&[0, 0]);
+        }
+        b.extend_from_slice(&next.to_le_bytes());
+    };
+    ifd(&mut b, 8 + 2 + 36 + 4);
+    ifd(&mut b, 0);
+    b
+}
+
+#[test]
+fn nf02_animated_gif_and_multipage_tiff_preserved_with_warning() {
+    let gif = animated_gif();
+    assert!(detect_image_traits("a.gif", &gif).animated);
+    let tiff = multipage_tiff();
+    let traits = detect_image_traits("a.tiff", &tiff);
+    assert!(traits.multi_page && traits.cmyk && traits.high_bit_depth && traits.icc_profile);
+
+    let mut entries = vec![
+        ("img/a.gif".to_string(), gif.clone(), false),
+        ("img/b.tiff".to_string(), tiff.clone(), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let refs = convert_entries(&mut entries, &mut names, Settings::default(), &mut stats).unwrap();
+    assert!(refs.is_empty());
+    assert_eq!(entries[0].1, gif);
+    assert_eq!(entries[1].1, tiff);
+    assert_eq!(stats.images_preserved, 2);
+    assert_eq!(stats.warnings.len(), 2);
+    assert_eq!(stats.images, 0);
+}
+
+#[test]
+fn nf02_animated_webp_and_16bit_png_detected() {
+    // Minimal RIFF/WEBP with VP8X animation flag + ANIM chunk.
+    let mut webp = Vec::new();
+    webp.extend_from_slice(b"RIFF");
+    webp.extend_from_slice(&30u32.to_le_bytes());
+    webp.extend_from_slice(b"WEBPVP8X");
+    webp.extend_from_slice(&10u32.to_le_bytes());
+    webp.push(0x02); // animation flag
+    webp.extend_from_slice(&[0; 9]);
+    webp.extend_from_slice(b"ANIM");
+    assert!(detect_image_traits("a.webp", &webp).animated);
+
+    let img = image::DynamicImage::ImageLuma16(image::ImageBuffer::from_pixel(
+        2,
+        2,
+        image::Luma([1000u16]),
+    ));
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), image::ImageFormat::Png)
+        .unwrap();
+    assert!(detect_image_traits("a.png", &png).high_bit_depth);
+    // 16-bit converts with a warning, not silently.
+    let mut entries = vec![("img/a.png".to_string(), png, false)];
+    let mut names: HashSet<String> = ["img/a.png".to_string()].into();
+    let mut stats = Stats::default();
+    convert_entries(&mut entries, &mut names, Settings::default(), &mut stats).unwrap();
+    assert_eq!(stats.images, 1);
+    assert!(stats.warnings.iter().any(|w| w.contains("16-bit")));
+}
+
+#[test]
+fn nf04_meaningful_alt_preserved_filename_alt_removed() {
+    let html = r#"<img src="a.png" alt="A red barn at dusk"/><img src="b.png" alt="b.png"/><img src="c.png" alt=""/><img src="d.png" alt="d"/>"#;
+    let (out, removed) = clean_img_alt(html, false);
+    assert!(out.contains("A red barn at dusk"));
+    assert_eq!(removed, 3);
+    let (out_all, removed_all) = clean_img_alt(html, true);
+    assert!(!out_all.contains("alt="));
+    assert_eq!(removed_all, 4);
+}
+
+#[test]
+fn nf05_cancelled_worker_stops_and_progress_reported() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("book.epub");
+    write_epub(
+        &src,
+        OPF,
+        &[
+            (
+                "OEBPS/ch.xhtml",
+                br#"<html><body><img src="img/a.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(1, 2, 3, 255)),
+        ],
+    );
+    // Pre-cancelled: no success, cancelled log, Done.
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let rx = spawn_batch_worker_cancellable(
+        vec![src.clone()],
+        Settings::default(),
+        Language::En,
+        BatchMode::Preview,
+        cancel,
+    );
+    let mut logs = Vec::new();
+    for event in rx {
+        match event {
+            WorkerEvent::Log(line) => logs.push(line.text),
+            WorkerEvent::Done => break,
+            WorkerEvent::Progress { .. } => {}
+        }
+    }
+    assert!(logs.iter().any(|l| l.contains("Cancelled")), "{logs:?}");
+
+    // Normal run reports progress 1/1.
+    let rx = spawn_batch_worker_cancellable(
+        vec![src],
+        Settings::default(),
+        Language::En,
+        BatchMode::Preview,
+        CancelToken::new(),
+    );
+    let mut progress = Vec::new();
+    for event in rx {
+        match event {
+            WorkerEvent::Progress { done, total, .. } => progress.push((done, total)),
+            WorkerEvent::Done => break,
+            WorkerEvent::Log(_) => {}
+        }
+    }
+    assert_eq!(progress, vec![(1, 1)]);
+}
+
+#[test]
+fn nf07_utf16_epub_transcoded_and_missing_opf_fails_typed() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("utf16.epub");
+    let opf_text = String::from_utf8(OPF.to_vec()).unwrap();
+    let mut opf16 = vec![0xFF, 0xFE];
+    for unit in format!("<?xml version=\"1.0\" encoding=\"UTF-16\"?>{opf_text}").encode_utf16() {
+        opf16.extend_from_slice(&unit.to_le_bytes());
+    }
+    let ch16_text = "<html><body><p>Zażółć</p><img src=\"img/a.png\"/></body></html>";
+    let mut ch16 = vec![0xFF, 0xFE];
+    for unit in ch16_text.encode_utf16() {
+        ch16.extend_from_slice(&unit.to_le_bytes());
+    }
+    write_epub(
+        &src,
+        &opf16,
+        &[
+            ("OEBPS/ch.xhtml", &ch16),
+            ("OEBPS/img/a.png", &tiny_png(9, 9, 9, 255)),
+        ],
+    );
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let (out, _) = process(&src, Settings::default(), &out_dir).unwrap();
+    let mut zip = zip::ZipArchive::new(File::open(&out).unwrap()).unwrap();
+    let mut ch = String::new();
+    std::io::Read::read_to_string(&mut zip.by_name("OEBPS/ch.xhtml").unwrap(), &mut ch).unwrap();
+    assert!(ch.contains("Zażółć"));
+
+    // Missing OPF: typed MissingOpf before conversion.
+    let src2 = tmp.path().join("noopf.epub");
+    {
+        let file = File::create(&src2).unwrap();
+        let mut zip = ZipWriter::new(file);
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<container><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
+        zip.finish().unwrap();
+    }
+    let err = process(&src2, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::MissingOpf));
+}
+
+#[test]
+fn nf09_broken_fragment_and_missing_metadata_rejected() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("frag.epub");
+    write_epub(
+        &src,
+        OPF,
+        &[
+            (
+                "OEBPS/ch.xhtml",
+                br##"<html><body><a href="#nowhere">x</a><img src="img/a.png"/></body></html>"##,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(1, 1, 1, 255)),
+        ],
+    );
+    let err = validate(&src, OutputFormat::Png).unwrap_err();
+    assert!(format!("{err:#}").contains("fragment"), "{err:#}");
+
+    let src2 = tmp.path().join("nometa.epub");
+    write_epub(
+        &src2,
+        br#"<package><metadata></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#,
+        &[("OEBPS/ch.xhtml", br#"<html><body>x</body></html>"#)],
+    );
+    let err = validate(&src2, OutputFormat::Png).unwrap_err();
+    assert!(format!("{err:#}").contains("dc:title"), "{err:#}");
+}
+
+#[test]
+fn nf10_error_labels_localized() {
+    let err = anyhow::Error::new(nuflow_epub_optimizer::errors::NuflowError::new(
+        ErrorCode::MissingOpf,
+        "Missing rootfile OPF: x.opf",
+    ));
+    let en = format_error_localized(&err, Language::En);
+    let pl = format_error_localized(&err, Language::Pl);
+    assert!(en.starts_with("Missing package file"), "{en}");
+    assert!(pl.starts_with("Brak pliku pakietu"), "{pl}");
+    assert!(pl.contains("Missing rootfile OPF"));
+    for lang in Language::ALL {
+        for code in ErrorCode::ALL {
+            assert!(!lang.error_label(code).is_empty());
+        }
+        assert!(!lang.chk_strip_alt().is_empty());
+        assert!(!lang.btn_cancel().is_empty());
+    }
+}
+
+#[test]
+fn nf14_settings_validation_and_categories() {
+    assert!(Settings::default().validate().is_ok());
+    let bad = Settings {
+        quality: f32::NAN,
+        ..Default::default()
+    };
+    assert_eq!(
+        error_code(&bad.validate().unwrap_err()),
+        Some(ErrorCode::InvalidSettings)
+    );
+    let bad_limits = Settings {
+        limits: Some((0, 0)),
+        ..Default::default()
+    };
+    assert!(bad_limits.validate().is_err());
+    let cats = CleanCategories::from_array([true, false, true, false, true]);
+    assert!(cats.invisible && !cats.soft_hyphen && cats.ligatures);
+    assert_eq!(cats.as_array(), [true, false, true, false, true]);
+}
+
+#[test]
+fn nf11_accessibility_guards_in_source() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let queue = std::fs::read_to_string(root.join("src/app/queue.rs")).unwrap();
+    assert!(queue.contains("vec2(24.0, 24.0)"));
+    assert!(queue.contains("widget_info"));
+    let app = std::fs::read_to_string(root.join("src/app/mod.rs")).unwrap();
+    assert!(app.contains("with_min_inner_size"));
+    assert!(app.contains("zoom_with_keyboard = true"));
+    assert!(app.contains("interact_size.y"));
+    let options = std::fs::read_to_string(root.join("src/app/options.rs")).unwrap();
+    assert!(options.contains("labelled_by"));
+}

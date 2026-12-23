@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Palauta Asetuksiin tallennettu oletusleveys ja -korkeus.",
     chk_remove_fonts: "Poista upotetut fontit (suositeltu; käyttää lukulaitteen omia fontteja)",
     tooltip_remove_fonts: "Poistaa upotetut fonttitiedostot (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-merkinnät, fonttien salaukset ja @font-face-säännöt.",
-    note_standard_cleanup: "Automaattinen perussiivous: poistaa aina alt-määritteet HTML/XHTML-tiedostojen <img>-tageista säilyttäen src, style, class, id, data-* ja rakenteen.",
+    note_standard_cleanup: "Oletuksena merkityksellinen alt säilyy; vain tyhjä tai tiedostonimen kaltainen poistetaan. Ota käyttöön poistaaksesi kaiken.",
 
     chk_drop_layout: "Poista tekstin juoksutuksen rikkovat fixed-, flex- ja grid-CSS-asettelut",
     tooltip_drop_layout: "Poistaa fixed/absolute/sticky-sijoittelun, flex/grid-säännöt, kiinteät pikseliviewportit ja pre-paginated-metatiedot tekstin ja navigoinnin säilyessä.",

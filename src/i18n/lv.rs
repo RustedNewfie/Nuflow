@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Atjaunot Iestatījumos saglabāto noklusējuma platumu un augstumu.",
     chk_remove_fonts: "Noņemt iegultos fontus (ieteicams; lieto lasītāja fontus)",
     tooltip_remove_fonts: "Dzēš iegultos fontu failus (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF vienumus, fontu šifrēšanu un @font-face kārtulas.",
-    note_standard_cleanup: "Automātiskā standarta tīrīšana: vienmēr noņem alt atribūtus no <img> tagiem HTML/XHTML failos, saglabājot src, style, class, id, data-* un struktūru.",
+    note_standard_cleanup: "Pēc noklusējuma jēgpilns alt tiek saglabāts; noņem tikai tukšu vai faila nosaukumam līdzīgu. Ieslēdziet, lai noņemtu visu.",
 
     chk_drop_layout: "Noņemt pārlikšanu traucējošo fixed, flex un grid CSS",
     tooltip_drop_layout: "Noņem fixed/absolute/sticky novietojumu, flex/grid kārtulas, fiksētus pikseļu viewport un pre-paginated metadatus, saglabājot tekstu un saturu.",

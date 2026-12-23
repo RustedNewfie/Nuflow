@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Ibalik ang default na lapad at taas na naka-save sa Mga Setting.",
     chk_remove_fonts: "Alisin ang naka-embed na mga font (inirerekomenda; gagamitin ang font ng reader)",
     tooltip_remove_fonts: "Binubura ang mga font file (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF entry, font encryption, at @font-face rule.",
-    note_standard_cleanup: "Awtomatikong karaniwang paglilinis: laging inaalis ang alt attributes sa mga <img> tag sa HTML/XHTML habang pinapanatili ang src, style, class, id, data-*, at istruktura.",
+    note_standard_cleanup: "Bilang default pinapanatili ang makahulugang alt; inaalis lang ang walang laman o parang pangalan ng file. I-on para alisin lahat.",
 
     chk_drop_layout: "Alisin ang fixed, flex, at grid CSS na sumisira sa reflow",
     tooltip_drop_layout: "Inaalis ang fixed/absolute/sticky na posisyon, flex/grid rules, fixed-pixel viewport, at pre-paginated metadata habang buo ang teksto at talaan.",

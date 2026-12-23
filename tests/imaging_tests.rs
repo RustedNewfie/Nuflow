@@ -3,11 +3,10 @@ use image::{
     RgbaImage,
 };
 use nuflow_epub_optimizer::{
-    imaging::{
-        apply_eink_grayscale, convert_entries, decode_image_bounded, encode_image,
-        is_convertible_image, read_jpeg_exif_orientation, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
-    },
+    apply_eink_grayscale, convert_entries, decode_image_bounded, encode_image,
+    is_convertible_image, read_jpeg_exif_orientation,
     types::{Entry, OutputFormat, Settings, Stats},
+    MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
 };
 use std::collections::HashSet;
 

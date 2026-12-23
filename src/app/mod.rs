@@ -12,7 +12,10 @@ pub use console::{
 };
 pub use dialogs::{made_with_layout_job, ABOUT_HEART_COLOR};
 pub use theme::{eink_visuals, load_app_icon_data, DEFAULT_APP_ICON_BYTES};
-pub use worker::{spawn_batch_worker, BatchMode, WorkerEvent};
+pub use worker::{
+    format_error_localized, spawn_batch_worker, spawn_batch_worker_cancellable, BatchMode,
+    WorkerEvent,
+};
 
 #[cfg(target_os = "macos")]
 use crate::menu;
@@ -53,7 +56,11 @@ pub struct App {
     remove_unused_css: bool,
     repair: bool,
     clean: bool,
-    categories: [bool; 5],
+    categories: types::CleanCategories,
+    strip_alt: bool,
+    cancel: types::CancelToken,
+    progress: Option<(usize, usize)>,
+    zoom: f32,
     duplicates: bool,
     unused: bool,
     grayscale: bool,
@@ -112,7 +119,11 @@ impl App {
             remove_unused_css: false,
             repair: false,
             clean: false,
-            categories: [true, true, true, true, true],
+            categories: types::CleanCategories::ALL,
+            strip_alt: false,
+            cancel: types::CancelToken::new(),
+            progress: None,
+            zoom: 1.0,
             duplicates: false,
             unused: false,
             grayscale: false,
@@ -182,6 +193,9 @@ impl App {
             loop {
                 match rx.try_recv() {
                     Ok(WorkerEvent::Log(line)) => new_logs.push(line),
+                    Ok(WorkerEvent::Progress { done, total, .. }) => {
+                        self.progress = Some((done, total));
+                    }
                     Ok(WorkerEvent::Done) => {
                         finished = true;
                         break;
@@ -199,6 +213,7 @@ impl App {
         }
         if finished {
             self.busy = false;
+            self.progress = None;
             self.rx = None;
         } else if disconnected_early {
             let tr = self.lang.tr();
@@ -256,6 +271,8 @@ impl App {
         mono.insert(0, "unicode".into());
 
         cc.egui_ctx.set_fonts(fonts);
+        // NF-11: keyboard zoom (Ctrl +/-/0) explicitly enabled.
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = true);
         cc.egui_ctx.all_styles_mut(|style| {
             style.text_styles.insert(
                 egui::TextStyle::Heading,
@@ -277,6 +294,8 @@ impl App {
                 egui::TextStyle::Monospace,
                 egui::FontId::new(12.0, egui::FontFamily::Monospace),
             );
+            // NF-11: minimum interactive target height 24px (WCAG 2.5.8).
+            style.spacing.interact_size.y = style.spacing.interact_size.y.max(24.0);
             style.spacing.scroll.floating = false;
             style.spacing.scroll.bar_width = 10.0;
         });
@@ -362,6 +381,7 @@ impl App {
             repair: self.repair,
             clean: self.clean,
             categories: self.categories,
+            strip_alt: self.strip_alt,
             duplicates: self.duplicates,
             unused: self.unused,
             grayscale: self.grayscale,
@@ -384,11 +404,14 @@ impl App {
                 });
             }
         }
-        self.rx = Some(spawn_batch_worker(
+        self.cancel = types::CancelToken::new();
+        self.progress = Some((0, self.files.len()));
+        self.rx = Some(spawn_batch_worker_cancellable(
             self.files.clone(),
             settings,
             self.lang,
             mode,
+            self.cancel.clone(),
         ));
     }
 
@@ -521,6 +544,23 @@ impl eframe::App for App {
                         .size(16.0),
                 ));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    // NF-11: visible zoom controls (keyboard zoom also enabled).
+                    if ui
+                        .add_sized([24.0, 24.0], egui::Button::new("A+"))
+                        .on_hover_text(self.lang.tooltip_zoom())
+                        .clicked()
+                    {
+                        self.zoom = (self.zoom * 1.1).min(2.0);
+                        ctx.set_zoom_factor(self.zoom);
+                    }
+                    if ui
+                        .add_sized([24.0, 24.0], egui::Button::new("A-"))
+                        .on_hover_text(self.lang.tooltip_zoom())
+                        .clicked()
+                    {
+                        self.zoom = (self.zoom / 1.1).max(0.7);
+                        ctx.set_zoom_factor(self.zoom);
+                    }
                     if ui
                         .add(secondary_icon_button(
                             self.icons.as_ref().map(|i| &i.about),
@@ -625,7 +665,20 @@ impl eframe::App for App {
 
                     if self.busy {
                         ui.spinner();
-                        ui.label(tr.label_processing);
+                        match self.progress {
+                            Some((done, total)) => {
+                                ui.label(format!("{} {done}/{total}", tr.label_processing));
+                            }
+                            None => {
+                                ui.label(tr.label_processing);
+                            }
+                        }
+                        if ui
+                            .add_sized([72.0, 24.0], egui::Button::new(self.lang.btn_cancel()))
+                            .clicked()
+                        {
+                            self.cancel.cancel();
+                        }
                     }
                 });
             });
@@ -693,6 +746,7 @@ pub fn run() -> eframe::Result<()> {
         viewport: egui::ViewportBuilder::default()
             .with_app_id("io.github.rustednewfie.nuflow-epub-optimizer")
             .with_inner_size([960., 800.])
+            .with_min_inner_size([720., 560.])
             .with_icon(load_app_icon_data())
             .with_drag_and_drop(true),
         ..Default::default()

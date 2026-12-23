@@ -402,6 +402,76 @@ impl OutputFormat {
     }
 }
 
+/// Named text-cleanup categories (NF-14), replacing the magic `[bool; 5]`.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct CleanCategories {
+    pub invisible: bool,
+    pub soft_hyphen: bool,
+    pub ligatures: bool,
+    pub repeated_spaces: bool,
+    pub nbsp: bool,
+}
+
+impl Default for CleanCategories {
+    fn default() -> Self {
+        Self {
+            invisible: true,
+            soft_hyphen: true,
+            ligatures: true,
+            repeated_spaces: true,
+            nbsp: true,
+        }
+    }
+}
+
+impl CleanCategories {
+    pub const ALL: Self = Self {
+        invisible: true,
+        soft_hyphen: true,
+        ligatures: true,
+        repeated_spaces: true,
+        nbsp: true,
+    };
+    pub const NONE: Self = Self {
+        invisible: false,
+        soft_hyphen: false,
+        ligatures: false,
+        repeated_spaces: false,
+        nbsp: false,
+    };
+
+    pub fn as_array(self) -> [bool; 5] {
+        [
+            self.invisible,
+            self.soft_hyphen,
+            self.ligatures,
+            self.repeated_spaces,
+            self.nbsp,
+        ]
+    }
+
+    pub fn from_array(a: [bool; 5]) -> Self {
+        Self {
+            invisible: a[0],
+            soft_hyphen: a[1],
+            ligatures: a[2],
+            repeated_spaces: a[3],
+            nbsp: a[4],
+        }
+    }
+
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut bool> {
+        match index {
+            0 => Some(&mut self.invisible),
+            1 => Some(&mut self.soft_hyphen),
+            2 => Some(&mut self.ligatures),
+            3 => Some(&mut self.repeated_spaces),
+            4 => Some(&mut self.nbsp),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy)]
 pub struct Settings {
     pub format: OutputFormat,
@@ -413,7 +483,10 @@ pub struct Settings {
     pub remove_unused_css: bool,
     pub repair: bool,
     pub clean: bool,
-    pub categories: [bool; 5],
+    pub categories: CleanCategories,
+    /// Opt-in: strip every `alt` attribute. Default false preserves meaningful
+    /// alt text; only empty/filename-like alt is removed (NF-04).
+    pub strip_alt: bool,
     pub duplicates: bool,
     pub unused: bool,
     pub grayscale: bool,
@@ -432,11 +505,65 @@ impl Default for Settings {
             remove_unused_css: false,
             repair: false,
             clean: false,
-            categories: [true; 5],
+            categories: CleanCategories::ALL,
+            strip_alt: false,
             duplicates: false,
             unused: false,
             grayscale: false,
             append_format_suffix: true,
+        }
+    }
+}
+
+impl Settings {
+    /// Reject invalid combinations before they reach encoders (NF-14).
+    pub fn validate(&self) -> anyhow::Result<()> {
+        use crate::errors::{ErrorCode, NuflowError};
+        let bad = |detail: String| {
+            anyhow::Error::new(NuflowError::new(ErrorCode::InvalidSettings, detail))
+        };
+        if !self.quality.is_finite() || !(1.0..=100.0).contains(&self.quality) {
+            return Err(bad(format!(
+                "Quality must be between 1 and 100, got {}",
+                self.quality
+            )));
+        }
+        if let Some((w, h)) = self.limits {
+            if !(MIN_MAX_WIDTH..=MAX_MAX_WIDTH).contains(&w)
+                || !(MIN_MAX_HEIGHT..=MAX_MAX_HEIGHT).contains(&h)
+            {
+                return Err(bad(format!("Image limits {w}x{h} outside allowed range")));
+            }
+        }
+        if self.lossless && self.format == OutputFormat::Jpeg {
+            return Err(bad("Lossless encoding is not available for JPEG".into()));
+        }
+        Ok(())
+    }
+}
+
+/// Cooperative cancellation flag shared between UI, worker and pipeline (NF-05).
+#[derive(Clone, Default, Debug)]
+pub struct CancelToken(std::sync::Arc<std::sync::atomic::AtomicBool>);
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self::default()
+    }
+    pub fn cancel(&self) {
+        self.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.0.load(std::sync::atomic::Ordering::SeqCst)
+    }
+    pub fn check(&self) -> anyhow::Result<()> {
+        if self.is_cancelled() {
+            Err(anyhow::Error::new(crate::errors::NuflowError::new(
+                crate::errors::ErrorCode::Cancelled,
+                "Cancelled by user",
+            )))
+        } else {
+            Ok(())
         }
     }
 }
@@ -457,6 +584,11 @@ pub struct Stats {
     pub duplicates: usize,
     pub unused: usize,
     pub grayscale: usize,
+    /// Images kept byte-identical because conversion would lose content
+    /// (animation, extra pages, CMYK) — NF-02.
+    pub images_preserved: usize,
+    /// Human-readable warnings (English detail), e.g. preserved/down-converted images.
+    pub warnings: Vec<String>,
 }
 
 impl Stats {

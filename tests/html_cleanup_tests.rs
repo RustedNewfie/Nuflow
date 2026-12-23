@@ -1,7 +1,4 @@
-use nuflow_epub_optimizer::{
-    html_cleanup::{is_html_file, strip_img_alt, transform_html},
-    types::Settings,
-};
+use nuflow_epub_optimizer::{is_html_file, strip_img_alt, transform_html, types::Settings};
 
 #[test]
 fn strip_img_alt_double_quoted_cover_png() {
@@ -95,7 +92,7 @@ fn transform_html_cleans_text_but_preserves_pre_blocks() {
     let settings = Settings {
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, counts) = transform_html(input, settings);
@@ -111,7 +108,7 @@ fn transform_html_tracks_nested_protected_tags_and_self_closing_scripts() {
     let settings = Settings {
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, counts) = transform_html(input, settings);
@@ -129,7 +126,10 @@ fn transform_html_respects_individual_category_toggles() {
     let settings = Settings {
         repair: false,
         clean: true,
-        categories: [false, true, false, false, false],
+        categories: nuflow_epub_optimizer::types::CleanCategories {
+            soft_hyphen: true,
+            ..nuflow_epub_optimizer::types::CleanCategories::NONE
+        },
         ..Default::default()
     };
     let (out, counts) = transform_html(input, settings);
@@ -193,7 +193,7 @@ fn transform_html_preserves_script_and_style_blocks_without_tag_prefix_confusion
     let settings = Settings {
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, counts) = transform_html(input, settings);
@@ -216,7 +216,7 @@ fn transform_html_cleans_all_invisibles_ligatures_tabs_and_nbsp() {
     let settings = Settings {
         repair: false,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, counts) = transform_html(input, settings);
@@ -248,7 +248,7 @@ fn strip_img_alt_and_transform_html_handle_windows_crlf_endings() {
     let settings = Settings {
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, counts) = transform_html(&no_alt, settings);
@@ -272,7 +272,7 @@ fn transform_html_ignores_comments_cdata_script_angles_and_quoted_gt() {
     let settings = Settings {
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out, _counts) = transform_html(input, settings);

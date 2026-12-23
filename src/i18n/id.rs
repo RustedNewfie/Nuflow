@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Kembalikan lebar dan tinggi bawaan yang tersimpan di Pengaturan.",
     chk_remove_fonts: "Hapus font tertanam (disarankan; pakai font bawaan pembaca)",
     tooltip_remove_fonts: "Menghapus file font (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), item OPF, enkripsi font, dan aturan @font-face.",
-    note_standard_cleanup: "Pembersihan standar otomatis: selalu menghapus atribut alt dari tag <img> di HTML/XHTML sambil mempertahankan src, style, class, id, data-*, dan struktur.",
+    note_standard_cleanup: "Secara default alt bermakna dipertahankan; hanya alt kosong atau mirip nama file yang dihapus. Aktifkan untuk menghapus semua.",
 
     chk_drop_layout: "Hapus CSS fixed, flex, dan grid yang merusak tata letak alir",
     tooltip_drop_layout: "Menghapus posisi fixed/absolute/sticky, aturan flex/grid, viewport piksel tetap, dan metadata pre-paginated tanpa mengubah teks dan daftar isi.",

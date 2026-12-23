@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Herstel de standaard breedte en hoogte uit Instellingen.",
     chk_remove_fonts: "Ingesloten lettertypen verwijderen (aanbevolen; gebruikt e-readerlettertypen)",
     tooltip_remove_fonts: "Verwijdert ingesloten lettertypebestanden (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-items, lettertypeversleuteling en @font-face-regels.",
-    note_standard_cleanup: "Automatische standaardopschoning: verwijdert altijd alt-attributen uit <img>-tags in HTML/XHTML met behoud van src, style, class, id, data-* en structuur.",
+    note_standard_cleanup: "Standaard blijft zinvolle alt behouden; alleen lege of bestandsnaamachtige alt wordt verwijderd. Schakel in om alles te verwijderen.",
 
     chk_drop_layout: "Verwijder fixed-, flex- en grid-CSS die tekstomloop verstoort",
     tooltip_drop_layout: "Verwijdert fixed/absolute/sticky-positionering, flex/grid-regels, vaste pixel-viewports en pre-paginated-metadata met behoud van tekst en navigatie.",

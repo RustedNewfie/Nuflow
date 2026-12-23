@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Restaura el ancho y alto máximo guardados en Ajustes.",
     chk_remove_fonts: "Eliminar fuentes incrustadas (recomendado; usa las fuentes del lector)",
     tooltip_remove_fonts: "Elimina archivos de fuente (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), entradas del OPF, cifrado de fuentes y reglas @font-face.",
-    note_standard_cleanup: "Limpieza estándar automática: siempre quita los atributos alt de las etiquetas <img> en HTML/XHTML conservando src, style, class, id, data-* y la estructura.",
+    note_standard_cleanup: "Por defecto se conserva el alt significativo; solo se quita el vacío o tipo nombre de archivo. Actívalo para quitar todo el alt.",
 
     chk_drop_layout: "Eliminar CSS de diseño fixed, flex y grid que rompe el texto adaptable",
     tooltip_drop_layout: "Quita posicionamiento fixed/absolute/sticky, reglas flex/grid, viewports fijos y metadatos pre-paginated dejando el texto e índice intactos.",

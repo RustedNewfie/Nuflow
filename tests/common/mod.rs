@@ -40,7 +40,7 @@ pub fn build_synthetic_epub(path: &Path) {
     zip.start_file("OEBPS/package.opf", opts).unwrap();
     zip.write_all(
         br#"<?xml version="1.0" encoding="utf-8"?>
-<package xmlns="http://www.idpf.org/2007/opf" version="3.0">
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata>
   <manifest>
     <item id="ch1" href="Rozdzia%C5%82y/rozdzia%C5%82_%C4%85%C4%87.xhtml" media-type="application/xhtml+xml"/>
     <item id="cov" href="Obrazy%20%C5%BC%C3%B3%C5%82%C4%87/ok%C5%82adka_%C4%85%C4%87%C4%99%C5%82%C5%84%C3%B3%C5%9B%C5%BA%C5%BC.png" media-type="image/png" properties="cover-image"/>

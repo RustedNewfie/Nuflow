@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Restaura l'amplada i l'alçada predeterminades desades a Configuració.",
     chk_remove_fonts: "Elimina les tipografies incrustades (recomanat; usa les del lector)",
     tooltip_remove_fonts: "Suprimeix fitxers de font (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), elements OPF, xifratge de fonts i regles @font-face.",
-    note_standard_cleanup: "Neteja estàndard automàtica: sempre suprimeix els atributs alt de les etiquetes <img> en HTML/XHTML conservant src, style, class, id, data-* i l'estructura.",
+    note_standard_cleanup: "Per defecte es conserva l'alt significatiu; només s'elimina el buit o tipus nom de fitxer. Activa-ho per eliminar-lo tot.",
 
     chk_drop_layout: "Elimina CSS fixed, flex i grid que trenquen el flux del text",
     tooltip_drop_layout: "Suprimeix posicionament fixed/absolute/sticky, regles flex/grid, viewports fixos i metadades pre-paginated mantenint text i índex.",

@@ -978,7 +978,7 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         zip.start_file("META-INF/container.xml", opts).unwrap();
         zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
         zip.write_all(
             br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hello</p></body></html>"#,
@@ -994,6 +994,7 @@ fn spawn_batch_worker_preview_convert_and_error_logs() {
         while let Ok(ev) = rx.recv() {
             match ev {
                 WorkerEvent::Log(line) => logs.push(line),
+                WorkerEvent::Progress { .. } => {}
                 WorkerEvent::Done => {
                     saw_done = true;
                     break;
@@ -1218,9 +1219,13 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     let ci = include_str!("../.github/workflows/ci.yml");
 
     // Every CI job is time-boxed (NF-13).
-    assert_eq!(ci.matches("timeout-minutes:").count(), 6, "{ci}");
+    assert_eq!(ci.matches("timeout-minutes:").count(), 7, "{ci}");
     // MSRV declared in Cargo.toml (1.96) is actually exercised.
     assert!(ci.contains("msrv:"), "CI must have an MSRV job");
+    assert!(
+        ci.contains("epubcheck:"),
+        "CI must have an EPUBCheck job (NF-09)"
+    );
     assert!(
         ci.contains("toolchain: \"1.96\""),
         "MSRV job must pin Rust 1.96"
