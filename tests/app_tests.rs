@@ -1219,11 +1219,11 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
 
     // Every CI job is time-boxed (NF-13).
     assert_eq!(ci.matches("timeout-minutes:").count(), 6, "{ci}");
-    // MSRV declared in Cargo.toml (1.92) is actually exercised.
+    // MSRV declared in Cargo.toml (1.96) is actually exercised.
     assert!(ci.contains("msrv:"), "CI must have an MSRV job");
     assert!(
-        ci.contains("toolchain: \"1.92\""),
-        "MSRV job must pin Rust 1.92"
+        ci.contains("toolchain: \"1.96\""),
+        "MSRV job must pin Rust 1.96"
     );
     // cargo-audit install is version-pinned, not floating latest.
     assert!(

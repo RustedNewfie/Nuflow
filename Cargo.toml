@@ -2,7 +2,7 @@
 name = "nuflow-epub-optimizer"
 version = "0.10.6"
 edition = "2021"
-rust-version = "1.92"
+rust-version = "1.96"
 description = "Batch-optimize EPUB images to WebP, JPEG, or PNG, strip embedded fonts, and clean reflow layout on macOS, Windows, and Linux"
 authors = ["RustedNewfie <RustedNewfie@iCloud.com>"]
 license = "MIT"

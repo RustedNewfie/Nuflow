@@ -42,7 +42,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 4. If macOS Gatekeeper blocks the first launch of this ad-hoc signed (not notarized) release, open **System Settings → Privacy & Security**, scroll to the message about `Nuflow.app` being blocked, click **Open Anyway**, and confirm. On older macOS versions, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open** instead. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflow.app`.
 
 ### macOS — Option B: Building from Source
-1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.92+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
+1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.96+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
 2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.10.6-universal.dmg`, `Nuflow-0.10.6-apple-silicon.dmg`, `Nuflow-0.10.6-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
@@ -69,7 +69,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 2. Extract the archive anywhere and launch `nuflow-epub-optimizer.exe` directly (no installation required).
 
 ### Windows 11 / 10 (x64) — Option C: Building from Source
-1. Install **Visual Studio Build Tools** (C++ workload for `rc.exe`), **Rust 1.92+** (`x86_64-pc-windows-msvc`), and **Inno Setup 6** (`choco install innosetup`).
+1. Install **Visual Studio Build Tools** (C++ workload for `rc.exe`), **Rust 1.96+** (`x86_64-pc-windows-msvc`), and **Inno Setup 6** (`choco install innosetup`).
 2. Run:
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
@@ -90,7 +90,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.10.6`), a native **macOS, Windows 11
 4. **Runtime notes:** Built on Ubuntu 22.04 (`glibc 2.35+`) using your host GTK3 (`libgtk-3-0`) and OpenGL/EGL drivers. On Ubuntu 22.04+ / 24.04 if FUSE2 (`libfuse2` / `libfuse2t64`) is not installed, launch with `--appimage-extract-and-run` (or install `libfuse2t64`).
 
 ### Linux (`x86_64` & `aarch64`) — Option B: Building from Source
-1. Install build dependencies and **Rust 1.92+**:
+1. Install build dependencies and **Rust 1.96+**:
    ```sh
    sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev pkg-config desktop-file-utils file
    ```
