@@ -84,6 +84,7 @@ pub fn build_synthetic_epub(path: &Path) {
     zip.finish().unwrap();
 }
 
+#[allow(dead_code)]
 pub fn write_custom_epub(path: &Path, extra_entries: &[(&str, &[u8])]) {
     let file = File::create(path).unwrap();
     let mut zip = ZipWriter::new(file);

@@ -10,7 +10,7 @@ use crate::{
 };
 use anyhow::{bail, Context, Result};
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     fs::File,
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -23,6 +23,13 @@ pub(crate) const MAX_ZIP_ENTRY_BYTES: u64 = 256 * 1024 * 1024;
 pub(crate) const MAX_TOTAL_ARCHIVE_BYTES: u64 = 1024 * 1024 * 1024;
 pub(crate) const MAX_COMPRESSION_RATIO: u64 = 200;
 const RATIO_CHECK_MIN_BYTES: u64 = 1024 * 1024;
+/// NF-01: archive shape caps, checked from the central directory before any
+/// entry is decompressed.
+pub(crate) const MAX_ARCHIVE_ENTRIES: usize = 20_000;
+pub(crate) const MAX_ENTRY_NAME_BYTES: usize = 1024;
+/// NF-01: non-text entries larger than this are spooled to a temp file and
+/// streamed through, instead of being held in RAM for the whole pipeline.
+pub(crate) const SPOOL_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
 
 pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
@@ -45,6 +52,26 @@ pub(crate) fn read_zip_entry_bounded<R: Read>(
         .read_to_end(&mut bytes)
         .with_context(|| format!("Reading ZIP entry {name}"))?;
     let entry_len = bytes.len() as u64;
+    check_entry_limits(
+        name,
+        entry_len,
+        compressed_size,
+        max_entry_bytes,
+        total_bytes,
+        max_total_bytes,
+    )?;
+    Ok(bytes)
+}
+
+/// Shared NF-01 limit accounting for in-RAM and spooled entry reads.
+fn check_entry_limits(
+    name: &str,
+    entry_len: u64,
+    compressed_size: u64,
+    max_entry_bytes: u64,
+    total_bytes: &mut u64,
+    max_total_bytes: u64,
+) -> Result<()> {
     if entry_len > max_entry_bytes {
         bail!("ZIP entry exceeds size limit ({max_entry_bytes} bytes): {name}");
     }
@@ -61,7 +88,73 @@ pub(crate) fn read_zip_entry_bounded<R: Read>(
         bail!("EPUB exceeds total decompressed size limit ({max_total_bytes} bytes)");
     }
     *total_bytes = next_total;
-    Ok(bytes)
+    Ok(())
+}
+
+/// NF-01 declared-size pre-check from the central directory, before reading.
+fn check_declared_limits(
+    name: &str,
+    declared: u64,
+    compressed_size: u64,
+    declared_total: &mut u64,
+) -> Result<()> {
+    if declared > MAX_ZIP_ENTRY_BYTES {
+        bail!("ZIP entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}");
+    }
+    if declared > RATIO_CHECK_MIN_BYTES && declared / compressed_size.max(1) > MAX_COMPRESSION_RATIO
+    {
+        bail!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}");
+    }
+    *declared_total = declared_total
+        .checked_add(declared)
+        .ok_or_else(|| anyhow::anyhow!("Archive decompressed size overflow at {name}"))?;
+    if *declared_total > MAX_TOTAL_ARCHIVE_BYTES {
+        bail!("EPUB exceeds total decompressed size limit ({MAX_TOTAL_ARCHIVE_BYTES} bytes)");
+    }
+    Ok(())
+}
+
+/// Entries that must stay in RAM: text (rewritten by later passes) and
+/// script/data formats whose contents can reference images. Everything else
+/// large (images, fonts, audio/video, unknown binary) can stream via spool.
+fn is_spoolable(name: &str) -> bool {
+    if name == "mimetype" || crate::resources::is_text(name) {
+        return false;
+    }
+    !matches!(
+        name.rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "js" | "json" | "dtbook"
+    )
+}
+
+/// Already-compressed media gains nothing from DEFLATE-9 (NF-06); store it.
+fn is_stored_media(name: &str) -> bool {
+    matches!(
+        name.rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "jpg"
+            | "jpeg"
+            | "png"
+            | "webp"
+            | "gif"
+            | "mp3"
+            | "m4a"
+            | "aac"
+            | "ogg"
+            | "opus"
+            | "mp4"
+            | "m4v"
+            | "webm"
+            | "woff"
+            | "woff2"
+    )
 }
 
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {
@@ -118,14 +211,29 @@ pub fn process_cancellable(
     }
 
     let mut archive = ZipArchive::new(File::open(path)?)?;
+    if archive.len() > MAX_ARCHIVE_ENTRIES {
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!(
+                "EPUB has too many entries ({} > {MAX_ARCHIVE_ENTRIES})",
+                archive.len()
+            ),
+        )
+        .into());
+    }
     let mut entries: Vec<Entry> = Vec::new();
+    // NF-01: large non-text entries live in temp files, keyed by entry name;
+    // their `entries` payload is an empty placeholder.
+    let mut spool: HashMap<String, tempfile::NamedTempFile> = HashMap::new();
     let mut names = HashSet::new();
     let mut name_keys = HashSet::new();
     let mut total_bytes = 0u64;
+    let mut declared_total = 0u64;
     for i in 0..archive.len() {
         let f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
-        if is_unsafe_zip_entry_path(&name)
+        if name.len() > MAX_ENTRY_NAME_BYTES
+            || is_unsafe_zip_entry_path(&name)
             || !names.insert(name.clone())
             || !name_keys.insert(collision_key(&name))
         {
@@ -137,7 +245,28 @@ pub fn process_cancellable(
         }
         let dir = f.is_dir();
         let compressed_size = f.compressed_size();
+        let declared = f.size();
+        if !dir {
+            check_declared_limits(&name, declared, compressed_size, &mut declared_total)?;
+        }
         let bytes = if dir {
+            Vec::new()
+        } else if declared > SPOOL_THRESHOLD_BYTES && is_spoolable(&name) {
+            let mut tmp = tempfile::Builder::new()
+                .prefix(".nuflow-spool-")
+                .tempfile_in(output_dir)?;
+            let copied =
+                std::io::copy(&mut f.take(MAX_ZIP_ENTRY_BYTES.saturating_add(1)), &mut tmp)
+                    .with_context(|| format!("Reading ZIP entry {name}"))?;
+            check_entry_limits(
+                &name,
+                copied,
+                compressed_size,
+                MAX_ZIP_ENTRY_BYTES,
+                &mut total_bytes,
+                MAX_TOTAL_ARCHIVE_BYTES,
+            )?;
+            spool.insert(name.clone(), tmp);
             Vec::new()
         } else {
             read_zip_entry_bounded(
@@ -162,12 +291,13 @@ pub fn process_cancellable(
     // UTF-16 text entries are transcoded to UTF-8 here.
     preflight(&mut entries)?;
     cancel.check()?;
-    let refs = imaging::convert_entries_cancellable(
+    let refs = imaging::convert_entries_spooled(
         &mut entries,
         &mut names,
         settings,
         &mut stats,
         cancel,
+        Some((&mut spool, output_dir)),
     )?;
 
     // Rewrite original image names to their new paths across all supported resources.
@@ -196,11 +326,12 @@ pub fn process_cancellable(
         }
     }
 
-    let (duplicates, unused) = crate::resources::optimize(
+    let (duplicates, unused) = crate::resources::optimize_spooled(
         &mut entries,
         settings.format,
         settings.duplicates,
         settings.unused,
+        &spool,
     )?;
     stats.duplicates = duplicates;
     stats.unused = unused;
@@ -259,15 +390,27 @@ pub fn process_cancellable(
             if name == "mimetype" {
                 continue;
             }
-            let opts = SimpleFileOptions::default()
-                .compression_method(CompressionMethod::Deflated)
-                .compression_level(Some(9))
-                .last_modified_time(ZipDateTime::default());
+            let opts = if is_stored_media(name) {
+                SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Stored)
+                    .last_modified_time(ZipDateTime::default())
+            } else {
+                SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Deflated)
+                    .compression_level(Some(9))
+                    .last_modified_time(ZipDateTime::default())
+            };
             if *dir {
                 writer.add_directory(name, opts)?;
             } else {
                 writer.start_file(name, opts)?;
-                writer.write_all(bytes)?;
+                match spool.get(name) {
+                    // NF-01: stream spooled entries copy-through.
+                    Some(file) => {
+                        std::io::copy(&mut File::open(file.path())?, &mut writer)?;
+                    }
+                    None => writer.write_all(bytes)?,
+                }
             }
         }
         let file = writer.finish()?;

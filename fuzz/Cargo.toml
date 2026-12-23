@@ -1,0 +1,40 @@
+[package]
+name = "nuflow-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+nuflow-epub-optimizer = { path = ".." }
+
+# Separate workspace so the main build/CI never needs nightly + libFuzzer.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "zip_entries"
+path = "fuzz_targets/zip_entries.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "opf_validate"
+path = "fuzz_targets/opf_validate.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "html_cleanup"
+path = "fuzz_targets/html_cleanup.rs"
+test = false
+doc = false
+bench = false
+
+[profile.release]
+debug = true

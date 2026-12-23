@@ -27,6 +27,10 @@ quick-xml = "0.41"
 anyhow = "1"
 tempfile = "3"
 regex = "1"
+rayon = { version = "1", default-features = false }
+
+[dev-dependencies]
+proptest = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 muda = "0.22"

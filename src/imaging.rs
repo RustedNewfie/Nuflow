@@ -7,9 +7,10 @@ use image::{
     imageops::FilterType, metadata::Orientation, DynamicImage, ExtendedColorType, ImageEncoder,
     ImageFormat, ImageReader, Limits,
 };
+use rayon::prelude::*;
 use std::{
     collections::{HashMap, HashSet},
-    io::Cursor,
+    io::{Cursor, Read, Write},
     path::Path,
 };
 
@@ -335,17 +336,69 @@ pub fn convert_entries_cancellable(
     stats: &mut Stats,
     cancel: &CancelToken,
 ) -> Result<HashMap<String, String>> {
-    let mut refs = HashMap::new();
-    let mut lower_names: HashSet<String> = names.iter().map(|n| collision_key(n)).collect();
+    convert_entries_spooled(entries, names, settings, stats, cancel, None)
+}
 
-    for (name, bytes, dir) in entries.iter_mut() {
+/// NF-01/NF-06: like `convert_entries_cancellable`, but large entries may be
+/// spooled to temp files (`spool`, keyed by entry name, placeholder bytes in
+/// `entries`) and are materialized one per worker; converted outputs above
+/// the spool threshold are spooled back to `spool_dir` instead of being kept
+/// in RAM. Conversion runs on a bounded rayon pool; planning (format/trait/
+/// collision checks) and applying results stay sequential in entry order, so
+/// output order, warnings, stats and the first reported error are
+/// deterministic regardless of thread scheduling.
+pub(crate) fn convert_entries_spooled(
+    entries: &mut [Entry],
+    names: &mut HashSet<String>,
+    settings: Settings,
+    stats: &mut Stats,
+    cancel: &CancelToken,
+    spool: Option<(&mut HashMap<String, tempfile::NamedTempFile>, &Path)>,
+) -> Result<HashMap<String, String>> {
+    let (mut spool, spool_dir) = match spool {
+        Some((map, dir)) => (Some(map), Some(dir)),
+        None => (None, None),
+    };
+    let load = |name: &str, bytes: &[u8]| -> Result<Vec<u8>> {
+        match spool.as_deref().and_then(|map| map.get(name)) {
+            Some(file) => {
+                let mut out = Vec::new();
+                std::fs::File::open(file.path())?
+                    .read_to_end(&mut out)
+                    .with_context(|| format!("Reading spooled entry {name}"))?;
+                Ok(out)
+            }
+            None => Ok(bytes.to_vec()),
+        }
+    };
+
+    struct Job {
+        idx: usize,
+        name: String,
+        target: String,
+        input_len: u64,
+    }
+    // Sequential planning in entry order: identical checks/errors to the
+    // former sequential loop, before any conversion starts.
+    let mut jobs: Vec<Job> = Vec::new();
+    let mut planned_names: HashSet<String> = names.clone();
+    let mut lower_names: HashSet<String> = names.iter().map(|n| collision_key(n)).collect();
+    for (idx, (name, bytes, dir)) in entries.iter().enumerate() {
         if *dir || !is_convertible_image(name) {
             continue;
         }
         cancel.check()?;
-        ensure_image_format_matches_extension(name, bytes)?;
+        let owned;
+        let data: &[u8] = match spool.as_deref().and_then(|map| map.get(name)) {
+            Some(_) => {
+                owned = load(name, bytes)?;
+                &owned
+            }
+            None => bytes,
+        };
+        ensure_image_format_matches_extension(name, data)?;
         // NF-02: never silently flatten animation/pages or drop CMYK.
-        let traits = detect_image_traits(name, bytes);
+        let traits = detect_image_traits(name, data);
         if traits.must_preserve() {
             stats.images_preserved += 1;
             stats.warnings.push(format!(
@@ -365,7 +418,8 @@ pub fn convert_entries_cancellable(
         let target_lower = collision_key(&target);
         let same_case_fold = target.eq_ignore_ascii_case(name);
         if target != *name
-            && ((!same_case_fold && lower_names.contains(&target_lower)) || names.contains(&target))
+            && ((!same_case_fold && lower_names.contains(&target_lower))
+                || planned_names.contains(&target))
         {
             return Err(NuflowError::new(
                 ErrorCode::TargetExists,
@@ -373,34 +427,128 @@ pub fn convert_entries_cancellable(
             )
             .into());
         }
+        planned_names.insert(target.clone());
+        lower_names.insert(target_lower);
+        jobs.push(Job {
+            idx,
+            name: name.clone(),
+            target,
+            input_len: data.len() as u64,
+        });
+    }
 
-        let mut img = decode_image_bounded(bytes).map_err(|e| {
+    struct Converted {
+        bytes: Vec<u8>,
+        resized: bool,
+        grayscale: bool,
+    }
+    // Bounded parallelism: at most 8 workers, fewer when individual inputs
+    // are large so concurrent decode allocations stay bounded.
+    let max_input = jobs.iter().map(|j| j.input_len).max().unwrap_or(0);
+    let by_memory = (512 * 1024 * 1024u64)
+        .checked_div(max_input)
+        .unwrap_or(8)
+        .clamp(1, 8) as usize;
+    let threads = std::thread::available_parallelism()
+        .map(|n| n.get())
+        .unwrap_or(1)
+        .clamp(1, 8)
+        .min(by_memory)
+        .min(jobs.len().max(1));
+    let spool_paths: HashMap<String, std::path::PathBuf> = spool
+        .as_deref()
+        .map(|map| {
+            map.iter()
+                .map(|(n, f)| (n.clone(), f.path().to_path_buf()))
+                .collect()
+        })
+        .unwrap_or_default();
+    let run_job = |job: &Job| -> Result<Converted> {
+        cancel.check()?;
+        let owned;
+        let data: &[u8] = match spool_paths.get(&job.name) {
+            Some(path) => {
+                owned = std::fs::read(path)
+                    .with_context(|| format!("Reading spooled entry {}", job.name))?;
+                &owned
+            }
+            None => &entries[job.idx].1,
+        };
+        let mut img = decode_image_bounded(data).map_err(|e| {
             anyhow::Error::new(NuflowError::new(
                 ErrorCode::ImageDecode,
-                format!("Decode {name}: {e:#}"),
+                format!("Decode {}: {e:#}", job.name),
             ))
         })?;
+        let mut resized = false;
         if let Some((w, h)) = settings.limits {
             if img.width() > w || img.height() > h {
                 img = img.resize(w, h, FilterType::Lanczos3);
-                stats.resized += 1;
+                resized = true;
             }
         }
+        let mut grayscale = false;
         if settings.grayscale {
             img = apply_eink_grayscale(img);
+            grayscale = true;
+        }
+        cancel.check()?;
+        Ok(Converted {
+            bytes: encode_image(&img, settings)?,
+            resized,
+            grayscale,
+        })
+    };
+    // par_iter().map().collect() preserves job order.
+    let results: Vec<Result<Converted>> = if threads <= 1 {
+        jobs.iter().map(&run_job).collect()
+    } else {
+        let pool = rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .build()
+            .context("Building image conversion thread pool")?;
+        pool.install(|| jobs.par_iter().map(&run_job).collect())
+    };
+
+    // Sequential apply in entry order; first error (in entry order) wins and
+    // no entry has been mutated yet.
+    let mut converted = Vec::with_capacity(results.len());
+    for result in results {
+        converted.push(result?);
+    }
+    let mut refs = HashMap::new();
+    for (job, out) in jobs.into_iter().zip(converted) {
+        if out.resized {
+            stats.resized += 1;
+        }
+        if out.grayscale {
             stats.grayscale += 1;
         }
-
-        *bytes = encode_image(&img, settings)?;
-        if target != *name {
-            refs.insert(name.clone(), target.clone());
-            names.insert(target.clone());
-            lower_names.insert(target_lower);
-            *name = target;
+        if let Some(map) = spool.as_deref_mut() {
+            map.remove(&job.name);
+        }
+        let entry = &mut entries[job.idx];
+        if let (Some(map), Some(dir)) = (spool.as_deref_mut(), spool_dir) {
+            if out.bytes.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
+                let mut tmp = tempfile::Builder::new()
+                    .prefix(".nuflow-spool-")
+                    .tempfile_in(dir)?;
+                tmp.write_all(&out.bytes)?;
+                map.insert(job.target.clone(), tmp);
+                entry.1 = Vec::new();
+            } else {
+                entry.1 = out.bytes;
+            }
+        } else {
+            entry.1 = out.bytes;
+        }
+        if job.target != job.name {
+            refs.insert(job.name.clone(), job.target.clone());
+            names.insert(job.target.clone());
+            entry.0 = job.target;
         }
         stats.images += 1;
     }
-
     Ok(refs)
 }
 

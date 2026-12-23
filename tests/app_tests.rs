@@ -1219,7 +1219,7 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     let ci = include_str!("../.github/workflows/ci.yml");
 
     // Every CI job is time-boxed (NF-13).
-    assert_eq!(ci.matches("timeout-minutes:").count(), 7, "{ci}");
+    assert_eq!(ci.matches("timeout-minutes:").count(), 8, "{ci}");
     // MSRV declared in Cargo.toml (1.96) is actually exercised.
     assert!(ci.contains("msrv:"), "CI must have an MSRV job");
     assert!(
@@ -1234,6 +1234,15 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     assert!(
         ci.contains("cargo install --locked --version 0.23.0 cargo-audit"),
         "cargo-audit must be pinned"
+    );
+    // NF-12 informational coverage + NF-08 preview locale drift check.
+    assert!(
+        ci.contains("coverage:"),
+        "CI must have a coverage job (NF-12)"
+    );
+    assert!(
+        ci.contains("generate-preview-locales.py --check"),
+        "CI must drift-check preview locales (NF-08)"
     );
     assert!(!ci.contains("dtolnay/rust-toolchain@stable"));
 }
