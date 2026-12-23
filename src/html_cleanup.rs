@@ -50,17 +50,22 @@ pub fn strip_img_alt(source: &str) -> (String, usize) {
             continue;
         }
 
-        // Skip <script> and <style> blocks verbatim
-        if starts_with_tag_ci(&source[i..], "script") {
-            if let Some(end) = find_closing_tag_ci(&source[i..], "script") {
-                i += end;
+        // Skip <script> and <style> blocks verbatim (respecting self-closing tags)
+        if let Some(tag) = ["script", "style"]
+            .into_iter()
+            .find(|t| starts_with_tag_ci(&source[i..], t))
+        {
+            if let Some(tag_end) = find_tag_end(source, i + 1 + tag.len()) {
+                if source[i..=tag_end].trim_end().ends_with("/>") {
+                    i = tag_end + 1;
+                } else if let Some(end) = find_closing_tag_ci(&source[i..], tag) {
+                    i += end;
+                } else {
+                    break;
+                }
                 continue;
             }
-        } else if starts_with_tag_ci(&source[i..], "style") {
-            if let Some(end) = find_closing_tag_ci(&source[i..], "style") {
-                i += end;
-                continue;
-            }
+            break;
         }
 
         // Match `<img` followed by ASCII whitespace, `/`, or `>`
@@ -252,7 +257,10 @@ fn strip_alt_from_img_inner(inner: &str) -> Option<(String, usize)> {
                         pos += 1;
                     }
                 } else {
-                    while pos < len && !bytes[pos].is_ascii_whitespace() {
+                    while pos < len
+                        && !bytes[pos].is_ascii_whitespace()
+                        && !(bytes[pos] == b'/' && inner[pos + 1..].trim_start().is_empty())
+                    {
                         pos += 1;
                     }
                 }

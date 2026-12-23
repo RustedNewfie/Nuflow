@@ -1109,3 +1109,78 @@ fn detect_output_collisions_finds_same_stem_across_directories() {
     assert_eq!(collisions_plain[0].0, "book.epub");
     assert_eq!(collisions_plain[0].1, vec![a, b]);
 }
+
+#[test]
+fn ci_and_release_workflows_pin_macos_15_sha256_and_action_shas() {
+    let ci = include_str!("../.github/workflows/ci.yml");
+    let release = include_str!("../.github/workflows/release.yml");
+    let nightly = include_str!("../.github/workflows/nightly-macos.yml");
+    let dependabot = include_str!("../.github/workflows/dependabot-auto-merge.yml");
+    let linux_script = include_str!("../scripts/build-linux.sh");
+
+    for (name, content) in [
+        ("ci.yml", ci),
+        ("release.yml", release),
+        ("nightly-macos.yml", nightly),
+    ] {
+        assert!(
+            content.contains("runs-on: macos-15"),
+            "{name} must pin macOS runner to macos-15"
+        );
+        assert!(
+            !content.contains("runs-on: macos-latest"),
+            "{name} must not revert to macos-latest"
+        );
+    }
+
+    assert!(ci.contains("cargo-audit:"));
+    assert!(release.contains("APPIMAGETOOL_REQUIRE_SHA256: \"1\""));
+
+    let win_section = release
+        .split("build-windows:")
+        .nth(1)
+        .and_then(|s| s.split("build-linux:").next())
+        .expect("build-windows job present");
+    assert!(
+        win_section.contains("cargo fmt --check"),
+        "release.yml build-windows must run cargo fmt --check"
+    );
+
+    for digest in [
+        "e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03",
+        "d6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94",
+    ] {
+        assert!(
+            linux_script.contains(digest),
+            "scripts/build-linux.sh missing pinned appimagetool 1.9.1 SHA-256: {digest}"
+        );
+        assert!(
+            release.contains(digest),
+            "release.yml missing pinned appimagetool 1.9.1 SHA-256: {digest}"
+        );
+    }
+
+    for (name, content) in [
+        ("ci.yml", ci),
+        ("release.yml", release),
+        ("nightly-macos.yml", nightly),
+        ("dependabot-auto-merge.yml", dependabot),
+    ] {
+        for line in content.lines() {
+            let trimmed = line.trim().trim_start_matches("- ");
+            if let Some(action) = trimmed.strip_prefix("uses: ") {
+                if action.starts_with("actions/")
+                    || action.starts_with("Swatinem/")
+                    || action.starts_with("dependabot/")
+                {
+                    let spec = action.split_whitespace().next().unwrap_or("");
+                    let (_, ref_part) = spec.split_once('@').expect("uses: must include @ref");
+                    assert!(
+                        ref_part.len() == 40 && ref_part.bytes().all(|b| b.is_ascii_hexdigit()),
+                        "{name} action not pinned to 40-char commit SHA: {action}"
+                    );
+                }
+            }
+        }
+    }
+}

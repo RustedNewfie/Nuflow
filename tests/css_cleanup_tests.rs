@@ -720,3 +720,60 @@ p { content: "font-family: TrickyFont, serif"; font-family: TrickyFont, Georgia,
     assert_eq!(fail_closed_stats.stylesheets_removed, 0);
     assert_eq!(fail_closed_stats.rules_removed, 0);
 }
+
+#[test]
+fn attribute_regexes_ignore_hyphenated_prefixes_in_unused_and_layout() {
+    let mut unused_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link data-rel="stylesheet" href="unlinked.css"/><link rel="stylesheet" data-href="fake.css" href="real.css"/></head><body><p class="keep">Hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/real.css".into(),
+            br#".keep { color: #000; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/fake.css".into(),
+            br#".keep { color: red; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/unlinked.css".into(),
+            br#".keep { color: blue; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut unused_entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 2);
+    assert!(unused_entries.iter().any(|e| e.0 == "OEBPS/real.css"));
+    assert!(!unused_entries.iter().any(|e| e.0 == "OEBPS/fake.css"));
+    assert!(!unused_entries.iter().any(|e| e.0 == "OEBPS/unlinked.css"));
+
+    let mut layout_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><meta data-property="rendition:layout">pre-paginated</meta><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><meta data-name="viewport" content="width=800"/><meta name="viewport" data-content="width=800"/><meta name="viewport" content="initial-scale=1,max-width=800"/><meta name="viewport" content="width=800"/></head><body><p>Ok</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    let removed = drop_unsupported_layout(&mut layout_entries);
+    assert_eq!(removed, 2);
+    let opf = String::from_utf8(layout_entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"<meta data-property="rendition:layout">pre-paginated</meta>"#));
+    assert!(opf.contains(r#"<meta property="rendition:layout">reflowable</meta>"#));
+    let html = String::from_utf8(layout_entries[1].1.clone()).unwrap();
+    assert!(html.contains(r#"<meta data-name="viewport" content="width=800"/>"#));
+    assert!(html.contains(r#"<meta name="viewport" data-content="width=800"/>"#));
+    assert!(html.contains(r#"<meta name="viewport" content="initial-scale=1,max-width=800"/>"#));
+    assert!(!html.contains(r#"<meta name="viewport" content="width=800"/>"#));
+}

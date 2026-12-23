@@ -54,12 +54,16 @@ fn xml_stylesheet_re() -> &'static Regex {
 
 fn rel_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)\brel\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r#"(?is)(?:^|[\s"'/])rel\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
+    })
 }
 
 fn href_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)\bhref\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r#"(?is)(?:^|[\s"'/])href\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
+    })
 }
 
 fn css_import_re() -> &'static Regex {

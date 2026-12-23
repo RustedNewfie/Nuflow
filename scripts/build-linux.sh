@@ -79,11 +79,22 @@ if [[ -z "$appimagetool_bin" ]]; then
   else
     command -v curl >/dev/null || { echo "Missing curl to download appimagetool" >&2; exit 1; }
     appimagetool_version="${APPIMAGETOOL_VERSION:-1.9.1}"
+    appimagetool_sha256="${APPIMAGETOOL_SHA256:-}"
+    if [[ -z "$appimagetool_sha256" && "$appimagetool_version" == "1.9.1" ]]; then
+      case "$arch" in
+        x86_64)
+          appimagetool_sha256="e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03"
+          ;;
+        aarch64)
+          appimagetool_sha256="d6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94"
+          ;;
+      esac
+    fi
     appimagetool_url="https://github.com/AppImage/appimagetool/releases/download/${appimagetool_version}/appimagetool-${arch}.AppImage"
     appimagetool_bin="${stage_root}/appimagetool-${arch}.AppImage"
     curl -fsSL "$appimagetool_url" -o "$appimagetool_bin"
-    if [[ -n "${APPIMAGETOOL_SHA256:-}" ]]; then
-      if ! printf '%s  %s\n' "$APPIMAGETOOL_SHA256" "$appimagetool_bin" | sha256sum -c -; then
+    if [[ -n "$appimagetool_sha256" ]]; then
+      if ! printf '%s  %s\n' "$appimagetool_sha256" "$appimagetool_bin" | sha256sum -c -; then
         rm -f "$appimagetool_bin"
         echo "appimagetool SHA-256 verification failed for ${appimagetool_url}" >&2
         exit 1

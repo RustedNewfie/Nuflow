@@ -37,7 +37,7 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       tag: ${{ steps.meta.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Validate version sync and resolve release tag
         id: meta
@@ -82,15 +82,15 @@ jobs:
     name: Build macOS DMGs
     needs: validate
     if: github.event_name == 'push' || inputs.macos_run_id == ''
-    runs-on: macos-latest
+    runs-on: macos-15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Run pre-release verification gates
         run: |
@@ -114,7 +114,7 @@ jobs:
             fi
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-dist
           path: |
@@ -128,16 +128,17 @@ jobs:
     needs: validate
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Run pre-release verification gates
         run: |
+          cargo fmt --check
           cargo check --locked --all-targets
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
@@ -154,7 +155,7 @@ jobs:
         shell: pwsh
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows-dist
           path: |
@@ -171,11 +172,13 @@ jobs:
         include:
           - arch: x86_64
             runner: ubuntu-22.04
+            appimagetool_sha256: e8c1169c4af66c3184d7ee110713d4be04befe671fa358e2c1591ee840553b03
           - arch: aarch64
             runner: ubuntu-22.04-arm
+            appimagetool_sha256: d6a061996de690434996c2a523eafedd0a23780aaf02d69ce364537e71607e94
     runs-on: ${{ matrix.runner }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Install Linux GTK3, Wayland/XKB & AppImage packaging dependencies
         run: |
@@ -191,7 +194,7 @@ jobs:
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Run pre-release verification gates
         run: |
@@ -201,6 +204,10 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
 
       - name: Build Linux AppImage (${{ matrix.arch }})
+        env:
+          APPIMAGETOOL_VERSION: "1.9.1"
+          APPIMAGETOOL_SHA256: ${{ matrix.appimagetool_sha256 }}
+          APPIMAGETOOL_REQUIRE_SHA256: "1"
         run: bash scripts/build-linux.sh
 
       - name: Verify expected Linux AppImage
@@ -214,7 +221,7 @@ jobs:
             exit 1
           fi
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linux-dist-${{ matrix.arch }}
           path: dist/Nuflow-${{ needs.validate.outputs.version }}-linux-${{ matrix.arch }}.AppImage
@@ -257,7 +264,7 @@ jobs:
           fi
           echo "Nightly run $RUN_ID matches current commit $EXPECTED_SHA."
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: nightly-macos-${{ needs.validate.outputs.version }}-${{ github.sha }}
           path: macos-nightly
@@ -277,7 +284,7 @@ jobs:
             fi
           done
 
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: macos-dist
           path: macos-nightly/*.dmg
@@ -296,24 +303,24 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: macos-dist
           path: release-assets
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: windows-dist
           path: release-assets
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: linux-dist-x86_64
           path: release-assets
 
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: linux-dist-aarch64
           path: release-assets

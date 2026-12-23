@@ -5,11 +5,20 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.10.5] - Unreleased
 
 ### Fixed
+- **Fail-closed duplicate-image rewriting (`AUD-01`, `src/resources.rs`):** `optimize()` now determines `uncertain` status (dynamic `.js`/`.json`/`.dtbook` files, non-UTF-8 text files, unresolved cover meta) and filters `!protected.contains(old)` + `declared` entries *before* rewriting duplicate image references, preventing refs from shifting away from protected covers or uncertain archives.
+- **Self-closing XHTML `<img>` & `<script/>`/`<style/>` handling (`AUD-02`, `AUD-03`, `src/html_cleanup.rs`):** `strip_alt_from_img_inner()` stops unquoted attribute values before a trailing `/` delimiter so `alt=foo/>` keeps its closing `/>`, and `strip_img_alt()` detects self-closing `<script/>`/`<style/>` tags (and stops on unclosed raw blocks) instead of skipping cleanup to the next closing tag or EOF.
+- **WebP dimension cap & EXIF orientation peak RAM (`AUD-04`, `src/imaging.rs`):** lowered `MAX_IMAGE_WIDTH`/`MAX_IMAGE_HEIGHT` from `16_384` to `16_383` (matching libwebp's hard maximum), added an explicit WebP dimension guard (`1..=16_383`) inside `encode_image()`, and switched `apply_exif_orientation()` to `image::metadata::Orientation::from_exif` + `DynamicImage::apply_orientation`.
+- **Attribute regex boundaries (`AUD-05`, `src/resources.rs`, `src/css_cleanup/{unused,layout}.rs`):** replaced `\b` attribute regexes with explicit attribute/token boundaries so hyphenated prefixes (`data-id=`, `data-media-type=`, `data-href=`, `data-src=`, `data-rel=`, `data-name=`, `data-content=`, `data-type=`, `data-property=`, `data-toc=`, `max-width=`) are ignored while preserving leading separators when updating `media-type`.
+- **macOS runner pin & Windows formatting gate (`AUD-06`, `.github/workflows/{ci,release,nightly-macos}.yml`):** restored `runs-on: macos-15` across all three workflows (matching docs) and added `cargo fmt --check` to `release.yml`'s `build-windows` job.
 - **Raw-text closing tags inside strings:** `<script>`/`<style>` blocks are no longer cut at an apparent `</script>`/`</style>` inside a quoted string or comment (e.g. `var s = "</script>";`); the closing-tag scan is now quote- and comment-aware, so such blocks are preserved verbatim.
 - **CI green again:** `cargo fmt` applied across `src/` and `tests/`, `Cargo.lock` regenerated (orphaned wgpu-era dependencies removed), the CSS edge-case test updated for the new layout API, and Clippy lints (`as_chunks`, saturating subtraction, while-let) fixed.
 
+### Security & CI
+- **Packaging & workflow supply-chain hardening (`AUD-07`, `scripts/build-linux.sh`, `.github/workflows/{ci,release,nightly-macos,dependabot-auto-merge}.yml`):** default-pinned verified SHA-256 checksums for `appimagetool` `1.9.1` (`x86_64` and `aarch64`) in `scripts/build-linux.sh`, enforced `APPIMAGETOOL_REQUIRE_SHA256: "1"` in `release.yml`, added top-level `permissions: contents: read` and a `cargo-audit` job to `ci.yml`, and pinned `actions/checkout`, `actions/setup-node`, `actions/upload-artifact`, `actions/download-artifact`, `Swatinem/rust-cache`, and `dependabot/fetch-metadata` to 40-char commit SHAs (`dtolnay/rust-toolchain@stable` kept on its branch ref).
+
 ### Changed
 - Version bump to `0.10.5` (`CFBundleVersion` `32`) after unreleased `0.10.4`, synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.5`), all 4 `.md` files, and `.preview/` (`nuflow-epub-optimizer-v0.10.5-src.zip`).
+- **Expanded standalone integration test suite (129 → 136 tests across `tests/*_tests.rs`):** added regression tests covering `AUD-01`–`AUD-07` in `tests/resources_tests.rs` (22 → 24), `tests/html_cleanup_tests.rs` (15 → 17), `tests/imaging_tests.rs` (9 → 10), `tests/css_cleanup_tests.rs` (15 → 16), and `tests/app_tests.rs` (25 → 26).
 
 ## [0.10.4] - Unreleased
 

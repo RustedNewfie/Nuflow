@@ -212,7 +212,7 @@ fn uri_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r#"(?i)(?:\b(?:href|src|poster|xlink:href|data|srcset)\s*=\s*|url\(\s*)["']([^"']+)["']"#,
+            r#"(?i)(?:(?:^|[\s"'/])(?:href|src|poster|xlink:href|data|srcset)\s*=\s*|\burl\(\s*)["']([^"']+)["']"#,
         )
         .unwrap()
     })
@@ -222,7 +222,7 @@ fn attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
         Regex::new(
-            r#"(?i)(\b(?:href|src|poster|xlink:href|data)\s*=\s*|url\(\s*)(["'])([^"']+)(["'])"#,
+            r#"(?i)((?:^|[\s"'/])(?:href|src|poster|xlink:href|data)\s*=\s*|\burl\(\s*)(["'])([^"']+)(["'])"#,
         )
         .unwrap()
     })
@@ -240,7 +240,7 @@ fn css_import_regex() -> &'static Regex {
 
 fn srcset_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(\bsrcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)((?:^|[\s"'/])srcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap())
 }
 
 fn opf_item_tag_regex() -> &'static Regex {
@@ -250,17 +250,17 @@ fn opf_item_tag_regex() -> &'static Regex {
 
 fn href_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bhref\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])href\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn id_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bid\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])id\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn media_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bmedia-type\s*=\s*["'][^"']*["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(^|[\s"'/])media-type\s*=\s*["'][^"']*["']"#).unwrap())
 }
 
 fn guide_ref_tag_regex() -> &'static Regex {
@@ -270,25 +270,26 @@ fn guide_ref_tag_regex() -> &'static Regex {
 
 fn type_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\btype\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])type\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn meta_cover_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?meta\b[^>]*\bname\s*=\s*["']cover["'][^>]*>"#).unwrap()
+        Regex::new(r#"(?is)<(?:[\w.-]+:)?meta\b[^>]*[\s"'/]name\s*=\s*["']cover["'][^>]*>"#).unwrap()
     })
 }
 
 fn content_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bcontent\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])content\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn spine_toc_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?spine\b[^>]*\btoc\s*=\s*["']([^"']+)["'][^>]*>"#).unwrap()
+        Regex::new(r#"(?is)<(?:[\w.-]+:)?spine\b[^>]*[\s"'/]toc\s*=\s*["']([^"']+)["'][^>]*>"#)
+            .unwrap()
     })
 }
 
@@ -548,14 +549,45 @@ pub fn optimize(
         }
     }
 
+    // Unknown resource formats or non-UTF-8 text files can contain image references.
+    // Determine uncertainty before rewriting any duplicate references (fail closed).
+    for (name, bytes, dir) in entries.iter() {
+        if *dir {
+            continue;
+        }
+        if matches!(
+            name.rsplit('.')
+                .next()
+                .unwrap_or("")
+                .to_ascii_lowercase()
+                .as_str(),
+            "js" | "json" | "dtbook"
+        ) || (is_text(name) && std::str::from_utf8(bytes).is_err())
+        {
+            uncertain = true;
+            break;
+        }
+    }
+
+    let effective_redirects: HashMap<String, String> = if uncertain {
+        HashMap::new()
+    } else {
+        redirects
+            .into_iter()
+            .filter(|(old, target)| {
+                !protected.contains(old) && declared.contains(old) && declared.contains(target)
+            })
+            .collect()
+    };
+
     // Rewrite only references with correctly resolved full paths; never basename-substitute.
-    if !redirects.is_empty() {
+    if !effective_redirects.is_empty() {
         for (name, bytes, dir) in entries.iter_mut() {
             if *dir || !is_text(name) {
                 continue;
             }
             if let Ok(text) = std::str::from_utf8(bytes) {
-                *bytes = rewrite(name, text, &redirects).into_bytes();
+                *bytes = rewrite(name, text, &effective_redirects).into_bytes();
             }
         }
     }
@@ -580,33 +612,11 @@ pub fn optimize(
         }
     }
 
-    // Unknown resource formats can contain image references. Never remove based on incomplete graph.
-    for (name, _, dir) in entries.iter() {
-        if !*dir
-            && matches!(
-                name.rsplit('.')
-                    .next()
-                    .unwrap_or("")
-                    .to_ascii_lowercase()
-                    .as_str(),
-                "js" | "json" | "dtbook"
-            )
-        {
-            uncertain = true;
-        }
-    }
-
     let mut removed = HashSet::new();
     let mut dup_count = 0;
-    for (old, target) in &redirects {
-        if !uncertain
-            && !protected.contains(old)
-            && declared.contains(old)
-            && declared.contains(target)
-        {
-            removed.insert(old.clone());
-            dup_count += 1;
-        }
+    for old in effective_redirects.keys() {
+        removed.insert(old.clone());
+        dup_count += 1;
     }
 
     let mut unused_count = 0;
@@ -803,7 +813,9 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                     }
                     claimed.insert(path);
                     if media.is_match(item) {
-                        media.replace(item, media_attr.as_str()).into_owned()
+                        media
+                            .replace(item, |c: &Captures| format!("{}{media_attr}", &c[1]))
+                            .into_owned()
                     } else if item.ends_with("/>") {
                         item.replacen("/>", &format!(" {media_attr}/>"), 1)
                     } else {

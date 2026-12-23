@@ -1,7 +1,8 @@
 use crate::types::{Entry, OutputFormat, Settings, Stats};
 use anyhow::{bail, Context, Result};
 use image::{
-    imageops::FilterType, DynamicImage, ExtendedColorType, ImageEncoder, ImageReader, Limits,
+    imageops::FilterType, metadata::Orientation, DynamicImage, ExtendedColorType, ImageEncoder,
+    ImageReader, Limits,
 };
 use std::{
     collections::{HashMap, HashSet},
@@ -9,8 +10,8 @@ use std::{
     path::Path,
 };
 
-pub const MAX_IMAGE_WIDTH: u32 = 16_384;
-pub const MAX_IMAGE_HEIGHT: u32 = 16_384;
+pub const MAX_IMAGE_WIDTH: u32 = 16_383;
+pub const MAX_IMAGE_HEIGHT: u32 = 16_383;
 pub const MAX_IMAGE_ALLOC_BYTES: u64 = 256 * 1024 * 1024;
 
 pub fn is_convertible_image(path: &str) -> bool {
@@ -120,17 +121,11 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
     1
 }
 
-fn apply_exif_orientation(img: DynamicImage, orientation: u8) -> DynamicImage {
-    match orientation {
-        2 => img.fliph(),
-        3 => img.rotate180(),
-        4 => img.flipv(),
-        5 => img.rotate90().fliph(),
-        6 => img.rotate90(),
-        7 => img.rotate270().fliph(),
-        8 => img.rotate270(),
-        _ => img,
+fn apply_exif_orientation(mut img: DynamicImage, orientation: u8) -> DynamicImage {
+    if let Some(orient) = Orientation::from_exif(orientation) {
+        img.apply_orientation(orient);
     }
+    img
 }
 
 pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
@@ -165,7 +160,13 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
     match settings.format {
         OutputFormat::Webp => {
             let rgba = img.to_rgba8();
-            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), rgba.width(), rgba.height());
+            let (w, h) = rgba.dimensions();
+            if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
+                bail!(
+                    "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
+                );
+            }
+            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), w, h);
             Ok(if settings.lossless {
                 encoder.encode_lossless()
             } else {

@@ -8,23 +8,23 @@ use std::sync::OnceLock;
 
 fn meta_name_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)\bname\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?is)(?:^|[\s"'/])name\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn meta_content_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)\bcontent\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?is)(?:^|[\s"'/])content\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn viewport_width_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bwidth\s*=\s*\d+"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s,])width\s*=\s*\d+"#).unwrap())
 }
 
 fn rendition_layout_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"(?is)(<meta\b[^>]*\bproperty\s*=\s*["']rendition:layout["'][^>]*>)\s*pre-paginated\s*(</meta>)"#)
+        Regex::new(r#"(?is)(<meta\b[^>]*[\s"'/]property\s*=\s*["']rendition:layout["'][^>]*>)\s*pre-paginated\s*(</meta>)"#)
             .unwrap()
     })
 }

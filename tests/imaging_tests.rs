@@ -5,7 +5,7 @@ use image::{
 use nuflow_epub_optimizer::{
     imaging::{
         apply_eink_grayscale, convert_entries, decode_image_bounded, encode_image,
-        is_convertible_image, read_jpeg_exif_orientation,
+        is_convertible_image, read_jpeg_exif_orientation, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
     },
     types::{Entry, OutputFormat, Settings, Stats},
 };
@@ -307,7 +307,7 @@ fn jpeg_with_exif_orientation(jpeg: &[u8], orientation: u16, little_endian: bool
 
 #[test]
 fn decode_image_bounded_rejects_excessive_dimensions_and_applies_exif_orientation() {
-    // Minimal PNG with valid IHDR CRC claiming 20000x20000 dimensions (> 16384 limit)
+    // Minimal PNG with valid IHDR CRC claiming 20000x20000 dimensions (> 16383 limit)
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
     let mut ihdr = b"IHDR".to_vec();
     ihdr.extend_from_slice(&20_000u32.to_be_bytes());
@@ -418,4 +418,66 @@ fn encode_image_fast_paths_preserve_opaque_rgb_jpeg_and_png_color_types() {
         image::load_from_memory(&png_alpha).unwrap().color(),
         image::ColorType::Rgba8
     );
+}
+
+#[test]
+fn webp_dimension_limit_matches_libwebp_16383_and_exif_orientations() {
+    assert_eq!(MAX_IMAGE_WIDTH, 16_383);
+    assert_eq!(MAX_IMAGE_HEIGHT, 16_383);
+
+    // PNG header claiming 16384x1 must be rejected by decode_image_bounded
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend_from_slice(&16_384u32.to_be_bytes());
+    ihdr.extend_from_slice(&1u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(&ihdr);
+    png.extend_from_slice(&crc32_ieee(&ihdr).to_be_bytes());
+    png.extend_from_slice(&0u32.to_be_bytes());
+    png.extend_from_slice(b"IEND");
+    png.extend_from_slice(&crc32_ieee(b"IEND").to_be_bytes());
+    assert!(decode_image_bounded(&png).is_err());
+
+    // Direct encode_image calls must fail cleanly for 0x0 and 16384x1 WebP inputs
+    let webp_settings = Settings {
+        format: OutputFormat::Webp,
+        ..Default::default()
+    };
+    let oversized = DynamicImage::ImageRgb8(RgbImage::from_pixel(16_384, 1, Rgb([10, 20, 30])));
+    let err = encode_image(&oversized, webp_settings).unwrap_err();
+    assert!(err.to_string().contains("WebP image dimensions"));
+
+    let empty = DynamicImage::ImageRgba8(RgbaImage::new(0, 0));
+    assert!(encode_image(&empty, webp_settings).is_err());
+
+    // Verify EXIF orientations 2, 4, 5, 7, 8 via apply_orientation
+    let mut rgb = RgbImage::from_pixel(4, 2, Rgb([20, 40, 220]));
+    rgb.put_pixel(0, 0, Rgb([240, 20, 20]));
+    let mut base_jpg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut base_jpg, 95)
+        .write_image(rgb.as_raw(), 4, 2, ExtendedColorType::Rgb8)
+        .unwrap();
+
+    for (orient, expected_dims, red_xy) in [
+        (2u16, (4, 2), (3, 0)),
+        (4u16, (4, 2), (0, 1)),
+        (5u16, (2, 4), (0, 0)),
+        (7u16, (2, 4), (1, 3)),
+        (8u16, (2, 4), (0, 3)),
+    ] {
+        let jpg = jpeg_with_exif_orientation(&base_jpg, orient, true);
+        let decoded = decode_image_bounded(&jpg).unwrap();
+        assert_eq!(
+            (decoded.width(), decoded.height()),
+            expected_dims,
+            "orientation={orient}"
+        );
+        let out = decoded.to_rgb8();
+        let (rx, ry) = red_xy;
+        assert!(
+            out.get_pixel(rx, ry)[0] > 150 && out.get_pixel(rx, ry)[2] < 100,
+            "orientation={orient} expected red marker at ({rx}, {ry})"
+        );
+    }
 }

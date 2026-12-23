@@ -716,3 +716,115 @@ fn optimize_dedup_handles_multiple_identical_and_distinct_images() {
     assert!(!ch.contains("img/d.webp"));
     assert!(ch.contains("img/c.webp"));
 }
+
+#[test]
+fn optimize_does_not_rewrite_refs_when_uncertain_or_protected_duplicate() {
+    // 1. Dynamic .js entry -> neither file deletion nor reference rewrite may occur
+    let mut with_js = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<html><img src="img/b.webp"/></html>"#.to_vec(),
+            false,
+        ),
+        ("OPS/app.js".into(), b"console.log(1);".to_vec(), false),
+        ("OPS/img/a.webp".into(), vec![1, 2, 3], false),
+        ("OPS/img/b.webp".into(), vec![1, 2, 3], false),
+    ];
+    assert_eq!(
+        optimize(&mut with_js, OutputFormat::Webp, true, false).unwrap(),
+        (0, 0)
+    );
+    assert!(with_js.iter().any(|e| e.0 == "OPS/img/b.webp"));
+    assert!(String::from_utf8_lossy(&with_js[1].1).contains(r#"src="img/b.webp""#));
+
+    // 2. Non-UTF-8 text file -> neither deletion nor reference rewrite in UTF-8 sibling
+    let mut with_bad_utf8 = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="c2" href="bad.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<html><img src="img/b.webp"/></html>"#.to_vec(),
+            false,
+        ),
+        ("OPS/bad.xhtml".into(), vec![0xFF, 0xFE, 0x80], false),
+        ("OPS/img/a.webp".into(), vec![1, 2, 3], false),
+        ("OPS/img/b.webp".into(), vec![1, 2, 3], false),
+    ];
+    assert_eq!(
+        optimize(&mut with_bad_utf8, OutputFormat::Webp, true, false).unwrap(),
+        (0, 0)
+    );
+    assert!(with_bad_utf8.iter().any(|e| e.0 == "OPS/img/b.webp"));
+    assert!(String::from_utf8_lossy(&with_bad_utf8[1].1).contains(r#"src="img/b.webp""#));
+
+    // 3. Protected cover-image duplicate keeps its file and refs intact while unprotected z.webp dedups
+    let mut with_protected = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="cov" href="img/cover.webp" properties="cover-image"/><item id="i3" href="img/z.webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<html><img src="img/cover.webp"/><img src="img/z.webp"/></html>"#.to_vec(),
+            false,
+        ),
+        ("OPS/img/a.webp".into(), vec![7, 8, 9], false),
+        ("OPS/img/cover.webp".into(), vec![7, 8, 9], false),
+        ("OPS/img/z.webp".into(), vec![7, 8, 9], false),
+    ];
+    assert_eq!(
+        optimize(&mut with_protected, OutputFormat::Webp, true, false).unwrap(),
+        (1, 0)
+    );
+    assert!(with_protected.iter().any(|e| e.0 == "OPS/img/a.webp"));
+    assert!(with_protected.iter().any(|e| e.0 == "OPS/img/cover.webp"));
+    assert!(!with_protected.iter().any(|e| e.0 == "OPS/img/z.webp"));
+    let ch = String::from_utf8_lossy(&with_protected[1].1);
+    assert!(ch.contains(r#"src="img/cover.webp""#));
+    assert!(ch.contains(r#"src="img/a.webp""#));
+    assert!(!ch.contains(r#"src="img/z.webp""#));
+}
+
+#[test]
+fn attribute_regexes_ignore_hyphenated_prefixes_in_rewrite_and_reconcile() {
+    let map = HashMap::from([("OPS/img/a.jpg".into(), "OPS/img/a.webp".into())]);
+    let rewritten = rewrite(
+        "OPS/ch.xhtml",
+        r#"<div data-src="img/a.jpg" data-href="img/a.jpg"><img src="img/a.jpg"/><svg><image xlink:href="img/a.jpg"/></svg></div>"#,
+        &map,
+    );
+    assert_eq!(
+        rewritten,
+        r#"<div data-src="img/a.jpg" data-href="img/a.jpg"><img src="img/a.webp"/><svg><image xlink:href="img/a.webp"/></svg></div>"#
+    );
+
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><manifest><item data-id="dup" id="img1" data-media-type="text/plain" href="img/a.webp" media-type="image/jpeg"/><item id="dup" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/img/a.webp".into(), vec![1, 2], false),
+        ("OPS/ch.xhtml".into(), br#"<html/>"#.to_vec(), false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"id="img1""#));
+    assert!(opf.contains(r#"data-id="dup""#));
+    assert!(opf.contains(r#"data-media-type="text/plain""#));
+    assert!(opf.contains(r#" media-type="image/webp""#));
+    assert!(!opf.contains(r#"image/jpeg"#));
+}

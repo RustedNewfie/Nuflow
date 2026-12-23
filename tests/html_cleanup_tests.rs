@@ -284,3 +284,41 @@ fn transform_html_ignores_comments_cdata_script_angles_and_quoted_gt() {
     assert!(out.contains(r#"<p>1 < 2 3</p>"#));
     assert!(out.contains(r#"<span title="a > b">e f</span>"#));
 }
+
+#[test]
+fn strip_img_alt_preserves_self_closing_slash_with_unquoted_alt() {
+    let (out1, c1) = strip_img_alt(r#"<img src="a.webp" alt=foo/>"#);
+    assert_eq!((out1.as_str(), c1), (r#"<img src="a.webp"/>"#, 1));
+
+    let (out2, c2) = strip_img_alt(r#"<img alt=foo/>"#);
+    assert_eq!((out2.as_str(), c2), (r#"<img/>"#, 1));
+
+    let (out3, c3) = strip_img_alt(r#"<img src=images/a.png alt=foo/>"#);
+    assert_eq!((out3.as_str(), c3), (r#"<img src=images/a.png/>"#, 1));
+
+    let (out4, c4) = strip_img_alt(r#"<img src="a.webp" alt=foo/ >"#);
+    assert_eq!((out4.as_str(), c4), (r#"<img src="a.webp"/ >"#, 1));
+}
+
+#[test]
+fn strip_img_alt_handles_self_closing_script_and_style_tags() {
+    let input = concat!(
+        r#"<script src="app.js" />"#,
+        r#"<img src="a.webp" alt="stale.png"/>"#,
+        r#"<script>var x = '<img src="b.webp" alt="keep-js"/>';</script>"#,
+        r#"<style/>"#,
+        r#"<img src="c.webp" alt="stale2.png"/>"#,
+        r#"<style>.a { content: '<img alt="keep-css"/>'; }</style>"#,
+    );
+    let expected = concat!(
+        r#"<script src="app.js" />"#,
+        r#"<img src="a.webp"/>"#,
+        r#"<script>var x = '<img src="b.webp" alt="keep-js"/>';</script>"#,
+        r#"<style/>"#,
+        r#"<img src="c.webp"/>"#,
+        r#"<style>.a { content: '<img alt="keep-css"/>'; }</style>"#,
+    );
+    let (out, count) = strip_img_alt(input);
+    assert_eq!(count, 2);
+    assert_eq!(out, expected);
+}
