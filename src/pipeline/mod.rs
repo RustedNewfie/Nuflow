@@ -3,8 +3,10 @@ mod validator;
 pub use validator::validate;
 
 use crate::{
-    css_cleanup, html_cleanup, imaging,
-    types::{collision_key, Entry, Settings, Stats},
+    css_cleanup,
+    errors::{ErrorCode, NuflowError},
+    html_cleanup, imaging,
+    types::{collision_key, CancelToken, Entry, Settings, Stats},
 };
 use anyhow::{bail, Context, Result};
 use std::{
@@ -63,6 +65,17 @@ pub(crate) fn read_zip_entry_bounded<R: Read>(
 }
 
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {
+    process_cancellable(path, settings, output_dir, &CancelToken::new())
+}
+
+pub fn process_cancellable(
+    path: &Path,
+    settings: Settings,
+    output_dir: &Path,
+    cancel: &CancelToken,
+) -> Result<(PathBuf, Stats)> {
+    settings.validate()?;
+    cancel.check()?;
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -97,7 +110,11 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         || canon_output.exists()
         || case_variant_exists
     {
-        bail!("Output exists or matches original: {}", output.display());
+        return Err(NuflowError::new(
+            ErrorCode::OutputExists,
+            format!("Output exists or matches original: {}", output.display()),
+        )
+        .into());
     }
 
     let mut archive = ZipArchive::new(File::open(path)?)?;
@@ -112,7 +129,11 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
             || !names.insert(name.clone())
             || !name_keys.insert(collision_key(&name))
         {
-            bail!("Unsafe/duplicate ZIP entry: {name}");
+            return Err(NuflowError::new(
+                ErrorCode::UnsafeArchive,
+                format!("Unsafe/duplicate ZIP entry: {name}"),
+            )
+            .into());
         }
         let dir = f.is_dir();
         let compressed_size = f.compressed_size();
@@ -137,7 +158,17 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
     };
     names.retain(|n| !crate::resources::is_os_artifact(n));
 
-    let refs = imaging::convert_entries(&mut entries, &mut names, settings, &mut stats)?;
+    // NF-07: fail fast on container/OPF/encoding problems before image work;
+    // UTF-16 text entries are transcoded to UTF-8 here.
+    preflight(&mut entries)?;
+    cancel.check()?;
+    let refs = imaging::convert_entries_cancellable(
+        &mut entries,
+        &mut names,
+        settings,
+        &mut stats,
+        cancel,
+    )?;
 
     // Rewrite original image names to their new paths across all supported resources.
     if !refs.is_empty() {
@@ -150,13 +181,14 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         }
     }
 
-    // Standard cleanup: strip `alt` attributes from <img> tags in all .html/.xhtml/.htm files.
+    // Alt cleanup (NF-04): meaningful alt preserved by default; empty/filename-like
+    // removed, or all alt when the opt-in strip setting is on.
     for (name, bytes, dir) in &mut entries {
         if *dir || !html_cleanup::is_html_file(name) {
             continue;
         }
         if let Ok(text) = std::str::from_utf8(bytes) {
-            let (cleaned, removed) = html_cleanup::strip_img_alt(text);
+            let (cleaned, removed) = html_cleanup::clean_img_alt(text, settings.strip_alt);
             if removed > 0 {
                 stats.alt_stripped += removed;
                 *bytes = cleaned.into_bytes();
@@ -244,8 +276,146 @@ pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(Pa
         file.sync_all()?;
     }
 
-    validate(tmp.path(), settings.format)?;
+    cancel.check()?;
+    validate(tmp.path(), settings.format).map_err(|e| {
+        if crate::errors::error_code(&e).is_some() {
+            e
+        } else {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::ValidationFailed,
+                format!("{e:#}"),
+            ))
+        }
+    })?;
     tmp.persist_noclobber(&output)
         .context("Saving EPUB without overwriting")?;
     Ok((output, stats))
+}
+
+/// Decode a text entry to UTF-8, transcoding UTF-16 (spec-legal in EPUB).
+fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
+    let unsupported = |detail: String| {
+        anyhow::Error::new(NuflowError::new(ErrorCode::UnsupportedEncoding, detail))
+    };
+    let text = if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+        let little = bytes[0] == 0xFF;
+        let units: Vec<u16> = bytes[2..]
+            .as_chunks::<2>()
+            .0
+            .iter()
+            .map(|c| {
+                if little {
+                    u16::from_le_bytes(*c)
+                } else {
+                    u16::from_be_bytes(*c)
+                }
+            })
+            .collect();
+        String::from_utf16(&units).map_err(|_| unsupported(format!("Invalid UTF-16 in {name}")))?
+    } else {
+        String::from_utf8(bytes.to_vec())
+            .map_err(|_| unsupported(format!("Text entry is not UTF-8 or UTF-16: {name}")))?
+    };
+    // Reject declared encodings we did not actually decode as.
+    let head = &text[..text.len().min(256)];
+    if let Some(pos) = head.to_ascii_lowercase().find("encoding") {
+        let rest = &head[pos + 8..];
+        if let Some(eq) = rest.find('=') {
+            let value = rest[eq + 1..].trim_start_matches([' ', '"', '\'']);
+            let declared: String = value
+                .chars()
+                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
+                .collect();
+            let declared = declared.to_ascii_lowercase();
+            if !declared.is_empty()
+                && declared != "utf-8"
+                && declared != "utf8"
+                && !declared.starts_with("utf-16")
+            {
+                return Err(unsupported(format!(
+                    "Unsupported declared encoding '{declared}' in {name}"
+                )));
+            }
+        }
+    }
+    Ok(text)
+}
+
+fn normalize_xml_declaration(text: &str) -> String {
+    // After UTF-16 -> UTF-8 transcoding the declaration must say UTF-8.
+    let lower = text.to_ascii_lowercase();
+    if let Some(pos) = lower.find("encoding") {
+        if pos < 256 {
+            if let Some(eq_rel) = text[pos..].find('=') {
+                let after_eq = pos + eq_rel + 1;
+                let rest = &text[after_eq..];
+                let trimmed = rest.len() - rest.trim_start().len();
+                let value_start = after_eq + trimmed;
+                if let Some(quote) = text[value_start..].chars().next() {
+                    if quote == '"' || quote == '\'' {
+                        if let Some(end_rel) = text[value_start + 1..].find(quote) {
+                            let mut out = String::with_capacity(text.len());
+                            out.push_str(&text[..value_start + 1]);
+                            out.push_str("UTF-8");
+                            out.push_str(&text[value_start + 1 + end_rel..]);
+                            return out;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    text.to_owned()
+}
+
+/// NF-07 preflight: container, rootfile OPF(s), text encodings and required
+/// metadata are checked (and UTF-16 transcoded) before any image conversion.
+pub(crate) fn preflight(entries: &mut [Entry]) -> Result<()> {
+    for (name, bytes, dir) in entries.iter_mut() {
+        if *dir || !crate::resources::is_text(name) {
+            continue;
+        }
+        let text = decode_text_entry(name, bytes)?;
+        *bytes = normalize_xml_declaration(&text).into_bytes();
+    }
+    let container = entries
+        .iter()
+        .find(|(name, _, dir)| !dir && name == "META-INF/container.xml")
+        .map(|(_, bytes, _)| String::from_utf8_lossy(bytes).into_owned())
+        .ok_or_else(|| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::MissingContainer,
+                "Missing META-INF/container.xml",
+            ))
+        })?;
+    let opf_paths = validator::parse_container_rootfiles(&container).map_err(|e| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::MissingContainer,
+            format!("{e:#}"),
+        ))
+    })?;
+    for opf_path in &opf_paths {
+        let opf = entries
+            .iter()
+            .find(|(name, _, dir)| !dir && name == opf_path)
+            .map(|(_, bytes, _)| String::from_utf8_lossy(bytes).into_owned())
+            .ok_or_else(|| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::MissingOpf,
+                    format!("Missing rootfile OPF: {opf_path}"),
+                ))
+            })?;
+        let missing = validator::missing_required_metadata(&opf);
+        if !missing.is_empty() {
+            return Err(NuflowError::new(
+                ErrorCode::ValidationFailed,
+                format!(
+                    "OPF {opf_path} missing required metadata: {}",
+                    missing.join(", ")
+                ),
+            )
+            .into());
+        }
+    }
+    Ok(())
 }

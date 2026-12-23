@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Visszaállítja a Beállításokban mentett alapértelmezett szélességet és magasságot.",
     chk_remove_fonts: "Beágyazott betűtípusok törlése (ajánlott; az olvasó sajátját használja)",
     tooltip_remove_fonts: "Törli a beágyazott betűkészleteket (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-elemeket, betűtitkosítást és @font-face szabályokat.",
-    note_standard_cleanup: "Automatikus alap tisztítás: mindig eltávolítja az alt attribútumokat a HTML/XHTML <img> címkéiből, megőrizve az src, style, class, id, data-* értékeket és a szerkezetet.",
+    note_standard_cleanup: "Alapértelmezés: a jelentéssel bíró alt megmarad; csak az üres vagy fájlnévszerű törlődik. Kapcsolja be az összes törléséhez.",
 
     chk_drop_layout: "Az átrendeződést törő fixed, flex és grid CSS eltávolítása",
     tooltip_drop_layout: "Eltávolítja a fixed/absolute/sticky pozicionálást, flex/grid szabályokat, fix pixel viewportot és pre-paginated metaadatot, a szöveget és tartalomjegyzéket megőrizve.",

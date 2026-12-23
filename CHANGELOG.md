@@ -4,6 +4,16 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.10.6] - Unreleased
 
+### Audit Wave 2
+- **No silent image content loss (`NF-02`, `src/imaging.rs`, `src/types.rs`, `src/app/console.rs`):** animated GIF/WebP, multi-page TIFF, and CMYK images are detected from their bytes and preserved unchanged with a log warning (`Stats.images_preserved`/`warnings`); 16-bit and ICC-profile images convert to 8-bit sRGB only with an explicit warning.
+- **Accessible alt handling (`NF-04`, `src/html_cleanup.rs`, `src/app/options.rs`, 44 languages):** meaningful `alt` text is now preserved by default; only empty or filename-like alt is removed. A new opt-in checkbox (all 44 languages) strips all alt text.
+- **Cancellable, observable batches (`NF-05`, `src/app/worker.rs`, `src/app/mod.rs`, `src/pipeline/mod.rs`, `src/imaging.rs`):** cancel token checked between files and images, per-file progress events and `done/total` label, per-file `catch_unwind` fault isolation, and a bounded (64) worker channel; Cancel button while busy.
+- **Preflight (`NF-07`, `src/pipeline/mod.rs`):** container/rootfile OPF, required metadata, and text encodings are checked before image conversion; UTF-16 text entries are transcoded to UTF-8 (declaration normalized), other encodings are rejected early with a typed error.
+- **Validator completeness (`NF-09`, `src/pipeline/validator.rs`, `.github/workflows/ci.yml`):** fragment (`#id`) targets, required `dc:title`/`dc:identifier`/`dc:language`, and spine media-types are validated; CI gains a pinned, checksum-verified EPUBCheck 5.4.0 job on a corpus sample.
+- **Localized typed errors (`NF-10`, `src/errors.rs`, `src/i18n/extra.rs`, `src/app/worker.rs`):** pipeline/imaging failures carry stable error codes rendered as localized headlines in all 44 languages, with the English detail secondary.
+- **GUI accessibility (`NF-11`, `src/app/{mod,queue,theme,options}.rs`):** accesskit label on the queue remove button, `labelled_by` on dimension fields, minimum 24px interactive targets, minimum window size 720×560, and visible A-/A+ zoom controls plus keyboard zoom.
+- **API tightening (`NF-14`, `src/lib.rs`, `src/types.rs`):** internal modules are `pub(crate)` with curated root re-exports, magic `categories: [bool; 5]` is replaced by the named `CleanCategories` struct, and `Settings::validate()` rejects NaN/out-of-range quality, out-of-range limits, and lossless JPEG before processing.
+
 ### Fixed
 - **Case/NFC filename collisions (`NF-15`, `src/types.rs`, `src/pipeline/{mod,validator}.rs`, `src/app/mod.rs`, `src/imaging.rs`):** duplicate ZIP entries, image-conversion targets, queued-output collisions, and pre-existing output files are now compared with a case-folded, normalization-insensitive `collision_key`, so `Foo.jpg`/`foo.jpg`, `Book.epub`/`book.epub`, and NFC/NFD spellings are refused up front instead of failing late on case-insensitive macOS/Windows volumes.
 - **Reproducible, crash-safe output (`NF-16`, `src/pipeline/mod.rs`):** output ZIP entries carry normalized ZIP-epoch (1980-01-01) timestamps, so identical input and settings produce byte-identical EPUBs, and the temporary file is `sync_all`-ed before the atomic no-clobber persist.

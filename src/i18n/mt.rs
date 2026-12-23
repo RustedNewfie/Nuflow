@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Irrestawra l-wisa' u l-għoli prestabbiliti maħżuna f'Settings.",
     chk_remove_fonts: "Neħħi fonts inkorporati (rakkomandat; juża l-fonts tal-apparat)",
     tooltip_remove_fonts: "Iħassar fajls ta' fonts (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), oġġetti OPF, kodifikazzjoni ta' fonts u regoli @font-face.",
-    note_standard_cleanup: "Tindif standard awtomatiku: dejjem ineħħi attributi alt minn tags <img> f'HTML/XHTML filwaqt li jżomm src, style, class, id, data-* u l-istruttura.",
+    note_standard_cleanup: "B'mod awtomatiku jinżamm alt sinifikanti; jitneħħa biss alt vojt jew bħal isem ta' fajl. Attiva biex tneħħi kollox.",
 
     chk_drop_layout: "Neħħi CSS fixed, flex u grid li jfixkel il-fluss tal-qari",
     tooltip_drop_layout: "Ineħħi pożizzjonament fixed/absolute/sticky, regoli flex/grid, viewports fissi u metadata pre-paginated waqt li jżomm it-test u n-navigazzjoni.",

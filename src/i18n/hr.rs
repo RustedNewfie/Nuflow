@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Vrati zadanu širinu i visinu spremljenu u Postavkama.",
     chk_remove_fonts: "Ukloni ugrađene fontove (preporučeno; koristi fontove čitača)",
     tooltip_remove_fonts: "Briše ugrađene datoteke fontova (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF stavke, šifriranje fontova i @font-face pravila.",
-    note_standard_cleanup: "Automatsko standardno čišćenje: uvijek uklanja alt atribute iz <img> oznaka u HTML/XHTML datotekama čuvajući src, style, class, id, data-* i strukturu.",
+    note_standard_cleanup: "Zadano: smisleni alt se čuva; uklanja se samo prazan ili kao naziv datoteke. Uključite za uklanjanje svega.",
 
     chk_drop_layout: "Ukloni CSS rasporeda fixed, flex i grid koji ometa prijelom teksta",
     tooltip_drop_layout: "Uklanja fixed/absolute/sticky pozicioniranje, flex/grid pravila, fiksne pikselne viewporte i pre-paginated metapodatke bez diranja teksta i navigacije.",

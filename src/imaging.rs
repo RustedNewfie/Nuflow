@@ -1,4 +1,7 @@
-use crate::types::{collision_key, Entry, OutputFormat, Settings, Stats};
+use crate::{
+    errors::{ErrorCode, NuflowError},
+    types::{collision_key, CancelToken, Entry, OutputFormat, Settings, Stats},
+};
 use anyhow::{bail, Context, Result};
 use image::{
     imageops::FilterType, metadata::Orientation, DynamicImage, ExtendedColorType, ImageEncoder,
@@ -168,10 +171,14 @@ pub fn ensure_image_format_matches_extension(name: &str, bytes: &[u8]) -> Result
     let guessed =
         image::guess_format(bytes).with_context(|| format!("Detect image format of {name}"))?;
     if guessed != expected {
-        bail!(
-            "Image format mismatch: {name} has a .{} extension but contains {guessed:?} data",
-            expected.extensions_str().first().copied().unwrap_or("?")
-        );
+        return Err(NuflowError::new(
+            ErrorCode::ImageFormatMismatch,
+            format!(
+                "Image format mismatch: {name} has a .{} extension but contains {guessed:?} data",
+                expected.extensions_str().first().copied().unwrap_or("?")
+            ),
+        )
+        .into());
     }
     Ok(())
 }
@@ -318,12 +325,40 @@ pub fn convert_entries(
     settings: Settings,
     stats: &mut Stats,
 ) -> Result<HashMap<String, String>> {
+    convert_entries_cancellable(entries, names, settings, stats, &CancelToken::new())
+}
+
+pub fn convert_entries_cancellable(
+    entries: &mut [Entry],
+    names: &mut HashSet<String>,
+    settings: Settings,
+    stats: &mut Stats,
+    cancel: &CancelToken,
+) -> Result<HashMap<String, String>> {
     let mut refs = HashMap::new();
     let mut lower_names: HashSet<String> = names.iter().map(|n| collision_key(n)).collect();
 
     for (name, bytes, dir) in entries.iter_mut() {
         if *dir || !is_convertible_image(name) {
             continue;
+        }
+        cancel.check()?;
+        ensure_image_format_matches_extension(name, bytes)?;
+        // NF-02: never silently flatten animation/pages or drop CMYK.
+        let traits = detect_image_traits(name, bytes);
+        if traits.must_preserve() {
+            stats.images_preserved += 1;
+            stats.warnings.push(format!(
+                "Preserved {name} unchanged ({})",
+                traits.describe().join(", ")
+            ));
+            continue;
+        }
+        if traits.high_bit_depth || traits.icc_profile {
+            stats.warnings.push(format!(
+                "Converted {name} to 8-bit sRGB ({} not retained)",
+                traits.describe().join(", ")
+            ));
         }
         let stem = name.rsplit_once('.').map(|(s, _)| s).unwrap_or(name);
         let target = format!("{stem}.{}", settings.format.extension());
@@ -332,11 +367,19 @@ pub fn convert_entries(
         if target != *name
             && ((!same_case_fold && lower_names.contains(&target_lower)) || names.contains(&target))
         {
-            bail!("Target image already exists: {target}");
+            return Err(NuflowError::new(
+                ErrorCode::TargetExists,
+                format!("Target image already exists: {target}"),
+            )
+            .into());
         }
 
-        ensure_image_format_matches_extension(name, bytes)?;
-        let mut img = decode_image_bounded(bytes).with_context(|| format!("Decode {name}"))?;
+        let mut img = decode_image_bounded(bytes).map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::ImageDecode,
+                format!("Decode {name}: {e:#}"),
+            ))
+        })?;
         if let Some((w, h)) = settings.limits {
             if img.width() > w || img.height() > h {
                 img = img.resize(w, h, FilterType::Lanczos3);
@@ -359,4 +402,154 @@ pub fn convert_entries(
     }
 
     Ok(refs)
+}
+
+/// Content that conversion would silently lose or alter (NF-02).
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct ImageTraits {
+    pub animated: bool,
+    pub multi_page: bool,
+    pub cmyk: bool,
+    pub high_bit_depth: bool,
+    pub icc_profile: bool,
+}
+
+impl ImageTraits {
+    /// Animated/multi-page/CMYK images are preserved byte-identical.
+    pub fn must_preserve(self) -> bool {
+        self.animated || self.multi_page || self.cmyk
+    }
+    pub fn describe(self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if self.animated {
+            out.push("animated");
+        }
+        if self.multi_page {
+            out.push("multi-page");
+        }
+        if self.cmyk {
+            out.push("CMYK");
+        }
+        if self.high_bit_depth {
+            out.push("16-bit");
+        }
+        if self.icc_profile {
+            out.push("ICC profile");
+        }
+        out
+    }
+}
+
+fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
+}
+
+fn detect_gif(bytes: &[u8]) -> ImageTraits {
+    use image::AnimationDecoder;
+    let animated = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
+        .map(|d| d.into_frames().take(2).count() > 1)
+        .unwrap_or(false);
+    ImageTraits {
+        animated,
+        ..Default::default()
+    }
+}
+
+fn detect_webp(bytes: &[u8]) -> ImageTraits {
+    // VP8X feature flags: animation bit 0x02 in first flag byte (offset 20);
+    // ANIM chunk presence is the fallback signal.
+    let vp8x_anim =
+        bytes.get(12..16) == Some(b"VP8X") && bytes.get(20).is_some_and(|f| f & 0x02 != 0);
+    ImageTraits {
+        animated: vp8x_anim || contains_subslice(bytes, b"ANIM"),
+        icc_profile: contains_subslice(bytes, b"ICCP"),
+        ..Default::default()
+    }
+}
+
+fn detect_png(bytes: &[u8]) -> ImageTraits {
+    // IHDR bit depth at offset 24; iCCP chunk marks an ICC profile.
+    ImageTraits {
+        high_bit_depth: bytes.get(24).is_some_and(|d| *d > 8),
+        icc_profile: contains_subslice(bytes, b"iCCP"),
+        ..Default::default()
+    }
+}
+
+fn detect_jpeg(bytes: &[u8]) -> ImageTraits {
+    let mut traits = ImageTraits {
+        icc_profile: contains_subslice(bytes, b"ICC_PROFILE"),
+        ..Default::default()
+    };
+    let mut pos = 2usize;
+    while pos + 4 <= bytes.len() {
+        if bytes[pos] != 0xFF {
+            break;
+        }
+        let marker = bytes[pos + 1];
+        if marker == 0xDA || marker == 0xD9 {
+            break;
+        }
+        let Some(seg_len) = read_u16_endian(bytes, pos + 2, false).map(|v| v as usize) else {
+            break;
+        };
+        if seg_len < 2 || pos + 2 + seg_len > bytes.len() {
+            break;
+        }
+        // SOF0/1/2: precision byte then height/width then component count.
+        if matches!(marker, 0xC0..=0xC2) && seg_len >= 8 {
+            traits.high_bit_depth = bytes[pos + 4] > 8;
+            traits.cmyk = bytes[pos + 9] == 4;
+            break;
+        }
+        pos += 2 + seg_len;
+    }
+    traits
+}
+
+fn detect_tiff(bytes: &[u8]) -> ImageTraits {
+    let mut traits = ImageTraits::default();
+    let little = match bytes.get(0..2) {
+        Some(b"II") => true,
+        Some(b"MM") => false,
+        _ => return traits,
+    };
+    let mut ifd = read_u32_endian(bytes, 4, little).unwrap_or(0) as usize;
+    let mut pages = 0usize;
+    // Bound IFD chain walk to avoid loops on corrupt files.
+    while ifd != 0 && pages < 64 {
+        let Some(count) = read_u16_endian(bytes, ifd, little).map(|v| v as usize) else {
+            break;
+        };
+        pages += 1;
+        for i in 0..count {
+            let off = ifd + 2 + i * 12;
+            let Some(tag) = read_u16_endian(bytes, off, little) else {
+                break;
+            };
+            let value = read_u16_endian(bytes, off + 8, little).unwrap_or(0);
+            match tag {
+                258 if value > 8 => traits.high_bit_depth = true, // BitsPerSample
+                262 if value == 5 => traits.cmyk = true,          // Photometric = CMYK
+                34675 => traits.icc_profile = true,               // ICC profile tag
+                _ => {}
+            }
+        }
+        let next_off = ifd + 2 + count * 12;
+        ifd = read_u32_endian(bytes, next_off, little).unwrap_or(0) as usize;
+    }
+    traits.multi_page = pages > 1;
+    traits
+}
+
+/// Detect animation/pages/color traits from the actual bytes (NF-02).
+pub fn detect_image_traits(name: &str, bytes: &[u8]) -> ImageTraits {
+    match expected_image_format(name) {
+        Some(ImageFormat::Gif) => detect_gif(bytes),
+        Some(ImageFormat::WebP) => detect_webp(bytes),
+        Some(ImageFormat::Png) => detect_png(bytes),
+        Some(ImageFormat::Jpeg) => detect_jpeg(bytes),
+        Some(ImageFormat::Tiff) => detect_tiff(bytes),
+        _ => ImageTraits::default(),
+    }
 }

@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Återställ standardbredd och -höjd som sparats i Inställningar.",
     chk_remove_fonts: "Ta bort inbäddade teckensnitt (rekommenderas; använder läsarens egna)",
     tooltip_remove_fonts: "Tar bort teckensnittsfiler (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-poster, teckensnittskryptering och @font-face-regler.",
-    note_standard_cleanup: "Automatisk standardrensning: tar alltid bort alt-attribut från <img>-taggar i HTML/XHTML samtidigt som src, style, class, id, data-* och struktur bevaras.",
+    note_standard_cleanup: "Standard: meningsfull alt behålls; endast tom eller filnamnslik tas bort. Aktivera för att ta bort all alt.",
 
     chk_drop_layout: "Ta bort fixed-, flex- och grid-CSS som bryter omflödbar layout",
     tooltip_drop_layout: "Tar bort fixed/absolute/sticky-positionering, flex/grid-regler, fasta pixel-viewports och pre-paginated-metadata med text och navigering intakt.",

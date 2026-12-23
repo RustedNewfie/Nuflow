@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Athchóirigh an leithead agus an airde réamhshocraithe a sábháladh sna Socruithe.",
     chk_remove_fonts: "Bain clónna leabaithe (molta; úsáideann clónna an léitheora)",
     tooltip_remove_fonts: "Scriosann sé comhaid chlófhoirne (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), míreanna OPF, iontrálacha criptithe agus rialacha @font-face.",
-    note_standard_cleanup: "Glanadh caighdeánach uathoibríoch: baineann sé tréithe alt as clibeanna <img> i gcomhaid HTML/XHTML i gcónaí ach caomhnaíonn src, style, class, id, data-* agus struchtúr.",
+    note_standard_cleanup: "De réir réamhshocraithe coimeádtar alt bríoch; ní bhaintear ach alt folamh nó cosúil le hainm comhaid. Cumasaigh chun gach alt a bhaint.",
 
     chk_drop_layout: "Bain CSS fixed, flex agus grid a bhriseann athshreabhadh léitheora",
     tooltip_drop_layout: "Baineann suíomh fixed/absolute/sticky, rialacha flex/grid, viewports picteilín seasta agus meiteashonraí pre-paginated ach fágann téacs agus nascleanúint slán.",

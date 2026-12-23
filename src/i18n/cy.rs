@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Adfer y lled a'r uchder rhagosodedig a gadwyd yn Gosodiadau.",
     chk_remove_fonts: "Tynnu ffontiau mewnosodedig (argymhellir; defnyddia ffontiau'r darllenydd)",
     tooltip_remove_fonts: "Yn dileu ffeiliau ffont (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), eitemau OPF, amgryptio ffontiau a rheolau @font-face.",
-    note_standard_cleanup: "Glanhau safonol awtomatig: bob amser yn tynnu priodoleddau alt o dagiau <img> yn HTML/XHTML gan gadw src, style, class, id, data-* a strwythur.",
+    note_standard_cleanup: "Yn ddiofyn cedwir alt ystyrlon; dim ond alt gwag neu debyg i enw ffeil a dynnir. Galluogwch i dynnu'r cyfan.",
 
     chk_drop_layout: "Gollwng CSS fixed, flex a grid sy'n torri llif darllenwyr",
     tooltip_drop_layout: "Yn tynnu lleoliad fixed/absolute/sticky, rheolau flex/grid, viewports picsel sefydlog a metadata pre-paginated gan gadw testun a llywio.",

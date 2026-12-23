@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Atkurti numatytąjį plotį ir aukštį, išsaugotus Nustatymuose.",
     chk_remove_fonts: "Pašalinti įdėtuosius šriftus (rekomenduojama; naudoja skaityklės šriftus)",
     tooltip_remove_fonts: "Pašalina šriftų failus (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF įrašus, šriftų šifravimą ir @font-face taisykles.",
-    note_standard_cleanup: "Automatinis standartinis valymas: visada pašalina alt atributus iš <img> žymių HTML/XHTML failuose išsaugant src, style, class, id, data-* ir struktūrą.",
+    note_standard_cleanup: "Pagal numatytuosius prasmingas alt išsaugomas; pašalinamas tik tuščias ar failo vardo tipo. Įjunkite, kad pašalintumėte visą.",
 
     chk_drop_layout: "Pašalinti teksto laužymą trikdantį fixed, flex ir grid CSS",
     tooltip_drop_layout: "Pašalina fixed/absolute/sticky išdėstymą, flex/grid taisykles, fiksuotus pikselių viewport ir pre-paginated metaduomenis, paliekant tekstą ir turinį.",

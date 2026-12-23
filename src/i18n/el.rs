@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Επαναφορά του προεπιλεγμένου μέγιστου πλάτους και ύψους που αποθηκεύτηκε στις Ρυθμίσεις.",
     chk_remove_fonts: "Αφαίρεση ενσωματωμένων γραμματοσειρών (συνιστάται· χρήση γραμματοσειρών αναγνώστη)",
     tooltip_remove_fonts: "Διαγράφει ενσωματωμένες γραμματοσειρές (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), στοιχεία OPF, καταχωρίσεις κρυπτογράφησης μόνο γραμματοσειρών και κανόνες @font-face.",
-    note_standard_cleanup: "Αυτόματος τυπικός καθαρισμός: αφαιρεί πάντα τα γνωρίσματα alt από τις ετικέτες <img> σε αρχεία HTML/XHTML, διατηρώντας src, style, class, id, data-* και τη δομή του βιβλίου.",
+    note_standard_cleanup: "Από προεπιλογή διατηρείται το ουσιαστικό alt· αφαιρείται μόνο κενό ή σαν όνομα αρχείου. Ενεργοποιήστε για αφαίρεση όλων.",
 
     chk_drop_layout: "Αφαίρεση CSS διάταξης fixed, flex και grid που χαλάει την αναδίπλωση",
     tooltip_drop_layout: "Αφαιρεί τοποθέτηση fixed/absolute/sticky, κανόνες flex/grid, σταθερά pixel viewport και μεταδεδομένα pre-paginated διατηρώντας κείμενο και πλοήγηση.",

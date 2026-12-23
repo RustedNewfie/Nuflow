@@ -239,6 +239,7 @@ enum XmlTagEvent<'a, 'b> {
     Start(&'a BytesStart<'b>),
     Empty(&'a BytesStart<'b>),
     End(&'a [u8]),
+    Text(&'a [u8]),
 }
 
 fn handle_open_tag(
@@ -362,8 +363,11 @@ fn validate_xml_stream(
                 }
                 on_event(XmlTagEvent::End(e.local_name().as_ref()))?;
             }
-            Event::Text(e) if in_style > 0 && in_script == 0 => {
-                push_style_css_refs(name, e.as_ref(), refs);
+            Event::Text(e) => {
+                if in_style > 0 && in_script == 0 {
+                    push_style_css_refs(name, e.as_ref(), refs);
+                }
+                on_event(XmlTagEvent::Text(e.as_ref()))?;
             }
             Event::CData(e) if in_style > 0 && in_script == 0 => {
                 push_style_css_refs(name, e.as_ref(), refs);
@@ -387,7 +391,7 @@ fn validate_xml_and_collect_refs(
     validate_xml_stream(name, text, kind, refs, |_| Ok(()))
 }
 
-fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<String>> {
+pub(crate) fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<String>> {
     let mut unused_refs = Vec::new();
     let mut paths = Vec::new();
     validate_xml_stream(
@@ -430,6 +434,11 @@ struct OpfValidationState<'a> {
     spine_idrefs: Vec<String>,
     cover_meta_ids: Vec<String>,
     guide_hrefs: Vec<String>,
+    manifest_media: std::collections::HashMap<String, String>,
+    dc_title: bool,
+    dc_identifier: bool,
+    dc_language: bool,
+    current_dc: Option<&'static str>,
 }
 
 impl<'a> OpfValidationState<'a> {
@@ -449,6 +458,11 @@ impl<'a> OpfValidationState<'a> {
             spine_idrefs: Vec::new(),
             cover_meta_ids: Vec::new(),
             guide_hrefs: Vec::new(),
+            manifest_media: std::collections::HashMap::new(),
+            dc_title: false,
+            dc_identifier: false,
+            dc_language: false,
+            current_dc: None,
         }
     }
 
@@ -476,6 +490,10 @@ impl<'a> OpfValidationState<'a> {
                 .ok_or_else(|| {
                     anyhow::anyhow!("OPF manifest <item> missing id in {}", self.opf_path)
                 })?;
+            if let Some(media_type) = &media {
+                self.manifest_media
+                    .insert(item_id.clone(), media_type.clone());
+            }
             if !self.manifest_ids.insert(item_id.clone()) {
                 bail!(
                     "Duplicate manifest item id '{item_id}' in {}",
@@ -562,10 +580,28 @@ impl<'a> OpfValidationState<'a> {
     }
 
     fn finish(self) -> Result<()> {
+        // NF-09: required OPF metadata (EPUB spec: title, identifier, language).
+        for (present, name) in [
+            (self.dc_title, "dc:title"),
+            (self.dc_identifier, "dc:identifier"),
+            (self.dc_language, "dc:language"),
+        ] {
+            if !present {
+                bail!("OPF {} missing required metadata <{name}>", self.opf_path);
+            }
+        }
         if !self.spine_present || self.spine_idrefs.is_empty() {
             bail!("OPF {} has missing or empty <spine>", self.opf_path);
         }
         for idref in &self.spine_idrefs {
+            if let Some(media) = self.manifest_media.get(idref) {
+                if !matches!(media.as_str(), "application/xhtml+xml" | "image/svg+xml" | "text/html") {
+                    bail!(
+                        "OPF <spine> item '{idref}' has non-content media-type '{media}' in {}",
+                        self.opf_path
+                    );
+                }
+            }
             if !self.manifest_ids.contains(idref) {
                 bail!(
                     "OPF <spine> references missing manifest id '{idref}' in {}",
@@ -628,6 +664,9 @@ fn validate_opf(
                     }
                 }
                 b"guide" => state.in_guide = true,
+                b"title" if state.in_metadata => state.current_dc = Some("title"),
+                b"identifier" if state.in_metadata => state.current_dc = Some("identifier"),
+                b"language" if state.in_metadata => state.current_dc = Some("language"),
                 local => state.check_child_tag(local, e)?,
             },
             XmlTagEvent::Empty(e) => {
@@ -637,7 +676,19 @@ fn validate_opf(
                 }
                 state.check_child_tag(local.as_ref(), e)?;
             }
+            XmlTagEvent::Text(raw) => {
+                if let Some(dc) = state.current_dc {
+                    if !String::from_utf8_lossy(raw).trim().is_empty() {
+                        match dc {
+                            "title" => state.dc_title = true,
+                            "identifier" => state.dc_identifier = true,
+                            _ => state.dc_language = true,
+                        }
+                    }
+                }
+            }
             XmlTagEvent::End(local) => match local {
+                b"title" | b"identifier" | b"language" => state.current_dc = None,
                 b"metadata" => state.in_metadata = false,
                 b"manifest" => state.in_manifest = false,
                 b"spine" => state.in_spine = false,
@@ -728,7 +779,27 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         }
     }
 
+    // NF-09: fragment (#id) targets must exist in the target document.
+    let mut doc_ids: std::collections::HashMap<String, HashSet<String>> = Default::default();
+    for (name, text) in &text_entries {
+        if xml_doc_kind(name).is_some() {
+            doc_ids.insert(name.clone(), collect_element_ids(text));
+        }
+    }
     for (source_file, uri) in collected_refs {
+        let fragment = uri.split_once('#').map(|(_, f)| f.to_owned());
+        if uri.trim_start().starts_with('#') {
+            if let Some(fragment) = fragment.filter(|f| !f.is_empty()) {
+                let decoded = percent_decode_fragment(&fragment);
+                if !doc_ids
+                    .get(&source_file)
+                    .is_some_and(|ids| ids.contains(&decoded))
+                {
+                    bail!("Broken fragment '#{fragment}' in {source_file}: no such id");
+                }
+            }
+            continue;
+        }
         if is_external_or_non_file_uri(&uri) {
             continue;
         }
@@ -738,6 +809,86 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if !archive_files.contains(&target) {
             bail!("Broken reference '{uri}' in {source_file}: missing '{target}'");
         }
+        if let Some(fragment) = fragment.filter(|f| !f.is_empty()) {
+            if let Some(ids) = doc_ids.get(&target) {
+                let decoded = percent_decode_fragment(&fragment);
+                if !ids.contains(&decoded) {
+                    bail!("Broken fragment '#{fragment}' in {source_file}: no such id in {target}");
+                }
+            }
+        }
     }
     Ok(())
+}
+
+fn collect_element_ids(text: &str) -> HashSet<String> {
+    let mut ids = HashSet::new();
+    let mut reader = Reader::from_str(strip_utf8_bom(text));
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
+                for attr in e.attributes().flatten() {
+                    if attr.key.local_name().as_ref() == b"id" {
+                        if let Ok(v) = attr.normalized_value(XmlVersion::Implicit1_0) {
+                            ids.insert(v.into_owned());
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    ids
+}
+
+fn percent_decode_fragment(fragment: &str) -> String {
+    let bytes = fragment.as_bytes();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let Ok(v) = u8::from_str_radix(&fragment[i + 1..i + 3], 16) {
+                out.push(v);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// Required dc metadata present in an OPF document (NF-09 preflight helper).
+pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
+    let mut found = HashSet::new();
+    let mut reader = Reader::from_str(strip_utf8_bom(opf_xml));
+    let mut current: Option<&'static str> = None;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                current = match e.local_name().as_ref() {
+                    b"title" => Some("dc:title"),
+                    b"identifier" => Some("dc:identifier"),
+                    b"language" => Some("dc:language"),
+                    _ => current,
+                };
+            }
+            Ok(Event::Text(e)) => {
+                if let Some(dc) = current {
+                    if !String::from_utf8_lossy(e.as_ref()).trim().is_empty() {
+                        found.insert(dc);
+                    }
+                }
+            }
+            Ok(Event::End(_)) => current = None,
+            Ok(Event::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    ["dc:title", "dc:identifier", "dc:language"]
+        .into_iter()
+        .filter(|name| !found.contains(name))
+        .collect()
 }

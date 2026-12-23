@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Pulihkan lebar dan tinggi lalai yang disimpan dalam Tetapan.",
     chk_remove_fonts: "Buang fon terbenam (disyorkan; guna fon pembaca sendiri)",
     tooltip_remove_fonts: "Memadamkan fail fon (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), item OPF, penyulitan fon dan peraturan @font-face.",
-    note_standard_cleanup: "Pembersihan standard automatik: sentiasa membuang atribut alt daripada tag <img> dalam HTML/XHTML sambil mengekalkan src, style, class, id, data-* dan struktur.",
+    note_standard_cleanup: "Secara lalai alt bermakna dikekalkan; hanya alt kosong atau seperti nama fail dibuang. Aktifkan untuk buang semua.",
 
     chk_drop_layout: "Buang CSS fixed, flex dan grid yang mengganggu aliran teks",
     tooltip_drop_layout: "Membuang kedudukan fixed/absolute/sticky, peraturan flex/grid, viewport piksel tetap dan metadata pre-paginated sambil mengekalkan teks dan navigasi.",

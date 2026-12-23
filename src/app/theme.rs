@@ -276,7 +276,7 @@ pub(super) fn format_toggle_button(
         .fill(bg)
         .stroke(stroke)
         .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(50.0, 22.0));
+        .min_size(egui::vec2(50.0, 24.0));
     if ui.add(btn).on_hover_text(tooltip).clicked() {
         *current = target;
     }

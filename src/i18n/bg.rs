@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Възстановете максималната ширина и височина по подразбиране, запазени в Настройки.",
     chk_remove_fonts: "Премахни вградените шрифтове (препоръчително; четецът ползва своите)",
     tooltip_remove_fonts: "Изтрива вградените шрифтове (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF елементи, записи за криптиране само на шрифтове и правила @font-face.",
-    note_standard_cleanup: "Автоматично стандартно почистване: винаги премахва атрибутите alt от таговете <img> в HTML/XHTML файловете, като запазва src, style, class, id, data-* и структурата на книгата.",
+    note_standard_cleanup: "По подразбиране смисленият alt се запазва; премахва се само празен или като име на файл. Включете за премахване на всичко.",
 
     chk_drop_layout: "Премахни CSS оформление fixed, flex и grid, което нарушава преформатирането",
     tooltip_drop_layout: "Премахва позициониране fixed/absolute/sticky, правила flex/grid, фиксирани пикселни viewport-и и метаданни pre-paginated, като запазва текста и навигацията.",

@@ -19,7 +19,7 @@ fn validate_rejects_malformed_xhtml_and_invalid_utf8_while_allowing_html_void_ta
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -35,7 +35,7 @@ fn validate_rejects_malformed_xhtml_and_invalid_utf8_while_allowing_html_void_ta
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             ("OEBPS/ch1.xhtml", b"<html><body>\xFF\xFE</body></html>"),
         ],
@@ -48,7 +48,7 @@ fn validate_rejects_malformed_xhtml_and_invalid_utf8_while_allowing_html_void_ta
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.html" media-type="text/html"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.html" media-type="text/html"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.html",
@@ -71,7 +71,7 @@ fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="same" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="same" href="ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="same"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="same" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="same" href="ch2.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="same"/></spine></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
             ("OEBPS/ch2.xhtml", br#"<html><body><p>2</p></body></html>"#),
@@ -85,7 +85,7 @@ fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
         ],
@@ -98,7 +98,7 @@ fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="missing_ch"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="missing_ch"/></spine></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
         ],
@@ -111,7 +111,7 @@ fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="missing_ncx"><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="missing_ncx"><itemref idref="c1"/></spine></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
         ],
@@ -124,7 +124,7 @@ fn validate_checks_opf_manifest_ids_spine_toc_and_cover() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><metadata><meta name="cover" content="missing_cov"/></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img1" href="a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="missing_cov"/></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="img1" href="a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
             ("OEBPS/a.png", &img),
@@ -144,7 +144,7 @@ fn validate_rejects_broken_internal_links_and_ignores_comments_and_external_urls
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><metadata><meta name="cover" content="cov"/></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/><item id="cov" href="img/a.png" media-type="image/png"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="cov"/></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/><item id="cov" href="img/a.png" media-type="image/png"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/toc.ncx",
@@ -170,7 +170,7 @@ fn validate_rejects_broken_internal_links_and_ignores_comments_and_external_urls
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/styles/main.css",
@@ -190,7 +190,7 @@ fn validate_rejects_broken_internal_links_and_ignores_comments_and_external_urls
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine toc="ncx"><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/toc.ncx",
@@ -219,7 +219,7 @@ fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
         zip.start_file("META-INF/container.xml", opts).unwrap();
         zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
         zip.finish().unwrap();
     }
     assert!(validate(&compressed_mime, OutputFormat::Webp).is_err());
@@ -238,7 +238,7 @@ fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
         zip.start_file("META-INF/container.xml", opts).unwrap();
         zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
         zip.finish().unwrap();
     }
     assert!(validate(&wrong_mime, OutputFormat::Webp).is_err());
@@ -255,7 +255,7 @@ fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
         zip.write_all(b"application/epub+zip").unwrap();
         let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c" href="c.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/c.xhtml", opts).unwrap();
         zip.write_all(br#"<html><body><p>ok</p></body></html>"#)
             .unwrap();
@@ -270,7 +270,7 @@ fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine><guide><reference type="cover" href="missing_cover.xhtml"/></guide></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine><guide><reference type="cover" href="missing_cover.xhtml"/></guide></package>"#,
             ),
             ("OEBPS/ch1.xhtml", br#"<html><body><p>1</p></body></html>"#),
         ],
@@ -284,7 +284,7 @@ fn validate_rejects_bad_container_mimetype_traversal_and_broken_guide() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -301,7 +301,7 @@ fn validate_checks_svg_smil_script_bodies_and_utf8_bom() {
     let img = tiny_png(10, 20, 30, 255);
 
     let valid = tmp.path().join("valid_bom_svg_smil.epub");
-    let bom_opf = "\u{FEFF}<?xml version=\"1.0\"?><package><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"s1\" href=\"art/fig.svg\" media-type=\"image/svg+xml\"/><item id=\"m1\" href=\"mo/ch1.smil\" media-type=\"application/smil+xml\"/><item id=\"a1\" href=\"audio/ch1.mp3\" media-type=\"audio/mpeg\"/><item id=\"p1\" href=\"img/a.png\" media-type=\"image/png\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>";
+    let bom_opf = "\u{FEFF}<?xml version=\"1.0\"?><package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id=\"c1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/><item id=\"s1\" href=\"art/fig.svg\" media-type=\"image/svg+xml\"/><item id=\"m1\" href=\"mo/ch1.smil\" media-type=\"application/smil+xml\"/><item id=\"a1\" href=\"audio/ch1.mp3\" media-type=\"audio/mpeg\"/><item id=\"p1\" href=\"img/a.png\" media-type=\"image/png\"/></manifest><spine><itemref idref=\"c1\"/></spine></package>";
     let bom_ch1 = "\u{FEFF}<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><script>var s = '<img src=\"does_not_exist.png\"/>';</script><img src=\"img/a.png\"/><object data=\"art/fig.svg\"/></body></html>";
     write_custom_epub(
         &valid,
@@ -328,7 +328,7 @@ fn validate_checks_svg_smil_script_bodies_and_utf8_bom() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="m1" href="ch1.smil" media-type="application/smil+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="m1" href="ch1.smil" media-type="application/smil+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -348,7 +348,7 @@ fn validate_checks_svg_smil_script_bodies_and_utf8_bom() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -401,7 +401,7 @@ fn validate_rejects_wrong_xml_root_bad_image_mime_too_few_entries_and_unsafe_zip
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.webp" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.webp" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -494,7 +494,7 @@ fn validate_accepts_uppercase_content_opf_and_skips_revalidating_it_as_xhtml() {
     zip.start_file("META-INF/container.xml", opts).unwrap();
     zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/CONTENT.OPF" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
     zip.start_file("OEBPS/CONTENT.OPF", opts).unwrap();
-    zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+    zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
     zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
     zip.write_all(
         br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#,
@@ -525,7 +525,7 @@ fn validate_rejects_oversized_mimetype_entry() {
     zip.start_file("META-INF/container.xml", opts).unwrap();
     zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
     zip.start_file("OEBPS/package.opf", opts).unwrap();
-    zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+    zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
     zip.finish().unwrap();
 
     assert!(validate(&epub, OutputFormat::Jpeg).is_err());

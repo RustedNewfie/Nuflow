@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Berrezarri Ezarpenetan gordetako zabalera eta altuera lehenetsiak.",
     chk_remove_fonts: "Kendu kapsulatutako letra-tipoak (gomendatua; irakurlearenak erabiltzen ditu)",
     tooltip_remove_fonts: "Letra-tipo fitxategiak (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF sarrerak, zifratzeak eta @font-face arauak ezabatzen ditu.",
-    note_standard_cleanup: "Garbiketa estandar automatikoa: beti kentzen ditu alt atributuak HTML/XHTML-ko <img> etiketetatik, src, style, class, id, data-* eta egitura mantenduz.",
+    note_standard_cleanup: "Lehenetsita alt esanguratsua mantentzen da; hutsa edo fitxategi-izen antzekoa bakarrik kentzen da. Gaitu dena kentzeko.",
 
     chk_drop_layout: "Kendu testu-fluxua hausten duten fixed, flex eta grid CSS diseinuak",
     tooltip_drop_layout: "Fixed/absolute/sticky kokapena, flex/grid arauak, pixel finkoko viewport-ak eta pre-paginated metadatuak kentzen ditu testua eta aurkibidea ukitu gabe.",

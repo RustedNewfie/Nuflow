@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Restabilește lățimea și înălțimea implicite salvate în Configurări.",
     chk_remove_fonts: "Elimină fonturile înglobate (recomandat; folosește fonturile cititorului)",
     tooltip_remove_fonts: "Șterge fișierele de font (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), intrările OPF, criptarea fonturilor și regulile @font-face.",
-    note_standard_cleanup: "Curățare standard automată: elimină mereu atributele alt din etichetele <img> în HTML/XHTML păstrând src, style, class, id, data-* și structura.",
+    note_standard_cleanup: "Implicit, alt-ul semnificativ se păstrează; se elimină doar cel gol sau ca nume de fișier. Activați pentru a-l elimina pe tot.",
 
     chk_drop_layout: "Elimină CSS fixed, flex și grid care strică textul adaptiv",
     tooltip_drop_layout: "Elimină poziționarea fixed/absolute/sticky, regulile flex/grid, viewport-urile fixe și metadatele pre-paginated lăsând textul și cuprinsul intacte.",

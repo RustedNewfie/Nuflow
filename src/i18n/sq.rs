@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Rikthen gjerësinë dhe lartësinë e parazgjedhur të ruajtur te Cilësimet.",
     chk_remove_fonts: "Hiq fontet e integruara (e rekomanduar; përdor fontet e lexuesit)",
     tooltip_remove_fonts: "Fshin skedarët e fonteve (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), artikujt OPF, enkriptimin e fonteve dhe rregullat @font-face.",
-    note_standard_cleanup: "Pastrim standard automatik: heq gjithmonë atributet alt nga etiketat <img> në HTML/XHTML duke ruajtur src, style, class, id, data-* dhe strukturën.",
+    note_standard_cleanup: "Si parazgjedhje ruhet alt kuptimplotë; hiqet vetëm alt bosh ose si emër skedari. Aktivizo për të hequr gjithçka.",
 
     chk_drop_layout: "Hiq CSS fixed, flex dhe grid që prishin rrjedhën e tekstit",
     tooltip_drop_layout: "Heq pozicionimin fixed/absolute/sticky, rregullat flex/grid, viewports me pikselë fiks dhe metadata pre-paginated duke lënë tekstin dhe navigimin të paprekur.",

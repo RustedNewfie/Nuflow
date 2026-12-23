@@ -13,10 +13,16 @@ pub fn is_html_file(name: &str) -> bool {
     )
 }
 
-/// Standard cleanup: remove `alt` attributes from `<img>` elements in HTML/XHTML files
-/// while preserving `src`, `style`, `class`, `id`, and all other attributes verbatim.
+/// Remove every `alt` attribute from `<img>` elements (opt-in, NF-04).
 /// Returns `(updated_html, removed_alt_count)`.
 pub fn strip_img_alt(source: &str) -> (String, usize) {
+    clean_img_alt(source, true)
+}
+
+/// Default alt cleanup (NF-04): preserve meaningful alt text for accessibility;
+/// remove only empty or filename-like alt values. With `strip_all`, remove all.
+/// Returns `(updated_html, removed_alt_count)`.
+pub fn clean_img_alt(source: &str, strip_all: bool) -> (String, usize) {
     let bytes = source.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
@@ -73,7 +79,9 @@ pub fn strip_img_alt(source: &str) -> (String, usize) {
             let tag_start = i;
             if let Some(tag_end) = find_tag_end(source, tag_start + 4) {
                 let inner = &source[tag_start + 4..tag_end];
-                if let Some((cleaned_inner, tag_removed)) = strip_alt_from_img_inner(inner) {
+                if let Some((cleaned_inner, tag_removed)) =
+                    strip_alt_from_img_inner(inner, strip_all)
+                {
                     out.push_str(&source[last_copy..tag_start + 4]);
                     out.push_str(&cleaned_inner);
                     out.push('>');
@@ -205,7 +213,48 @@ pub(crate) fn find_tag_end(source: &str, mut pos: usize) -> Option<usize> {
     None
 }
 
-fn strip_alt_from_img_inner(inner: &str) -> Option<(String, usize)> {
+fn attr_value(full: &str) -> Option<&str> {
+    let (_, value) = full.split_once('=')?;
+    let value = value.trim();
+    Some(
+        value
+            .strip_prefix('"')
+            .and_then(|v| v.strip_suffix('"'))
+            .or_else(|| value.strip_prefix('\'').and_then(|v| v.strip_suffix('\'')))
+            .unwrap_or(value),
+    )
+}
+
+/// Empty or filename-like alt carries no accessibility information.
+fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
+    let alt = alt.trim();
+    if alt.is_empty() {
+        return true;
+    }
+    let lower = alt.to_ascii_lowercase();
+    if [
+        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg",
+    ]
+    .iter()
+    .any(|ext| lower.ends_with(ext))
+    {
+        return true;
+    }
+    if let Some(src) = src {
+        let base = src.rsplit(['/', '\\']).next().unwrap_or(src);
+        let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base);
+        let decoded_stem = stem.replace("%20", " ");
+        if alt.eq_ignore_ascii_case(base)
+            || alt.eq_ignore_ascii_case(stem)
+            || alt.eq_ignore_ascii_case(&decoded_stem)
+        {
+            return true;
+        }
+    }
+    false
+}
+
+fn strip_alt_from_img_inner(inner: &str, strip_all: bool) -> Option<(String, usize)> {
     let bytes = inner.as_bytes();
     let len = bytes.len();
     let mut pos = 0usize;
@@ -273,9 +322,17 @@ fn strip_alt_from_img_inner(inner: &str) -> Option<(String, usize)> {
         attrs.push((ws, name, full_attr));
     }
 
+    let src = attrs
+        .iter()
+        .find(|(_, name, _)| name.eq_ignore_ascii_case("src"))
+        .and_then(|(_, _, full)| attr_value(full));
+    let remove_alt = |name: &str, full: &str| {
+        name.eq_ignore_ascii_case("alt")
+            && (strip_all || is_meaningless_alt(attr_value(full).unwrap_or(""), src))
+    };
     let alt_count = attrs
         .iter()
-        .filter(|(_, name, _)| name.eq_ignore_ascii_case("alt"))
+        .filter(|(_, name, full)| remove_alt(name, full))
         .count();
     if alt_count == 0 {
         return None;
@@ -283,7 +340,7 @@ fn strip_alt_from_img_inner(inner: &str) -> Option<(String, usize)> {
 
     let kept: Vec<(&str, &str)> = attrs
         .into_iter()
-        .filter(|(_, name, _)| !name.eq_ignore_ascii_case("alt"))
+        .filter(|(_, name, full)| !remove_alt(name, full))
         .map(|(ws, _, full)| (ws, full))
         .collect();
 
@@ -332,7 +389,7 @@ fn transform_text_node(
         }
     }
     if settings.clean {
-        if settings.categories[0] {
+        if settings.categories.invisible {
             for (ch, label) in [
                 ('\u{200B}', "U+200B zero-width space"),
                 ('\u{200C}', "U+200C zero-width non-joiner"),
@@ -347,7 +404,7 @@ fn transform_text_node(
                 }
             }
         }
-        if settings.categories[1] {
+        if settings.categories.soft_hyphen {
             let ch = '\u{00AD}';
             let n = text.matches(ch).count();
             if n > 0 {
@@ -355,7 +412,7 @@ fn transform_text_node(
                 text = text.replace(ch, "");
             }
         }
-        if settings.categories[2] {
+        if settings.categories.ligatures {
             for (from, to) in [
                 ("ﬁ", "fi"),
                 ("ﬂ", "fl"),
@@ -372,7 +429,7 @@ fn transform_text_node(
                 }
             }
         }
-        if settings.categories[3] {
+        if settings.categories.repeated_spaces {
             let n = spaced.find_iter(&text).count();
             if n > 0 {
                 *counts
@@ -381,7 +438,7 @@ fn transform_text_node(
                 text = spaced.replace_all(&text, " ").into_owned();
             }
         }
-        if settings.categories[4] {
+        if settings.categories.nbsp {
             let ch = '\u{00A0}';
             let n = text.matches(ch).count();
             if n > 0 {

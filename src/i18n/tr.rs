@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Ayarlar'da kaydedilen varsayılan genişlik ve yüksekliği geri yükler.",
     chk_remove_fonts: "Gömülü yazı tiplerini kaldır (önerilir; okuyucunun kendi yazı tiplerini kullanır)",
     tooltip_remove_fonts: "Gömülü yazı tipi dosyalarını (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF öğelerini, yazı tipi şifreleme kayıtlarını ve @font-face kurallarını siler.",
-    note_standard_cleanup: "Otomatik standart temizlik: HTML/XHTML dosyalarındaki <img> etiketlerinden alt özniteliklerini her zaman kaldırır; src, style, class, id, data-* ve kitap yapısını korur.",
+    note_standard_cleanup: "Varsayılan olarak anlamlı alt korunur; yalnızca boş veya dosya adı benzeri alt kaldırılır. Tümünü kaldırmak için etkinleştirin.",
 
     chk_drop_layout: "E-okuyucu metin akışını bozan fixed, flex ve grid CSS düzenini kaldır",
     tooltip_drop_layout: "Metin ve içindekileri koruyarak fixed/absolute/sticky konumlandırmayı, flex/grid kurallarını, sabit piksel viewport'ları ve pre-paginated üstverisini kaldırır.",

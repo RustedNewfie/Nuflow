@@ -96,7 +96,7 @@ fn duplicate_image_cleanup_leaves_no_dangling_references() {
         zip.start_file("META-INF/container.xml", opts).unwrap();
         zip.write_all(br#"<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="a" href="img/a.png" media-type="image/png"/><item id="b" href="img/b.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="a" href="img/a.png" media-type="image/png"/><item id="b" href="img/b.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch.xhtml", opts).unwrap();
         zip.write_all(br#"<html><body><img src="img/b.png" alt="b.png"/></body></html>"#)
             .unwrap();
@@ -163,7 +163,7 @@ fn embedded_font_removal_and_reflow_layout_cleanup_end_to_end() {
         zip.start_file("META-INF/encryption.xml", opts).unwrap();
         zip.write_all(br#"<encryption><EncryptedData><CipherData><CipherReference URI="../OEBPS/Fonts/Book.ttf"/></CipherData></EncryptedData></encryption>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><metadata><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="css" href="book.css" media-type="text/css"/><item id="f1" href="Fonts/Book.ttf" media-type="font/ttf"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="css" href="book.css" media-type="text/css"/><item id="f1" href="Fonts/Book.ttf" media-type="font/ttf"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/book.css", opts).unwrap();
         zip.write_all(
             br#"@font-face { font-family: "BookFont"; src: url('Fonts/Book.ttf'); }
@@ -246,7 +246,7 @@ fn pipeline_rewrites_unquoted_css_url_srcset_and_svg_xlink_and_validates() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/><item id="svg" href="art/diagram.svg" media-type="image/svg+xml"/><item id="p1" href="img/bg.png" media-type="image/png"/><item id="p2" href="img/fig.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="styles/main.css" media-type="text/css"/><item id="svg" href="art/diagram.svg" media-type="image/svg+xml"/><item id="p1" href="img/bg.png" media-type="image/png"/><item id="p2" href="img/fig.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/styles/main.css",
@@ -304,7 +304,7 @@ fn pipeline_preserves_epub2_cover_id_when_duplicate_image_items_exist() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><metadata><meta name="cover" content="cov_2"/></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="cov_1" href="img/cover.png" media-type="image/png"/><item id="cov_2" href="img/cover.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="cov_2"/></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="cov_1" href="img/cover.png" media-type="image/png"/><item id="cov_2" href="img/cover.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -344,7 +344,7 @@ fn process_experimental_repair_clean_and_no_resize_limits() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/wide.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/wide.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -361,7 +361,7 @@ fn process_experimental_repair_clean_and_no_resize_limits() {
         limits: None,
         repair: true,
         clean: true,
-        categories: [true; 5],
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
         ..Default::default()
     };
     let (out_epub, stats) = process(&src_epub, settings, &out_dir).unwrap();
@@ -471,7 +471,7 @@ fn process_without_format_suffix_uses_plain_stem_and_refuses_overwrite() {
 }
 
 #[test]
-fn process_converts_animated_gif_preserving_first_frame() {
+fn process_preserves_animated_gif_unchanged() {
     // Valid 2x2 2-frame animated GIF89a: frame 0 solid red (255,0,0), frame 1 solid blue (0,0,255)
     let animated_gif: &[u8] = &[
         0x47, 0x49, 0x46, 0x38, 0x39, 0x61, 0x02, 0x00, 0x02, 0x00, 0x80, 0x00, 0x00, 0xFF, 0x00,
@@ -489,7 +489,7 @@ fn process_converts_animated_gif_preserving_first_frame() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="g1" href="img/anim.gif" media-type="image/gif"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="g1" href="img/anim.gif" media-type="image/gif"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
             ),
             (
                 "OEBPS/ch1.xhtml",
@@ -506,18 +506,18 @@ fn process_converts_animated_gif_preserving_first_frame() {
         ..Default::default()
     };
     let (out_epub, stats) = process(&src_epub, settings, &out_dir).unwrap();
-    assert_eq!(stats.images, 1);
+    // NF-02: animated GIF is preserved byte-identical, never flattened.
+    assert_eq!(stats.images, 0);
+    assert_eq!(stats.images_preserved, 1);
     assert_eq!(stats.alt_stripped, 1);
 
     let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
-    let mut png_bytes = Vec::new();
-    zip.by_name("OEBPS/img/anim.png")
+    let mut gif_bytes = Vec::new();
+    zip.by_name("OEBPS/img/anim.gif")
         .unwrap()
-        .read_to_end(&mut png_bytes)
+        .read_to_end(&mut gif_bytes)
         .unwrap();
-    let rgba = image::load_from_memory(&png_bytes).unwrap().to_rgba8();
-    assert_eq!(rgba.dimensions(), (2, 2));
-    assert_eq!(rgba.get_pixel(0, 0).0, [255, 0, 0, 255]);
+    assert_eq!(gif_bytes, animated_gif);
 }
 
 #[test]
@@ -530,7 +530,7 @@ fn process_auto_scrubs_os_artifacts_and_applies_opt_in_unused_css_cleanup() {
         &[
             (
                 "OEBPS/package.opf",
-                br#"<package><manifest>
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest>
   <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
   <item id="i1" href="img/cover.png" media-type="image/png"/>
   <item id="s1" href="styles/main.css" media-type="text/css"/>
@@ -603,7 +603,7 @@ fn process_handles_windows_crlf_opf_xhtml_css_and_windows_junk() {
             (
                 "OEBPS/package.opf",
                 b"<?xml version=\"1.0\" encoding=\"utf-8\"?>\r\n\
-<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\">\r\n\
+<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\"><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata>\r\n\
   <manifest>\r\n\
     <item id=\"ch1\" href=\"ch1.xhtml\" media-type=\"application/xhtml+xml\"/>\r\n\
     <item id=\"s1\" href=\"style.css\" media-type=\"text/css\"/>\r\n\
@@ -669,9 +669,9 @@ fn process_handles_uppercase_content_opf_end_to_end() {
     zip.start_file("META-INF/container.xml", opts).unwrap();
     zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/CONTENT.OPF" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
     zip.start_file("OEBPS/CONTENT.OPF", opts).unwrap();
-    zip.write_all(br#"<package><metadata><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/cover.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+    zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/cover.png" media-type="image/png" properties="cover-image"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
     zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-    zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/cover.png" alt="c"/></body></html>"#).unwrap();
+    zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/cover.png" alt="cover.png"/></body></html>"#).unwrap();
     zip.start_file("OEBPS/img/cover.png", opts).unwrap();
     zip.write_all(&cover).unwrap();
     zip.finish().unwrap();
@@ -720,7 +720,7 @@ fn process_rejects_high_ratio_zip_bomb_entry_and_canonical_same_path() {
         zip.start_file("META-INF/container.xml", opts).unwrap();
         zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
         zip.start_file("OEBPS/package.opf", opts).unwrap();
-        zip.write_all(br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
         zip.write_all(
             br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>Hi</p></body></html>"#,
@@ -772,7 +772,7 @@ fn process_rejects_case_and_normalization_variant_entries() {
             &[
                 (
                     "OEBPS/package.opf",
-                    br#"<package><manifest/><spine/></package>"#,
+                    br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest/><spine/></package>"#,
                 ),
                 (first, b"x"),
                 (second, b"y"),

@@ -1,4 +1,4 @@
-use nuflow_epub_optimizer::css_cleanup::{
+use nuflow_epub_optimizer::{
     drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts, remove_unused_css,
     strip_unsupported_layout_css,
 };
@@ -8,7 +8,7 @@ fn remove_embedded_fonts_strips_files_opf_encryption_and_font_face() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="f1" href="Fonts/BookFont.ttf" media-type="font/ttf"/><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/BookFont.ttf" media-type="font/ttf"/><item id="css" href="Styles/main.css" media-type="text/css"/><item id="ch" href="Text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -60,7 +60,7 @@ fn drop_unsupported_layout_removes_fixed_flex_grid_and_preserves_content_and_toc
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><metadata><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta property="rendition:layout">pre-paginated</meta></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -162,7 +162,7 @@ fn font_and_css_extension_checks_plus_noop_and_partial_encryption_and_svg() {
     let mut mixed = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="f1" href="Fonts/A.woff2" media-type="font/woff2"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/A.woff2" media-type="font/woff2"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -241,7 +241,7 @@ fn remove_embedded_fonts_handles_nested_quotes_generic_families_and_meta_inf_rel
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="f1" href="Fonts/Nested.otf" media-type="font/otf"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="main.css" media-type="text/css"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Nested.otf" media-type="font/otf"/><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="css" href="main.css" media-type="text/css"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -295,7 +295,7 @@ fn remove_unused_css_prunes_unreferenced_stylesheets_and_respects_imports_and_xm
     let mut entries = vec![
         (
             "OEBPS/package.opf".into(),
-            br#"<package><manifest>
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest>
   <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
   <item id="s_main" href="styles/main.css" media-type="text/css"/>
   <item id="s_imp" href="styles/imported.css" media-type="text/css"/>
@@ -538,7 +538,7 @@ fn fonts_and_layout_handle_css_comments_and_escaped_quotes_safely() {
     let mut font_entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="f1" href="Fonts/Tricky.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Tricky.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -581,7 +581,7 @@ fn remove_unused_css_handles_svg_style_empty_supports_and_import_cycles() {
     let mut entries = vec![
         (
             "OEBPS/package.opf".into(),
-            br#"<package><manifest>
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest>
   <item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
   <item id="g1" href="fig.svg" media-type="image/svg+xml"/>
   <item id="s_a" href="a.css" media-type="text/css"/>
@@ -669,7 +669,7 @@ fn css_cleanup_edge_cases_braces_comments_important_raw_html_and_non_utf8() {
     let mut font_entries = vec![
         (
             "OEBPS/package.opf".into(),
-            br#"<package><manifest><item id="f1" href="Fonts/TrickyFont.ttf" media-type="font/ttf"/><item id="c1" href="main.css" media-type="text/css"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/TrickyFont.ttf" media-type="font/ttf"/><item id="c1" href="main.css" media-type="text/css"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -755,7 +755,7 @@ fn attribute_regexes_ignore_hyphenated_prefixes_in_unused_and_layout() {
     let mut layout_entries = vec![
         (
             "OEBPS/package.opf".into(),
-            br#"<package><metadata><meta data-property="rendition:layout">pre-paginated</meta><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta data-property="rendition:layout">pre-paginated</meta><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#
                 .to_vec(),
             false,
         ),

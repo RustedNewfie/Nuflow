@@ -3,19 +3,26 @@ use super::console::{
     LogKind, LogLine,
 };
 use crate::{
+    errors::{error_code, ErrorCode},
     i18n, pipeline,
-    types::{Settings, Stats},
+    types::{CancelToken, Settings, Stats},
 };
 use anyhow::Result;
 use std::{
     any::Any,
-    path::PathBuf,
-    sync::mpsc::{self, Receiver, Sender},
+    path::{Path, PathBuf},
+    sync::mpsc::{self, Receiver, SyncSender},
     thread,
 };
 
 pub enum WorkerEvent {
     Log(LogLine),
+    /// Per-file progress (NF-05): `done` of `total` files finished.
+    Progress {
+        done: usize,
+        total: usize,
+        file: String,
+    },
     Done,
 }
 
@@ -25,7 +32,7 @@ pub enum BatchMode {
 }
 
 struct DoneGuard {
-    tx: Sender<WorkerEvent>,
+    tx: SyncSender<WorkerEvent>,
 }
 
 impl Drop for DoneGuard {
@@ -44,91 +51,148 @@ fn format_panic_payload(payload: &(dyn Any + Send)) -> String {
     }
 }
 
+/// Localized headline + English detail secondary (NF-10).
+pub fn format_error_localized(err: &anyhow::Error, lang: i18n::Language) -> String {
+    match error_code(err) {
+        Some(code) => format!("{} ({err:#})", lang.error_label(code)),
+        None => format!("{err:#}"),
+    }
+}
+
+fn process_one(
+    p: &Path,
+    settings: Settings,
+    mode: &BatchMode,
+    cancel: &CancelToken,
+) -> Result<(PathBuf, Option<u64>, Stats)> {
+    match mode {
+        BatchMode::Preview => {
+            let tmp = tempfile::tempdir()?;
+            let (out, stats) = pipeline::process_cancellable(p, settings, tmp.path(), cancel)?;
+            let new_bytes = out.metadata().ok().map(|m| m.len());
+            Ok((p.to_path_buf(), new_bytes, stats))
+        }
+        BatchMode::Convert(dir) => {
+            pipeline::process_cancellable(p, settings, dir, cancel).map(|(out, stats)| {
+                let new_bytes = out.metadata().ok().map(|m| m.len());
+                (out, new_bytes, stats)
+            })
+        }
+    }
+}
+
 pub fn spawn_batch_worker(
     files: Vec<PathBuf>,
     settings: Settings,
     lang: i18n::Language,
     mode: BatchMode,
 ) -> Receiver<WorkerEvent> {
+    spawn_batch_worker_cancellable(files, settings, lang, mode, CancelToken::new())
+}
+
+pub fn spawn_batch_worker_cancellable(
+    files: Vec<PathBuf>,
+    settings: Settings,
+    lang: i18n::Language,
+    mode: BatchMode,
+    cancel: CancelToken,
+) -> Receiver<WorkerEvent> {
     let tr = lang.tr();
-    let (tx, rx) = mpsc::channel();
+    // Bounded channel (NF-05): a stalled UI cannot accumulate unbounded events.
+    let (tx, rx) = mpsc::sync_channel(64);
     let total = files.len();
 
     thread::spawn(move || {
         let _done_guard = DoneGuard { tx: tx.clone() };
-        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            let mut success_count = 0usize;
-            let mut total_orig_bytes = 0u64;
-            let mut total_new_bytes = 0u64;
+        let mut success_count = 0usize;
+        let mut total_orig_bytes = 0u64;
+        let mut total_new_bytes = 0u64;
+        let mut cancelled = false;
 
-            for p in files {
-                let orig_bytes = p.metadata().ok().map(|m| m.len());
-                let outcome: Result<(PathBuf, Option<u64>, Stats)> = match &mode {
-                    BatchMode::Preview => (|| {
-                        let tmp = tempfile::tempdir()?;
-                        let (out, stats) = pipeline::process(&p, settings, tmp.path())?;
-                        let new_bytes = out.metadata().ok().map(|m| m.len());
-                        Ok((p.clone(), new_bytes, stats))
-                    })(),
-                    BatchMode::Convert(dir) => {
-                        pipeline::process(&p, settings, dir).map(|(out, stats)| {
-                            let new_bytes = out.metadata().ok().map(|m| m.len());
-                            (out, new_bytes, stats)
-                        })
+        for (index, p) in files.into_iter().enumerate() {
+            if cancel.is_cancelled() {
+                cancelled = true;
+                break;
+            }
+            let orig_bytes = p.metadata().ok().map(|m| m.len());
+            // Per-file catch_unwind (NF-05): one panic must not abort the batch.
+            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                process_one(&p, settings, &mode, &cancel)
+            }));
+            match outcome {
+                Ok(Ok((display_path, new_bytes, stats))) => {
+                    success_count += 1;
+                    if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
+                        total_orig_bytes += a;
+                        total_new_bytes += b;
                     }
-                };
-
-                match outcome {
-                    Ok((display_path, new_bytes, stats)) => {
-                        success_count += 1;
-                        if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
-                            total_orig_bytes += a;
-                            total_new_bytes += b;
-                        }
-                        for line in format_compact_log_lines_localized(
-                            &display_path,
-                            orig_bytes,
-                            new_bytes,
-                            &stats,
-                            settings.format,
-                            lang,
-                        ) {
-                            let _ = tx.send(WorkerEvent::Log(line));
-                        }
-                    }
-                    Err(e) => {
-                        let fail_label = match &mode {
-                            BatchMode::Preview => tr.log_preview_failed,
-                            BatchMode::Convert(_) => tr.log_failed,
-                        };
-                        let _ = tx.send(WorkerEvent::Log(LogLine {
-                            kind: LogKind::Error,
-                            text: format!("✗ {fail_label} {}: {e:#}", display_file_name(&p)),
-                            bold_range: None,
-                        }));
+                    for line in format_compact_log_lines_localized(
+                        &display_path,
+                        orig_bytes,
+                        new_bytes,
+                        &stats,
+                        settings.format,
+                        lang,
+                    ) {
+                        let _ = tx.send(WorkerEvent::Log(line));
                     }
                 }
+                Ok(Err(e)) => {
+                    if error_code(&e) == Some(ErrorCode::Cancelled) {
+                        cancelled = true;
+                        break;
+                    }
+                    let fail_label = match &mode {
+                        BatchMode::Preview => tr.log_preview_failed,
+                        BatchMode::Convert(_) => tr.log_failed,
+                    };
+                    let _ = tx.send(WorkerEvent::Log(LogLine {
+                        kind: LogKind::Error,
+                        text: format!(
+                            "✗ {fail_label} {}: {}",
+                            display_file_name(&p),
+                            format_error_localized(&e, lang)
+                        ),
+                        bold_range: None,
+                    }));
+                }
+                Err(payload) => {
+                    let reason = format_panic_payload(payload.as_ref());
+                    let _ = tx.send(WorkerEvent::Log(LogLine {
+                        kind: LogKind::Error,
+                        text: format!(
+                            "✗ {} {}: {} (internal error: {reason})",
+                            tr.log_failed,
+                            display_file_name(&p),
+                            lang.error_label(ErrorCode::Internal)
+                        ),
+                        bold_range: None,
+                    }));
+                }
             }
+            let _ = tx.send(WorkerEvent::Progress {
+                done: index + 1,
+                total,
+                file: display_file_name(&p),
+            });
+        }
 
-            if total > 0 {
-                let summary_line = format_summary_log_line_localized(
-                    success_count,
-                    total,
-                    total_orig_bytes,
-                    total_new_bytes,
-                    lang,
-                );
-                let _ = tx.send(WorkerEvent::Log(summary_line));
-            }
-        }));
-
-        if let Err(payload) = result {
-            let reason = format_panic_payload(payload.as_ref());
+        if cancelled {
             let _ = tx.send(WorkerEvent::Log(LogLine {
                 kind: LogKind::Error,
-                text: format!("✗ {} (internal error: {reason})", tr.log_failed),
+                text: format!("✗ {}", lang.log_cancelled()),
                 bold_range: None,
             }));
+        }
+        if total > 0 {
+            let summary_line = format_summary_log_line_localized(
+                success_count,
+                total,
+                total_orig_bytes,
+                total_new_bytes,
+                lang,
+            );
+            let _ = tx.send(WorkerEvent::Log(summary_line));
         }
     });
 

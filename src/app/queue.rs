@@ -116,12 +116,19 @@ impl App {
                                             .fill(queue_bg)
                                             .stroke(egui::Stroke::new(1.0_f32, queue_ink))
                                             .corner_radius(egui::CornerRadius::ZERO)
-                                            .min_size(egui::vec2(20.0, 20.0));
-                                            if ui
+                                            .min_size(egui::vec2(24.0, 24.0));
+                                            let remove_resp = ui
                                                 .add_enabled(!self.busy, btn)
-                                                .on_hover_text(tr.tooltip_remove_queue)
-                                                .clicked()
-                                            {
+                                                .on_hover_text(tr.tooltip_remove_queue);
+                                            // NF-11: accesskit label for the icon-only button.
+                                            remove_resp.widget_info(|| {
+                                                egui::WidgetInfo::labeled(
+                                                    egui::Role::Button,
+                                                    true,
+                                                    tr.tooltip_remove_queue,
+                                                )
+                                            });
+                                            if remove_resp.clicked() {
                                                 remove_idx = Some(idx);
                                             }
                                             ui.with_layout(

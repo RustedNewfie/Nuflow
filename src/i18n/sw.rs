@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Rejesha upana na urefu chaguo-msingi wa juu uliohifadhiwa katika Mipangilio.",
     chk_remove_fonts: "Ondoa fonti zilizopachikwa (inapendekezwa; hutumia fonti za ndani za kisomaji)",
     tooltip_remove_fonts: "Hufuta fonti zilizofungwa (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), vipengee vya OPF, maingizo ya usimbaji fiche wa fonti pekee, na sheria za @font-face.",
-    note_standard_cleanup: "Usafishaji wa kiotomatiki wa kawaida: huondoa sifa za alt kutoka kwa lebo za <img> katika faili za HTML/XHTML huku ukihifadhi src, style, class, id, data-*, na muundo wa kitabu.",
+    note_standard_cleanup: "Kwa chaguo-msingi alt yenye maana hubaki; huondolewa tupu au inayofanana na jina la faili pekee. Washa kuondoa yote.",
 
     chk_drop_layout: "Ondoa CSS ya mpangilio wa fixed, flex, na grid inayovunja mpangilio wa kisomaji",
     tooltip_drop_layout: "Huondoa nafasi za fixed/absolute/sticky, sheria za flex/grid, viewport za pikseli zisizobadilika, na metadata ya pre-paginated huku ikihifadhi maandishi na urambazaji.",

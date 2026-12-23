@@ -106,6 +106,13 @@ pub fn format_compact_log_lines_localized(
     if s.unused > 0 {
         parts.push(format!("{} {}", s.unused, tr.log_unused_removed));
     }
+    if s.images_preserved > 0 {
+        parts.push(format!(
+            "{} {}",
+            s.images_preserved,
+            lang.log_images_preserved()
+        ));
+    }
     if s.grayscale > 0 {
         parts.push(format!("{} {}", s.grayscale, tr.log_grayscale));
     }
@@ -123,6 +130,13 @@ pub fn format_compact_log_lines_localized(
         bold_range,
     }];
 
+    for warning in &s.warnings {
+        lines.push(LogLine {
+            kind: LogKind::Info,
+            text: format!("  ⚠ {warning}"),
+            bold_range: None,
+        });
+    }
     if !s.details.is_empty() {
         let details = s
             .details

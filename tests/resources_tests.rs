@@ -1,9 +1,6 @@
 use nuflow_epub_optimizer::{
-    resources::{
-        is_os_artifact, optimize, reconcile_manifest, relative, remove_opf_items,
-        remove_os_artifacts, resolve, rewrite,
-    },
-    types::OutputFormat,
+    is_os_artifact, optimize, reconcile_manifest, relative, remove_opf_items, remove_os_artifacts,
+    resolve, rewrite, types::OutputFormat,
 };
 use std::collections::{HashMap, HashSet};
 
@@ -102,7 +99,7 @@ fn duplicate_rewrites_and_removes_exact_manifest_item_and_all_refs() {
     let mut e = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="i1" href="images/a.webp" media-type="image/webp"/><item id="i2" href="other/b.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="i1" href="images/a.webp" media-type="image/webp"/><item id="i2" href="other/b.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -138,7 +135,7 @@ fn unused_preserves_epub3_cover_epub2_meta_cover_and_guide_cover() {
         (
             "OPS/package.opf".into(),
             br#"<package>
-  <metadata><meta name="cover" content="legacy_cov"/></metadata>
+  <metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="legacy_cov"/></metadata>
   <manifest>
     <item id="u1" href="images/used.webp"/>
     <item id="u2" href="images/unused.webp"/>
@@ -176,7 +173,7 @@ fn missing_and_duplicate_webp_manifest_items() {
     let mut e = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="a" href="images/a.webp" media-type="image/jpeg"/><item id="b" href="images/a.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="a" href="images/a.webp" media-type="image/jpeg"/><item id="b" href="images/a.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
             false,
         ),
         ("OPS/images/a.webp".into(), vec![1], false),
@@ -200,7 +197,7 @@ fn reconcile_manifest_jpeg_and_png_mime_types_and_polish_paths() {
             (
                 "OPS/package.opf".into(),
                 format!(
-                    r#"<package><manifest><item id="a" href="Obrazy/ok%C5%82adka.{ext}" media-type="image/gif"/><item id="dup" href="Obrazy/ok%C5%82adka.{ext}" media-type="{mime}"/><item id="stale" href="Obrazy/deleted.{ext}" media-type="{mime}"/></manifest></package>"#
+                    r#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="a" href="Obrazy/ok%C5%82adka.{ext}" media-type="image/gif"/><item id="dup" href="Obrazy/ok%C5%82adka.{ext}" media-type="{mime}"/><item id="stale" href="Obrazy/deleted.{ext}" media-type="{mime}"/></manifest></package>"#
                 )
                 .into_bytes(),
                 false,
@@ -256,7 +253,7 @@ fn rewrites_and_protects_unquoted_css_url_import_srcset_and_svg_xlink() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="styles/main.css" media-type="text/css"/><item id="i1" href="images/bg.webp" media-type="image/webp"/><item id="i2" href="images/dead.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="text/ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="styles/main.css" media-type="text/css"/><item id="i1" href="images/bg.webp" media-type="image/webp"/><item id="i2" href="images/dead.webp" media-type="image/webp"/></manifest></package>"#.to_vec(),
             false,
         ),
         (
@@ -283,7 +280,7 @@ fn reconcile_manifest_keeps_cover_referenced_duplicate_id() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><metadata><meta name="cover" content="cov_2"/></metadata><manifest><item id="cov_1" href="images/cover.webp" media-type="image/jpeg"/><item id="cov_2" href="images/cover.webp" media-type="image/jpeg"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="cov_2"/></metadata><manifest><item id="cov_1" href="images/cover.webp" media-type="image/jpeg"/><item id="cov_2" href="images/cover.webp" media-type="image/jpeg"/></manifest></package>"#.to_vec(),
             false,
         ),
         ("OPS/images/cover.webp".into(), vec![7, 8], false),
@@ -364,7 +361,7 @@ fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undecl
     let mut with_script = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/><item id="u1" href="img/unused.webp"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/><item id="u1" href="img/unused.webp"/></manifest></package>"#.to_vec(),
             false,
         ),
         ("OPS/ch.xhtml".into(), br#"<html><img src="img/a.webp"/></html>"#.to_vec(), false),
@@ -384,7 +381,7 @@ fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undecl
     let mut bad_cover_meta = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><metadata><meta name="cover" content="missing"/></metadata><manifest><item id="u1" href="img/orphan.webp"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><meta name="cover" content="missing"/></metadata><manifest><item id="u1" href="img/orphan.webp"/></manifest></package>"#.to_vec(),
             false,
         ),
         ("OPS/img/orphan.webp".into(), vec![3, 4], false),
@@ -399,7 +396,7 @@ fn optimize_fails_closed_on_scripts_unresolved_cover_and_protects_nav_and_undecl
     let mut protected_book = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest>
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest>
   <item id="nav" href="images/nav_icon.webp" properties="nav"/>
   <item id="cov_name" href="images/my_cover_alt.webp"/>
   <item id="dead" href="images/orphan.webp"/>
@@ -440,12 +437,12 @@ fn reconcile_manifest_multi_rendition_toc_preference_and_id_collision_avoidance(
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="img_added_0" href="images/existing.webp" media-type="image/webp"></item><item id="ncx_1" href="images/toc.webp" media-type="image/png"/><item id="ncx_2" href="images/toc.webp" media-type="image/png"/></manifest><spine toc="ncx_2"/></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="img_added_0" href="images/existing.webp" media-type="image/webp"></item><item id="ncx_1" href="images/toc.webp" media-type="image/png"/><item id="ncx_2" href="images/toc.webp" media-type="image/png"/></manifest><spine toc="ncx_2"/></package>"#.to_vec(),
             false,
         ),
         (
             "OPS/alt.opf".into(),
-            br#"<package><manifest><item id="a_cov" href="images/existing.webp" media-type="image/webp"/></manifest><spine/></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="a_cov" href="images/existing.webp" media-type="image/webp"/></manifest><spine/></package>"#.to_vec(),
             false,
         ),
         ("OPS/images/existing.webp".into(), vec![1], false),
@@ -507,7 +504,7 @@ fn remove_os_artifacts_scrubs_entries_and_stray_opf_manifest_items() {
     let mut entries = vec![
         (
             "OEBPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="junk1" href="images/._cover.png" media-type="image/png"/><item id="junk2" href="../__MACOSX/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="junk1" href="images/._cover.png" media-type="image/png"/><item id="junk2" href="../__MACOSX/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#.to_vec(),
             false,
         ),
         ("OEBPS/ch1.xhtml".into(), br#"<html><p>Ok</p></html>"#.to_vec(), false),
@@ -570,7 +567,7 @@ fn resources_handles_uppercase_opf_and_skips_xml_comments() {
     let mut entries = vec![
         (
             "OEBPS/CONTENT.OPF".into(),
-            br#"<package><metadata><!-- <meta name="cover" content="missing_cov"/> --></metadata><manifest><!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> --><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i_live" href="img/live.webp" media-type="image/webp"/><item id="i_dead" href="img/dead.webp" media-type="image/webp"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language><!-- <meta name="cover" content="missing_cov"/> --></metadata><manifest><!-- <item id="old" href="img/dead.webp" media-type="image/webp"/> --><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i_live" href="img/live.webp" media-type="image/webp"/><item id="i_dead" href="img/dead.webp" media-type="image/webp"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -607,7 +604,7 @@ fn reconcile_manifest_drops_image_item_colliding_with_later_non_image_id() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="dup" href="images/pic.webp" media-type="image/jpeg"/><item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="dup" href="images/pic.webp" media-type="image/jpeg"/><item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -634,7 +631,7 @@ fn opf_entity_decoding_and_manifest_close_tag_variants() {
     let mut entries = vec![
         (
             "OEBPS/content.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="amp" href="img/a&amp;b.webp" media-type="image/webp" properties="cover-image"/><item id="num" href="img/x&#38;y.webp" media-type="image/webp"/><!-- </manifest> --></manifest ></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="amp" href="img/a&amp;b.webp" media-type="image/webp" properties="cover-image"/><item id="num" href="img/x&#38;y.webp" media-type="image/webp"/><!-- </manifest> --></manifest ></package>"#
                 .to_vec(),
             false,
         ),
@@ -688,7 +685,7 @@ fn optimize_dedup_handles_multiple_identical_and_distinct_images() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i1" href="img/a.webp" media-type="image/webp"/><item id="i2" href="img/b.webp" media-type="image/webp"/><item id="i3" href="img/c.webp" media-type="image/webp"/><item id="i4" href="img/d.webp" media-type="image/webp"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="i1" href="img/a.webp" media-type="image/webp"/><item id="i2" href="img/b.webp" media-type="image/webp"/><item id="i3" href="img/c.webp" media-type="image/webp"/><item id="i4" href="img/d.webp" media-type="image/webp"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -723,7 +720,7 @@ fn optimize_does_not_rewrite_refs_when_uncertain_or_protected_duplicate() {
     let mut with_js = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -747,7 +744,7 @@ fn optimize_does_not_rewrite_refs_when_uncertain_or_protected_duplicate() {
     let mut with_bad_utf8 = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="c2" href="bad.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch.xhtml"/><item id="c2" href="bad.xhtml"/><item id="i1" href="img/a.webp"/><item id="i2" href="img/b.webp"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -771,7 +768,7 @@ fn optimize_does_not_rewrite_refs_when_uncertain_or_protected_duplicate() {
     let mut with_protected = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="cov" href="img/cover.webp" properties="cover-image"/><item id="i3" href="img/z.webp"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch.xhtml"/><item id="i1" href="img/a.webp"/><item id="cov" href="img/cover.webp" properties="cover-image"/><item id="i3" href="img/z.webp"/></manifest></package>"#
                 .to_vec(),
             false,
         ),
@@ -813,7 +810,7 @@ fn attribute_regexes_ignore_hyphenated_prefixes_in_rewrite_and_reconcile() {
     let mut entries = vec![
         (
             "OPS/package.opf".into(),
-            br#"<package><manifest><item data-id="dup" id="img1" data-media-type="text/plain" href="img/a.webp" media-type="image/jpeg"/><item id="dup" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
+            br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item data-id="dup" id="img1" data-media-type="text/plain" href="img/a.webp" media-type="image/jpeg"/><item id="dup" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
                 .to_vec(),
             false,
         ),

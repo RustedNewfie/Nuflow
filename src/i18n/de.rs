@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Die in den Einstellungen gespeicherte Standardbreite und -höhe wiederherstellen.",
     chk_remove_fonts: "Eingebettete Schriften entfernen (empfohlen; nutzt E-Reader-Schriften)",
     tooltip_remove_fonts: "Entfernt eingebettete Schriftdateien (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), OPF-Einträge, Schriftverschlüsselung und @font-face-Regeln.",
-    note_standard_cleanup: "Automatische Standardbereinigung: Entfernt stets alt-Attribute aus <img>-Tags in HTML/XHTML, während src, style, class, id, data-* und Struktur erhalten bleiben.",
+    note_standard_cleanup: "Standardmäßig bleibt sinnvoller Alt-Text erhalten; nur leerer oder dateinamenartiger wird entfernt. Aktivieren, um alles zu entfernen.",
 
     chk_drop_layout: "Fixed-, Flex- und Grid-CSS entfernen, das Umbruch auf E-Readern stört",
     tooltip_drop_layout: "Entfernt fixed/absolute/sticky-Positionierung, Flex/Grid-Regeln, feste Pixel-Viewports und Pre-Paginated-Metadaten bei unverändertem Text und Inhaltsverzeichnis.",

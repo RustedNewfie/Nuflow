@@ -33,7 +33,7 @@ pub const TR: Translations = Translations {
     tooltip_use_default: "Przywróć domyślną szerokość i wysokość zapisaną w Ustawieniach.",
     chk_remove_fonts: "Usuń osadzone czcionki (zalecane; czytnik użyje własnych)",
     tooltip_remove_fonts: "Usuwa osadzone pliki czcionek (.ttf, .otf, .woff, .woff2, .eot, .ttc, .dfont), wpisy OPF, wpisy szyfrowania czcionek i reguły @font-face.",
-    note_standard_cleanup: "Automatyczne standardowe czyszczenie: zawsze usuwa atrybuty alt ze znaczników <img> w plikach HTML/XHTML, zachowując src, style, class, id, data-* i strukturę książki.",
+    note_standard_cleanup: "Domyślnie znaczący alt jest zachowywany; usuwany jest tylko pusty lub podobny do nazwy pliku. Włącz, aby usunąć cały alt.",
 
     chk_drop_layout: "Usuń CSS układu fixed, flex i grid psujący zawijanie tekstu",
     tooltip_drop_layout: "Usuwa pozycjonowanie fixed/absolute/sticky, reguły flex/grid, stałe pikselowe viewporty i metadane pre-paginated, zachowując tekst i nawigację.",
