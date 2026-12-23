@@ -595,7 +595,10 @@ impl<'a> OpfValidationState<'a> {
         }
         for idref in &self.spine_idrefs {
             if let Some(media) = self.manifest_media.get(idref) {
-                if !matches!(media.as_str(), "application/xhtml+xml" | "image/svg+xml" | "text/html") {
+                if !matches!(
+                    media.as_str(),
+                    "application/xhtml+xml" | "image/svg+xml" | "text/html"
+                ) {
                     bail!(
                         "OPF <spine> item '{idref}' has non-content media-type '{media}' in {}",
                         self.opf_path
