@@ -2,6 +2,11 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.6] - Unreleased
+
+### Changed
+- Version bump to `0.10.6` (`CFBundleVersion` `33`) after unreleased `0.10.5`, synchronized across `Cargo.toml`, `Cargo.lock`, `package.json`, `package-lock.json`, `scripts/build-universal.sh`, `installer/windows/nuflow.iss`, `assets/dmg_background.png` (`E-Ink Edition for macOS · v0.10.6`), all 4 `.md` files, and `.preview/` (`nuflow-epub-optimizer-v0.10.6-src.zip`).
+
 ## [0.10.5] - Unreleased
 
 ### Fixed
