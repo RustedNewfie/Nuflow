@@ -1,112 +1,210 @@
 import { useMemo, useState } from 'react';
-import { Check, Copy, FolderCode } from 'lucide-react';
+import { Check, Copy, FolderCode, Search, X } from 'lucide-react';
 import { RUST_FILES, RustFileEntry } from '../lib/rustArchive';
 
-export function SourceExplorerView() {
+type GroupFilter = 'All' | RustFileEntry['group'];
+
+interface SourceExplorerViewProps {
+  onNotify: (msg: string) => void;
+}
+
+export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
   const [selectedRustFile, setSelectedRustFile] = useState<string>('src/app/mod.rs');
+  const [groupFilter, setGroupFilter] = useState<GroupFilter>('All');
+  const [query, setQuery] = useState<string>('');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
 
+  const filteredFiles = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    return RUST_FILES.filter((f) => {
+      if (groupFilter !== 'All' && f.group !== groupFilter) return false;
+      if (!q) return true;
+      return f.path.toLowerCase().includes(q) || f.summary.toLowerCase().includes(q);
+    });
+  }, [groupFilter, query]);
+
   const currentRustFile = useMemo(
-    () => RUST_FILES.find((f) => f.path === selectedRustFile) ?? RUST_FILES[0],
-    [selectedRustFile],
+    () =>
+      RUST_FILES.find((f) => f.path === selectedRustFile) ??
+      filteredFiles[0] ??
+      RUST_FILES[0],
+    [selectedRustFile, filteredFiles],
   );
 
-  const groups: Array<RustFileEntry['group']> = [
-    'Rust Modules',
-    'Standalone Tests',
-    'Manifest & Docs',
-  ];
+  const lineCount = useMemo(
+    () => currentRustFile.content.split('\n').length,
+    [currentRustFile],
+  );
+
+  const visibleGroups: Array<RustFileEntry['group']> =
+    groupFilter === 'All'
+      ? ['Rust Modules', 'Standalone Tests', 'Manifest & Docs']
+      : [groupFilter];
 
   const handleCopyFile = async (entry: RustFileEntry) => {
     await navigator.clipboard.writeText(entry.content);
     setCopiedPath(entry.path);
+    onNotify(`Copied ${entry.path} (${entry.content.length.toLocaleString()} chars)`);
     window.setTimeout(() => setCopiedPath((p) => (p === entry.path ? null : p)), 1600);
   };
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-      <aside className="lg:col-span-4 bg-white border border-slate-200 rounded-xl p-5 space-y-4">
-        <div className="flex items-center gap-2">
-          <FolderCode className="w-4 h-4 text-slate-600" />
-          <h2 className="text-sm font-semibold text-slate-900">Nuflow - EPUB Optimizer v0.10.7</h2>
-        </div>
-        <p className="text-xs text-slate-600">
-          Clean root Rust workspace across <span className="font-mono">src/</span> and standalone
-          suites in <span className="font-mono">tests/</span>, with bundled{' '}
-          <span className="font-mono">assets/BitterPro-Bold.ttf</span>,{' '}
-          <span className="font-mono">assets/BitterPro-Regular.ttf</span>,{' '}
-          <span className="font-mono">assets/DejaVuSans.ttf</span>,{' '}
-          <span className="font-mono">assets/icons/</span> (Lucide Icons), macOS, Windows &amp; Linux app icons,{' '}
-          <span className="font-mono">scripts/build-universal.sh</span>,{' '}
-          <span className="font-mono">scripts/build-windows.ps1</span>, and{' '}
-          <span className="font-mono">scripts/build-linux.sh</span>.
-        </p>
-
-        {groups.map((groupName) => (
-          <div key={groupName} className="space-y-1.5">
-            <p className="text-xs font-semibold text-slate-500">{groupName}</p>
-            <div className="divide-y divide-slate-100 border border-slate-200 rounded-lg overflow-hidden">
-              {RUST_FILES.filter((f) => f.group === groupName).map((file) => (
-                <button
-                  key={file.path}
-                  type="button"
-                  onClick={() => setSelectedRustFile(file.path)}
-                  className={`w-full text-left px-3.5 py-2.5 transition-colors cursor-pointer ${
-                    selectedRustFile === file.path
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white text-slate-800 hover:bg-slate-50'
-                  }`}
-                >
-                  <p className="text-xs font-mono font-medium truncate">{file.path}</p>
-                  <p
-                    className={`text-xs mt-0.5 line-clamp-2 ${
-                      selectedRustFile === file.path ? 'text-slate-300' : 'text-slate-500'
-                    }`}
-                  >
-                    {file.summary}
-                  </p>
-                </button>
-              ))}
-            </div>
+      <aside className="lg:col-span-4 bg-white border border-neutral-200 p-5 space-y-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            <FolderCode className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
+            <h2 className="font-eink text-sm font-bold text-[#111111] truncate">
+              Workspace Archive · v0.10.7
+            </h2>
           </div>
-        ))}
-
-        <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-600 space-y-1">
-          <p className="font-semibold text-slate-800">Verify on macOS</p>
-          <p className="font-mono text-[11px] leading-relaxed">
-            cargo fmt --check &amp;&amp; cargo test &amp;&amp; cargo clippy --all-targets -- -D
-            warnings
-          </p>
+          <span className="text-xs font-mono text-neutral-500 tabular-nums shrink-0">
+            {filteredFiles.length}/{RUST_FILES.length}
+          </span>
         </div>
+
+        <div className="relative">
+          <Search
+            className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+            aria-hidden="true"
+          />
+          <input
+            type="text"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Filter file path or module…"
+            aria-label="Filter workspace source files"
+            className="w-full pl-8 pr-8 py-1.5 text-xs border border-neutral-300 bg-white text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:outline-none"
+          />
+          {query && (
+            <button
+              type="button"
+              onClick={() => setQuery('')}
+              aria-label="Clear search"
+              className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        <div className="flex flex-wrap gap-1 border border-neutral-200 bg-neutral-50 p-1" role="group" aria-label="Filter file groups">
+          {(['All', 'Rust Modules', 'Standalone Tests', 'Manifest & Docs'] as const).map(
+            (group) => (
+              <button
+                key={group}
+                type="button"
+                onClick={() => setGroupFilter(group)}
+                className={`px-2 py-1 text-[11px] font-medium cursor-pointer ui-press ${
+                  groupFilter === group
+                    ? 'bg-[#111111] text-white'
+                    : 'text-neutral-600 hover:text-black'
+                }`}
+              >
+                {group === 'Standalone Tests'
+                  ? 'Tests'
+                  : group === 'Manifest & Docs'
+                    ? 'Docs & CI'
+                    : group === 'Rust Modules'
+                      ? 'Rust'
+                      : 'All'}
+              </button>
+            ),
+          )}
+        </div>
+
+        {filteredFiles.length === 0 ? (
+          <div className="py-8 text-center space-y-2 border border-dashed border-neutral-300 px-3">
+            <p className="text-xs text-neutral-600">No files match &ldquo;{query}&rdquo;.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setGroupFilter('All');
+              }}
+              className="px-3 py-1 text-xs font-semibold border border-[#111111] text-[#111111] hover:bg-neutral-100 cursor-pointer ui-press"
+            >
+              Reset filter
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4 max-h-[600px] overflow-y-auto pr-1">
+            {visibleGroups.map((groupName) => {
+              const items = filteredFiles.filter((f) => f.group === groupName);
+              if (items.length === 0) return null;
+              return (
+                <div key={groupName} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between text-[11px] font-semibold text-neutral-500">
+                    <span>{groupName}</span>
+                    <span className="font-mono tabular-nums">{items.length}</span>
+                  </div>
+                  <div className="divide-y divide-neutral-200 border border-neutral-200">
+                    {items.map((file) => {
+                      const active = currentRustFile.path === file.path;
+                      return (
+                        <button
+                          key={file.path}
+                          type="button"
+                          onClick={() => setSelectedRustFile(file.path)}
+                          className={`w-full text-left px-3 py-2 transition-colors cursor-pointer ${
+                            active
+                              ? 'bg-[#111111] text-white'
+                              : 'bg-white text-[#111111] hover:bg-neutral-50'
+                          }`}
+                        >
+                          <p className="text-xs font-mono font-medium truncate">{file.path}</p>
+                          <p
+                            className={`text-[11px] mt-0.5 line-clamp-2 leading-snug ${
+                              active ? 'text-neutral-300' : 'text-neutral-500'
+                            }`}
+                          >
+                            {file.summary}
+                          </p>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </aside>
 
-      <section className="lg:col-span-8 bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between gap-4">
+      <section className="lg:col-span-8 bg-white border border-neutral-200">
+        <div className="px-5 py-3.5 border-b border-neutral-200 flex items-center justify-between gap-4">
           <div className="min-w-0">
-            <p className="text-sm font-mono font-semibold text-slate-900 truncate">
-              {currentRustFile.path}
+            <div className="flex items-baseline gap-2.5">
+              <p className="text-sm font-mono font-semibold text-[#111111] truncate">
+                {currentRustFile.path}
+              </p>
+              <span className="text-xs font-mono text-neutral-500 shrink-0 tabular-nums">
+                {lineCount} lines
+              </span>
+            </div>
+            <p className="text-xs text-neutral-600 mt-0.5 leading-snug">
+              {currentRustFile.summary}
             </p>
-            <p className="text-xs text-slate-500 mt-0.5">{currentRustFile.summary}</p>
           </div>
           <button
             type="button"
             onClick={() => handleCopyFile(currentRustFile)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 bg-slate-100 hover:bg-slate-200 rounded-md whitespace-nowrap shrink-0 cursor-pointer"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#111111] border border-neutral-300 hover:border-[#111111] hover:bg-neutral-50 whitespace-nowrap shrink-0 cursor-pointer ui-press"
           >
             {copiedPath === currentRustFile.path ? (
               <>
-                <Check className="w-3.5 h-3.5 text-emerald-600" />
+                <Check className="w-3.5 h-3.5 text-[#15803D] animate-check-pop" aria-hidden="true" />
                 <span>Copied</span>
               </>
             ) : (
               <>
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
                 <span>Copy file</span>
               </>
             )}
           </button>
         </div>
-        <pre className="p-5 text-xs font-mono leading-relaxed text-slate-800 overflow-x-auto max-h-[700px] overflow-y-auto bg-slate-50/50">
+        <pre className="p-5 text-xs font-mono leading-relaxed text-[#111111] overflow-x-auto max-h-[720px] overflow-y-auto bg-[#FAFAF9]">
           <code>{currentRustFile.content}</code>
         </pre>
       </section>

@@ -236,7 +236,7 @@ When enabled, you can toggle any combination of 5 text cleanup categories (conte
 
 ## 10. Settings, Appearance, Languages & Persistent Defaults
 
-Open **Settings** from the **Settings** button in the top-right corner of the main window or via the macOS application menu (**Nuflow - EPUB Optimizer → Settings…**), or open **About** to view the app version, Lucide Icons license attribution, clickable author links, and red heart signature across all 44 languages.
+Open **Settings** from the **Settings** button in the top-right corner of the main window or via the macOS application menu (**Nuflow - EPUB Optimizer → Settings…**), or open **About** to view the app version, Lucide Icons license attribution, clickable author links, and red heart signature across all 44 languages. You can also test themes, all 44 UI languages, optimization options, and all 22 E-Ink hardware resolution presets live in the repository's interactive `.preview/` web workbench.
 
 ### E-Ink Appearance & Themes
 Nuflow features a dedicated monochrome E-Ink aesthetic with crisp 1px borders, zero rounding, and high contrast. You can choose between two themes in the **Appearance & Theme** section:

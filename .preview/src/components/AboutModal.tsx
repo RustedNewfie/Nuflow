@@ -1,3 +1,4 @@
+import { useEffect } from 'react';
 import { X, ExternalLink, Mail } from 'lucide-react';
 import appIcon from '../../../assets/icon.png';
 
@@ -7,77 +8,112 @@ interface AboutModalProps {
 }
 
 export function AboutModal({ open, onClose }: AboutModalProps) {
+  useEffect(() => {
+    if (!open) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-xs flex items-center justify-center p-4">
-      <div className="bg-white border border-slate-200 rounded-2xl shadow-xl max-w-md w-full overflow-hidden">
-        <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
-          <h2 className="text-base font-bold text-slate-900">About Nuflow - EPUB Optimizer</h2>
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) onClose();
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="about-modal-title"
+        className="bg-white border-2 border-[#111111] max-w-md w-full overflow-hidden animate-modal-in"
+      >
+        <div className="px-5 py-3.5 border-b border-neutral-200 flex items-center justify-between">
+          <h2 id="about-modal-title" className="font-eink text-base font-bold text-[#111111]">
+            About Nuflow - EPUB Optimizer
+          </h2>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 text-slate-400 hover:text-slate-700 rounded-lg hover:bg-slate-100 transition-colors cursor-pointer"
+            aria-label="Close About dialog"
+            className="p-1.5 text-neutral-600 hover:text-[#111111] border border-transparent hover:border-neutral-300 cursor-pointer ui-press"
           >
-            <X className="w-4 h-4" />
+            <X className="w-4 h-4" aria-hidden="true" />
           </button>
         </div>
 
-        <div className="p-6 space-y-4">
-          <div className="flex items-center gap-4">
+        <div className="p-6 space-y-5">
+          <div className="flex items-start gap-4">
             <img
               src={appIcon}
               alt="Nuflow App Icon"
-              className="w-16 h-16 border border-slate-300 rounded-lg object-cover shrink-0"
+              className="w-16 h-16 border border-[#111111] object-cover shrink-0"
             />
-            <div>
-              <h3 className="text-sm font-bold text-slate-900">Nuflow - EPUB Optimizer</h3>
-              <p className="text-xs font-mono text-slate-500 mt-0.5">Version 0.10.7 (MIT License)</p>
-              <p className="text-xs text-slate-600 mt-1">
-                Native macOS &amp; Windows Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.
+            <div className="space-y-1">
+              <h3 className="font-eink text-sm font-bold text-[#111111]">
+                Nuflow - EPUB Optimizer
+              </h3>
+              <p className="text-xs font-mono text-neutral-600 tabular-nums">
+                Version 0.10.7 · MIT License
+              </p>
+              <p className="text-xs text-neutral-700 leading-relaxed">
+                Native macOS, Windows &amp; Linux Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.
               </p>
             </div>
           </div>
 
-          <div className="pt-2 border-t border-slate-100 space-y-2 text-xs text-slate-600">
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-700">Website</span>
+          <div className="pt-4 border-t border-neutral-200 space-y-2.5 text-xs text-neutral-700">
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-medium text-[#111111]">Website</span>
               <a
                 href="https://RustedNewfie.github.io"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-slate-900 hover:underline"
+                className="inline-flex items-center gap-1 text-[#111111] hover:underline underline-offset-4"
               >
                 <span>RustedNewfie.github.io</span>
-                <ExternalLink className="w-3 h-3" />
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-700">Email</span>
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-medium text-[#111111]">Email</span>
               <a
                 href="mailto:RustedNewfie@iCloud.com"
-                className="inline-flex items-center gap-1 text-slate-900 hover:underline"
+                className="inline-flex items-center gap-1 text-[#111111] hover:underline underline-offset-4"
               >
                 <span>RustedNewfie@iCloud.com</span>
-                <Mail className="w-3 h-3" />
+                <Mail className="w-3 h-3" aria-hidden="true" />
               </a>
             </div>
-            <div className="flex items-center justify-between">
-              <span className="font-medium text-slate-700">Icons</span>
+            <div className="flex items-center justify-between gap-4">
+              <span className="font-medium text-[#111111]">Icons &amp; Fonts</span>
               <a
                 href="https://lucide.dev"
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-1 text-slate-900 hover:underline"
+                className="inline-flex items-center gap-1 text-[#111111] hover:underline underline-offset-4"
               >
-                <span>Lucide Icons (ISC)</span>
-                <ExternalLink className="w-3 h-3" />
+                <span>Lucide Icons (ISC) · Bitter Pro (OFL)</span>
+                <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
             </div>
           </div>
 
-          <div className="pt-2 text-center text-xs text-slate-500">
-            Made with <span className="text-red-600" aria-label="love">&#x2764;&#xFE0E;</span> by RustedNewfie
+          <div className="pt-3 border-t border-neutral-200 flex items-center justify-between text-xs text-neutral-600">
+            <span>
+              Made with <span className="text-[#DC2626]" aria-label="love">&#x2764;&#xFE0E;</span> by RustedNewfie
+            </span>
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-3.5 py-1.5 text-xs font-semibold bg-[#111111] text-white cursor-pointer ui-press"
+            >
+              Close
+            </button>
           </div>
         </div>
       </div>

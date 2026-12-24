@@ -1,51 +1,102 @@
-import { useState } from 'react';
-import { Download, Palette, Code2 } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { Download, Check, Loader2 } from 'lucide-react';
 import { AboutModal } from './components/AboutModal';
-import { SourceExplorerView } from './components/SourceExplorerView';
 import { EInkShowcaseView } from './components/EInkShowcaseView';
+import { IconAndAssetsView } from './components/IconAndAssetsView';
+import { SourceExplorerView } from './components/SourceExplorerView';
+import { Toast, ToastMessage } from './components/Toast';
 import { downloadRustSourceArchive } from './lib/rustArchive';
+import { EInkPreset } from './lib/showcaseData';
+
+type PrimaryTab = 'workbench' | 'assets' | 'source';
 
 export default function App() {
   const [showAbout, setShowAbout] = useState(false);
-  const [activeTab, setActiveTab] = useState<'preview' | 'source'>('preview');
+  const [activeTab, setActiveTab] = useState<PrimaryTab>('workbench');
+  const [appliedPreset, setAppliedPreset] = useState<EInkPreset | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+
+  const notify = useCallback((text: string) => {
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    setToast({ id: Date.now(), text });
+    toastTimerRef.current = window.setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 3200);
+  }, []);
+
+  const handleDownloadSource = async () => {
+    if (downloading) return;
+    setDownloading(true);
+    try {
+      await downloadRustSourceArchive();
+      setDownloaded(true);
+      notify('Downloaded nuflow-epub-optimizer-v0.10.7-src.zip');
+      window.setTimeout(() => setDownloaded(false), 2000);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Failed to build source archive');
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  const handleApplyPreset = (preset: EInkPreset) => {
+    setAppliedPreset(preset);
+    setActiveTab('workbench');
+    notify(`Applied preset ${preset.width} × ${preset.height} px`);
+  };
+
+  const navLinkClass = (selected: boolean) =>
+    `py-2 text-sm font-medium border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+      selected
+        ? 'border-[#111111] text-[#111111] font-semibold'
+        : 'border-transparent text-neutral-600 hover:text-[#111111]'
+    }`;
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col">
-      <header className="bg-white border-b border-slate-200">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-8">
-          <span className="text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+    <div className="min-h-screen bg-[#F8F8F7] text-[#111111] flex flex-col">
+      <header className="bg-white border-b border-neutral-200 sticky top-0 z-30">
+        <div className="max-w-7xl mx-auto px-6 h-14 flex items-center justify-between gap-8">
+          <a
+            href="#top"
+            onClick={(e) => {
+              e.preventDefault();
+              setActiveTab('workbench');
+            }}
+            className="font-eink text-base font-bold tracking-tight text-[#111111] whitespace-nowrap shrink-0"
+          >
             Nuflow - EPUB Optimizer
-          </span>
+          </a>
 
-          <nav className="flex items-center gap-4 text-sm font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-6" aria-label="Primary navigation">
             <button
               type="button"
-              onClick={() => setActiveTab('preview')}
-              className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-md transition-colors cursor-pointer ${
-                activeTab === 'preview'
-                  ? 'text-slate-950 font-bold bg-slate-100'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              onClick={() => setActiveTab('workbench')}
+              className={navLinkClass(activeTab === 'workbench')}
             >
-              <Palette className="w-4 h-4 text-slate-800" />
-              <span>E-Ink GUI &amp; App Icon</span>
+              Interactive Workbench
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('assets')}
+              className={navLinkClass(activeTab === 'assets')}
+            >
+              Icon &amp; Device Presets
             </button>
             <button
               type="button"
               onClick={() => setActiveTab('source')}
-              className={`inline-flex items-center gap-1.5 py-1 px-2.5 rounded-md transition-colors cursor-pointer ${
-                activeTab === 'source'
-                  ? 'text-slate-950 font-bold bg-slate-100'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={navLinkClass(activeTab === 'source')}
             >
-              <Code2 className="w-4 h-4 text-slate-800" />
-              <span>Rust Source Explorer</span>
+              Rust Source
             </button>
             <button
               type="button"
               onClick={() => setShowAbout(true)}
-              className="py-1 px-2 text-slate-600 hover:text-slate-900 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              className={navLinkClass(false)}
             >
               About
             </button>
@@ -54,46 +105,105 @@ export default function App() {
           <div className="shrink-0">
             <button
               type="button"
-              onClick={downloadRustSourceArchive}
-              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={downloading}
+              onClick={handleDownloadSource}
+              className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-[#111111] hover:bg-neutral-800 whitespace-nowrap shrink-0 cursor-pointer ui-press disabled:opacity-60"
             >
-              <Download className="w-3.5 h-3.5" />
-              <span>Download Rust Source (v0.10.7)</span>
+              {downloading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+              ) : downloaded ? (
+                <Check className="w-3.5 h-3.5 animate-check-pop" aria-hidden="true" />
+              ) : (
+                <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              )}
+              <span>
+                {downloading
+                  ? 'Packaging ZIP…'
+                  : downloaded
+                    ? 'Source Downloaded'
+                    : 'Download Rust Source'}
+              </span>
             </button>
           </div>
         </div>
+
+        {/* Mobile single-row nav fallback */}
+        <nav
+          className="flex md:hidden items-center gap-4 px-6 border-t border-neutral-100 overflow-x-auto"
+          aria-label="Mobile navigation"
+        >
+          <button
+            type="button"
+            onClick={() => setActiveTab('workbench')}
+            className={navLinkClass(activeTab === 'workbench')}
+          >
+            Workbench
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('assets')}
+            className={navLinkClass(activeTab === 'assets')}
+          >
+            Presets
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('source')}
+            className={navLinkClass(activeTab === 'source')}
+          >
+            Source
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowAbout(true)}
+            className={navLinkClass(false)}
+          >
+            About
+          </button>
+        </nav>
       </header>
 
-      <main className="flex-1 max-w-6xl w-full mx-auto px-6 py-8">
-        {activeTab === 'preview' ? <EInkShowcaseView /> : <SourceExplorerView />}
+      <main className="flex-1 max-w-7xl w-full mx-auto px-6 py-8">
+        {activeTab === 'workbench' && (
+          <EInkShowcaseView
+            externalPreset={appliedPreset}
+            onOpenAbout={() => setShowAbout(true)}
+            onNotify={notify}
+          />
+        )}
+        {activeTab === 'assets' && <IconAndAssetsView onApplyPreset={handleApplyPreset} />}
+        {activeTab === 'source' && <SourceExplorerView onNotify={notify} />}
       </main>
 
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-slate-500">
-          <div className="flex items-center gap-2">
+      <footer className="border-t border-neutral-200 bg-white">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-neutral-600">
+          <div className="flex flex-wrap items-center gap-2">
             <span>Nuflow - EPUB Optimizer v0.10.7</span>
             <span aria-hidden="true">·</span>
             <a
               href="https://RustedNewfie.github.io"
               target="_blank"
               rel="noreferrer"
-              className="hover:text-slate-900 underline underline-offset-4"
+              className="hover:text-[#111111] underline underline-offset-4"
             >
               RustedNewfie.github.io
             </a>
             <span aria-hidden="true">·</span>
             <a
               href="mailto:RustedNewfie@iCloud.com"
-              className="hover:text-slate-900 underline underline-offset-4"
+              className="hover:text-[#111111] underline underline-offset-4"
             >
               RustedNewfie@iCloud.com
             </a>
           </div>
-          <span>Made with ❤️ by RustedNewfie</span>
+          <span>
+            Made with <span className="text-[#DC2626]" aria-label="love">&#x2764;&#xFE0E;</span> by RustedNewfie
+          </span>
         </div>
       </footer>
 
       <AboutModal open={showAbout} onClose={() => setShowAbout(false)} />
+      <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );
 }

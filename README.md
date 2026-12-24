@@ -166,7 +166,7 @@ Nuflow/
 │   │   ├── nightly-macos.yml # Nightly macOS-only DMG build, non-public artifacts kept 30 days
 │   │   └── dependabot-auto-merge.yml # Auto-merges Dependabot patch updates after green CI
 │   └── dependabot.yml        # Weekly Cargo/npm/GitHub Actions dependency updates
-├── .preview/                 # Web preview UI (React/Vite) mirroring the desktop app
+├── .preview/                 # Interactive monochrome E-Ink web preview (44-language workbench, icon/preset browser, filterable Rust explorer)
 ├── build.rs                  # Windows-only icon/VERSIONINFO resource embedder (rc.exe / windres, zero build-deps)
 ├── Cargo.toml                # Defines [lib] nuflow_epub_optimizer + [[bin]] nuflow-epub-optimizer
 ├── Cargo.lock                # Pinned Rust dependencies for reproducible builds
