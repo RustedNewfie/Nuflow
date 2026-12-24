@@ -21,6 +21,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 - **API tightening (`NF-14`, `src/lib.rs`, `src/types.rs`):** internal modules are `pub(crate)` with curated root re-exports, magic `categories: [bool; 5]` is replaced by the named `CleanCategories` struct, and `Settings::validate()` rejects NaN/out-of-range quality, out-of-range limits, and lossless JPEG before processing.
 
 ### Fixed
+- **appimagetool 1.9.1 SHA-256 pins (`scripts/build-linux.sh`, `.github/workflows/release.yml`, `tests/app_tests.rs`):** the pinned digests were those of the rolling `continuous` build, so Linux release jobs failed checksum verification deterministically; replaced with the actual `1.9.1` release digests for `x86_64` and `aarch64` (matching Nuframe).
 - **Case/NFC filename collisions (`NF-15`, `src/types.rs`, `src/pipeline/{mod,validator}.rs`, `src/app/mod.rs`, `src/imaging.rs`):** duplicate ZIP entries, image-conversion targets, queued-output collisions, and pre-existing output files are now compared with a case-folded, normalization-insensitive `collision_key`, so `Foo.jpg`/`foo.jpg`, `Book.epub`/`book.epub`, and NFC/NFD spellings are refused up front instead of failing late on case-insensitive macOS/Windows volumes.
 - **Reproducible, crash-safe output (`NF-16`, `src/pipeline/mod.rs`):** output ZIP entries carry normalized ZIP-epoch (1980-01-01) timestamps, so identical input and settings produce byte-identical EPUBs, and the temporary file is `sync_all`-ed before the atomic no-clobber persist.
 
