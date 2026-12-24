@@ -9,7 +9,7 @@ use quick_xml::{
 use regex::{Captures, Regex};
 use std::{
     collections::{hash_map::DefaultHasher, HashMap, HashSet},
-    hash::{Hash, Hasher},
+    hash::Hasher,
     sync::OnceLock,
 };
 
@@ -468,6 +468,18 @@ pub fn optimize(
     duplicates: bool,
     unused: bool,
 ) -> Result<(usize, usize)> {
+    optimize_spooled(entries, format, duplicates, unused, &HashMap::new())
+}
+
+/// NF-01: duplicate detection hashes/compares spooled entries by streaming
+/// their temp files in chunks instead of materializing them.
+pub(crate) fn optimize_spooled(
+    entries: &mut Vec<Entry>,
+    format: OutputFormat,
+    duplicates: bool,
+    unused: bool,
+    spool: &HashMap<String, tempfile::NamedTempFile>,
+) -> Result<(usize, usize)> {
     let mut image_paths: Vec<String> = entries
         .iter()
         .filter(|(n, _, d)| !*d && format.matches_path(n))
@@ -483,17 +495,96 @@ pub fn optimize(
             .filter(|(_, (_, _, d))| !*d)
             .map(|(i, (n, _, _))| (n.as_str(), i))
             .collect();
-        let mut buckets: HashMap<(usize, u64), Vec<usize>> = HashMap::new();
+        // Content key (length, hash) computed identically for in-RAM and
+        // spooled entries; equality is verified chunk-wise when spooled.
+        fn content_key(
+            entries: &[Entry],
+            spool: &HashMap<String, tempfile::NamedTempFile>,
+            idx: usize,
+        ) -> Result<(u64, u64)> {
+            use std::io::Read;
+            let (name, bytes, _) = &entries[idx];
+            let mut hasher = DefaultHasher::new();
+            let len = match spool.get(name) {
+                Some(file) => {
+                    let mut reader = std::fs::File::open(file.path())?;
+                    let mut buf = [0u8; 64 * 1024];
+                    let mut len = 0u64;
+                    loop {
+                        let n = reader.read(&mut buf)?;
+                        if n == 0 {
+                            break;
+                        }
+                        hasher.write(&buf[..n]);
+                        len += n as u64;
+                    }
+                    len
+                }
+                None => {
+                    hasher.write(bytes);
+                    bytes.len() as u64
+                }
+            };
+            Ok((len, hasher.finish()))
+        }
+        fn content_equal(
+            entries: &[Entry],
+            spool: &HashMap<String, tempfile::NamedTempFile>,
+            a: usize,
+            b: usize,
+        ) -> Result<bool> {
+            use std::io::Read;
+            let load = |idx: usize| -> Result<std::borrow::Cow<'_, [u8]>> {
+                let (name, bytes, _) = &entries[idx];
+                match spool.get(name) {
+                    Some(file) => Ok(std::borrow::Cow::Owned(std::fs::read(file.path())?)),
+                    None => Ok(std::borrow::Cow::Borrowed(bytes)),
+                }
+            };
+            // Only same-length, same-hash candidates reach equality, and
+            // spooled images above the threshold are rare; a chunked compare
+            // keeps the common path streaming.
+            let (na, _, _) = &entries[a];
+            let (nb, _, _) = &entries[b];
+            if !spool.contains_key(na) && !spool.contains_key(nb) {
+                return Ok(entries[a].1 == entries[b].1);
+            }
+            let mut ra: Box<dyn Read> = match spool.get(na) {
+                Some(file) => Box::new(std::fs::File::open(file.path())?),
+                None => Box::new(std::io::Cursor::new(load(a)?.into_owned())),
+            };
+            let mut rb: Box<dyn Read> = match spool.get(nb) {
+                Some(file) => Box::new(std::fs::File::open(file.path())?),
+                None => Box::new(std::io::Cursor::new(load(b)?.into_owned())),
+            };
+            let mut ba = [0u8; 64 * 1024];
+            let mut bb = [0u8; 64 * 1024];
+            loop {
+                let na_read = ra.read(&mut ba)?;
+                let nb_read = rb.read(&mut bb)?;
+                if na_read != nb_read || ba[..na_read] != bb[..nb_read] {
+                    return Ok(false);
+                }
+                if na_read == 0 {
+                    return Ok(true);
+                }
+            }
+        }
+        let mut buckets: HashMap<(u64, u64), Vec<usize>> = HashMap::new();
         for path in &image_paths {
             let Some(&idx) = path_to_idx.get(path.as_str()) else {
                 continue;
             };
-            let bytes = &entries[idx].1;
-            let mut hasher = DefaultHasher::new();
-            bytes.hash(&mut hasher);
-            let key = (bytes.len(), hasher.finish());
+            let key = content_key(entries, spool, idx)?;
             let bucket = buckets.entry(key).or_default();
-            if let Some(&canonical_idx) = bucket.iter().find(|&&i| entries[i].1 == *bytes) {
+            let mut canonical = None;
+            for &i in bucket.iter() {
+                if content_equal(entries, spool, i, idx)? {
+                    canonical = Some(i);
+                    break;
+                }
+            }
+            if let Some(canonical_idx) = canonical {
                 redirects.insert(path.clone(), entries[canonical_idx].0.clone());
             } else {
                 bucket.push(idx);
@@ -596,7 +687,16 @@ pub fn optimize(
     }
 
     let mut referenced = HashSet::new();
-    let mut all_content = String::new();
+    // NF-01: basename-mention index instead of concatenating every text
+    // entry into one giant String. A basename counts as mentioned when it
+    // (or its percent-encoded form) occurs in any single text entry, which
+    // matches the former substring-over-concatenation check for any basename
+    // that does not span an entry boundary (basenames contain no newline).
+    let mut mentioned_basenames: HashSet<String> = HashSet::new();
+    let candidate_basenames: Vec<String> = image_paths
+        .iter()
+        .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
+        .collect();
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_text(name) || is_opf_file(name) {
             continue;
@@ -608,8 +708,13 @@ pub fn optimize(
                 strip_comments(text)
             };
             referenced.extend(collect_refs(name, &clean));
-            all_content.push_str(&clean);
-            all_content.push('\n');
+            for basename in &candidate_basenames {
+                if !mentioned_basenames.contains(basename)
+                    && (clean.contains(basename.as_str()) || clean.contains(&encode_uri(basename)))
+                {
+                    mentioned_basenames.insert(basename.clone());
+                }
+            }
         } else {
             uncertain = true;
         }
@@ -626,14 +731,12 @@ pub fn optimize(
     if unused && !uncertain {
         for name in &image_paths {
             let basename = name.rsplit('/').next().unwrap_or(name);
-            let encoded_basename = encode_uri(basename);
             if !removed.contains(name)
                 && declared.contains(name)
                 && !referenced.contains(name)
                 && !protected.contains(name)
                 && !name.to_ascii_lowercase().contains("cover")
-                && !all_content.contains(basename)
-                && !all_content.contains(&encoded_basename)
+                && !mentioned_basenames.contains(basename)
             {
                 removed.insert(name.clone());
                 unused_count += 1;

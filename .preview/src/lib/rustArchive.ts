@@ -39,6 +39,8 @@ import pipelineValidatorTestsRsRaw from '../../../tests/pipeline_validator_tests
 import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
 import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
+import wave3TestsRsRaw from '../../../tests/wave3_tests.rs?raw';
+import localesGeneratedRaw from './locales.generated.json?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
 import i18nEsRsRaw from '../../../src/i18n/es.rs?raw';
 import i18nFrRsRaw from '../../../src/i18n/fr.rs?raw';
@@ -133,6 +135,14 @@ export interface RustFileEntry {
   content: string;
   summary: string;
 }
+
+// NF-08: preview locale snapshot generated from src/i18n/*.rs by
+// scripts/generate-preview-locales.py (CI drift-checks it); the Rust sources
+// remain the single source of truth, no hand-maintained TS locale copy.
+export const PREVIEW_LOCALES: {
+  languages: string[];
+  locales: Record<string, Record<string, string>>;
+} = JSON.parse(localesGeneratedRaw);
 
 export const RUST_FILES: RustFileEntry[] = [
   {
@@ -418,6 +428,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Standalone Tests',
     content: wave2TestsRsRaw,
     summary: '9 tests: audit Wave 2 (NF-02/04/05/07/09/10/11/14).',
+  },
+  {
+    path: 'tests/wave3_tests.rs',
+    group: 'Standalone Tests',
+    content: wave3TestsRsRaw,
+    summary: '7 tests: audit Wave 3 (NF-01 spool/caps, NF-06 parallel determinism/cancel, NF-12 proptest properties).',
   },
   {
     path: 'README.md',
