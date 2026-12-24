@@ -322,3 +322,17 @@ fn strip_img_alt_handles_self_closing_script_and_style_tags() {
     assert_eq!(count, 2);
     assert_eq!(out, expected);
 }
+
+#[test]
+fn clean_img_alt_decodes_full_percent_encoded_filenames_safely() {
+    let html = concat!(
+        r#"<img src="img/za%C5%BC%C3%B3%C5%82%C4%87%20g%C4%99%C5%9Bl%C4%85.jpg" alt="zażółć gęślą"/>"#,
+        r#"<img src="img/photo%20name.png" alt="photo name.png"/>"#,
+        "<img src=\"img/bad%aé.png\" alt=\"Descriptive caption\"/>",
+    );
+    let (out, removed) = nuflow_epub_optimizer::clean_img_alt(html, false);
+    assert_eq!(removed, 2, "{out}");
+    assert!(out.contains(r#"alt="Descriptive caption""#), "{out}");
+    assert!(!out.contains(r#"alt="zażółć gęślą""#), "{out}");
+    assert!(!out.contains(r#"alt="photo name.png""#), "{out}");
+}

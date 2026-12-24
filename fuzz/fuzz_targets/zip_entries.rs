@@ -7,6 +7,13 @@ use std::io::Write;
 
 fuzz_target!(|data: &[u8]| {
     let dir = std::env::temp_dir().join(format!("nuflow-fuzz-{}", std::process::id()));
+    struct Cleanup(std::path::PathBuf);
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+    let _cleanup = Cleanup(dir.clone());
     let _ = std::fs::create_dir_all(&dir);
     let input = dir.join("fuzz.epub");
     if let Ok(mut f) = std::fs::File::create(&input) {
@@ -15,5 +22,4 @@ fuzz_target!(|data: &[u8]| {
     let out = dir.join("out");
     let _ = std::fs::create_dir_all(&out);
     let _ = process(&input, Settings::default(), &out);
-    let _ = std::fs::remove_dir_all(&out);
 });

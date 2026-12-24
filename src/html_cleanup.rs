@@ -225,6 +225,33 @@ fn attr_value(full: &str) -> Option<&str> {
     )
 }
 
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+fn percent_decode(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
 /// Empty or filename-like alt carries no accessibility information.
 fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
     let alt = alt.trim();
@@ -243,9 +270,11 @@ fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
     if let Some(src) = src {
         let base = src.rsplit(['/', '\\']).next().unwrap_or(src);
         let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base);
-        let decoded_stem = stem.replace("%20", " ");
+        let decoded_base = percent_decode(base);
+        let decoded_stem = percent_decode(stem);
         if alt.eq_ignore_ascii_case(base)
             || alt.eq_ignore_ascii_case(stem)
+            || alt.eq_ignore_ascii_case(&decoded_base)
             || alt.eq_ignore_ascii_case(&decoded_stem)
         {
             return true;

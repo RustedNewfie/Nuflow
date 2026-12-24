@@ -219,10 +219,11 @@ impl App {
             let tr = self.lang.tr();
             self.push_log(LogLine {
                 kind: LogKind::Error,
-                text: format!("✗ {} (worker stopped unexpectedly)", tr.log_failed),
+                text: format!("✗ {} ({})", tr.log_failed, self.lang.msg_worker_stopped()),
                 bold_range: None,
             });
             self.busy = false;
+            self.progress = None;
             self.rx = None;
         }
     }
@@ -397,8 +398,9 @@ impl App {
                 self.push_log(LogLine {
                     kind: LogKind::Error,
                     text: format!(
-                        "⚠ Duplicate output filename '{out_name}' for {} queued inputs; later files will be skipped",
-                        paths.len()
+                        "⚠ {}",
+                        self.lang
+                            .format_duplicate_output_warning(&out_name, paths.len())
                     ),
                     bold_range: None,
                 });
@@ -550,7 +552,7 @@ impl eframe::App for App {
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {
-                        self.zoom = (self.zoom * 1.1).min(2.0);
+                        self.zoom = (ctx.zoom_factor() * 1.1).clamp(0.7, 2.0);
                         ctx.set_zoom_factor(self.zoom);
                     }
                     if ui
@@ -558,7 +560,7 @@ impl eframe::App for App {
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {
-                        self.zoom = (self.zoom / 1.1).max(0.7);
+                        self.zoom = (ctx.zoom_factor() / 1.1).clamp(0.7, 2.0);
                         ctx.set_zoom_factor(self.zoom);
                     }
                     if ui
@@ -674,7 +676,10 @@ impl eframe::App for App {
                             }
                         }
                         if ui
-                            .add_sized([72.0, 24.0], egui::Button::new(self.lang.btn_cancel()))
+                            .add(
+                                egui::Button::new(self.lang.btn_cancel())
+                                    .min_size(egui::vec2(72.0, 24.0)),
+                            )
                             .clicked()
                         {
                             self.cancel.cancel();

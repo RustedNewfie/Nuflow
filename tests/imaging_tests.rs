@@ -3,7 +3,7 @@ use image::{
     RgbaImage,
 };
 use nuflow_epub_optimizer::{
-    apply_eink_grayscale, convert_entries, decode_image_bounded, encode_image,
+    apply_eink_grayscale, convert_entries, decode_image_bounded, detect_image_traits, encode_image,
     is_convertible_image, read_jpeg_exif_orientation,
     types::{Entry, OutputFormat, Settings, Stats},
     MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
@@ -534,4 +534,85 @@ fn convert_entries_accepts_supported_gif_bmp_tiff_webp_inputs() {
         assert_eq!(stats.images, 1, "{name}");
         assert!(entries[0].0.ends_with(".png"), "{name} -> {}", entries[0].0);
     }
+}
+
+fn synthetic_rgb_tiff(bits_per_sample: [u16; 3]) -> Vec<u8> {
+    // Little-endian TIFF with BitsPerSample (tag 258, SHORT, count 3) stored
+    // out-of-line at offset 64 (so treating the offset as a u16 bit depth would
+    // falsely flag 8-bit RGB TIFFs as >8-bit).
+    let bps_offset = 64u32;
+    let mut b = vec![0u8; 70];
+    b[0..4].copy_from_slice(b"II*\0");
+    b[4..8].copy_from_slice(&8u32.to_le_bytes()); // IFD0 at 8
+    b[8..10].copy_from_slice(&1u16.to_le_bytes()); // 1 IFD entry
+    // tag 258 (BitsPerSample), type 3 (SHORT), count 3, value offset = 64
+    b[10..12].copy_from_slice(&258u16.to_le_bytes());
+    b[12..14].copy_from_slice(&3u16.to_le_bytes());
+    b[14..18].copy_from_slice(&3u32.to_le_bytes());
+    b[18..22].copy_from_slice(&bps_offset.to_le_bytes());
+    // next IFD = 0
+    b[22..26].copy_from_slice(&0u32.to_le_bytes());
+    for (idx, bits) in bits_per_sample.iter().enumerate() {
+        let start = bps_offset as usize + idx * 2;
+        b[start..start + 2].copy_from_slice(&bits.to_le_bytes());
+    }
+    b
+}
+
+#[test]
+fn detect_tiff_rgb_bits_per_sample_follows_offset_not_inline_u16() {
+    let rgb8 = synthetic_rgb_tiff([8, 8, 8]);
+    let traits8 = detect_image_traits("rgb8.tif", &rgb8);
+    assert!(!traits8.high_bit_depth, "8-bit RGB TIFF must not be flagged >8-bit");
+
+    let rgb16 = synthetic_rgb_tiff([16, 16, 16]);
+    let traits16 = detect_image_traits("rgb16.tif", &rgb16);
+    assert!(traits16.high_bit_depth, "16-bit RGB TIFF must be flagged >8-bit");
+}
+
+#[test]
+fn detect_traits_uses_structured_chunks_and_skips_jpeg_fill_and_standalone_markers() {
+    // WebP with VP8 chunk whose payload contains literal "ANIM" and "ICCP" bytes.
+    let vp8_payload = b"prefixANIMmiddleICCPsuffix";
+    let mut webp = Vec::new();
+    webp.extend_from_slice(b"RIFF");
+    webp.extend_from_slice(&(4 + 8 + vp8_payload.len() as u32).to_le_bytes());
+    webp.extend_from_slice(b"WEBPVP8 ");
+    webp.extend_from_slice(&(vp8_payload.len() as u32).to_le_bytes());
+    webp.extend_from_slice(vp8_payload);
+    let wt = detect_image_traits("fake.webp", &webp);
+    assert!(!wt.animated && !wt.icc_profile, "VP8 payload must not trigger WebP traits");
+
+    // PNG with IDAT chunk containing literal "iCCP" bytes.
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend_from_slice(&1u32.to_be_bytes());
+    ihdr.extend_from_slice(&1u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 2, 0, 0, 0]);
+    png.extend_from_slice(&13u32.to_be_bytes());
+    png.extend_from_slice(&ihdr);
+    png.extend_from_slice(&crc32_ieee(&ihdr).to_be_bytes());
+    let idat = b"IDATxxxxiCCPyyyy";
+    png.extend_from_slice(&(idat.len() as u32 - 4).to_be_bytes());
+    png.extend_from_slice(idat);
+    png.extend_from_slice(&crc32_ieee(idat).to_be_bytes());
+    let pt = detect_image_traits("fake.png", &png);
+    assert!(!pt.high_bit_depth && !pt.icc_profile, "IDAT payload must not trigger iCCP");
+
+    // JPEG with fill bytes (0xFF), standalone TEM (0x01), APP2 ICC_PROFILE,
+    // and SOF0 CMYK (4 components).
+    let mut jpg = vec![0xFF, 0xD8, 0xFF, 0xFF, 0x01, 0xFF, 0xFF, 0xE2];
+    let icc_payload = b"ICC_PROFILE\0\x01\x01dummy";
+    jpg.extend_from_slice(&((icc_payload.len() + 2) as u16).to_be_bytes());
+    jpg.extend_from_slice(icc_payload);
+    jpg.extend_from_slice(&[0xFF, 0xFF, 0xC0, 0x00, 0x08, 8, 0, 1, 0, 1, 4]);
+    jpg.extend_from_slice(&[0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9]);
+    let jt = detect_image_traits("cmyk.jpg", &jpg);
+    assert!(jt.icc_profile && jt.cmyk && !jt.high_bit_depth);
+
+    // JPEG whose SOS entropy body contains "ICC_PROFILE" must not set icc_profile.
+    let mut jpg_sos = vec![0xFF, 0xD8, 0xFF, 0xDA, 0x00, 0x02];
+    jpg_sos.extend_from_slice(b"ICC_PROFILE\0payload");
+    jpg_sos.extend_from_slice(&[0xFF, 0xD9]);
+    assert!(!detect_image_traits("sos.jpg", &jpg_sos).icc_profile);
 }

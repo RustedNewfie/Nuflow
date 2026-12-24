@@ -48,11 +48,11 @@ fn read_u32_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u
     })
 }
 
-/// Read JPEG EXIF orientation tag (0x0112) from APP1 segment without extra dependencies.
-/// Returns 1 when absent, invalid, or non-JPEG.
-pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
+/// Iterates JPEG segments `(marker, payload)` between SOI and SOS/EOI,
+/// skipping `0xFF` fill bytes and standalone markers (`0x01`, `0xD0..=0xD7`).
+fn visit_jpeg_segments(bytes: &[u8], mut f: impl FnMut(u8, &[u8]) -> bool) {
     if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
-        return 1;
+        return;
     }
     let mut pos = 2usize;
     while pos < bytes.len() {
@@ -79,24 +79,36 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
             break;
         }
         let payload = &bytes[pos + 2..pos + seg_len];
+        if !f(marker, payload) {
+            break;
+        }
+        pos += seg_len;
+    }
+}
+
+/// Read JPEG EXIF orientation tag (0x0112) from APP1 segment without extra dependencies.
+/// Returns 1 when absent, invalid, or non-JPEG.
+pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
+    let mut orientation = 1u8;
+    visit_jpeg_segments(bytes, |marker, payload| {
         if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
             let tiff = &payload[6..];
             let little_endian = match tiff.get(0..2) {
                 Some(b"II") => true,
                 Some(b"MM") => false,
-                _ => return 1,
+                _ => return false,
             };
             if read_u16_endian(tiff, 2, little_endian) != Some(42) {
-                return 1;
+                return false;
             }
             let Some(ifd_offset) = read_u32_endian(tiff, 4, little_endian).map(|v| v as usize)
             else {
-                return 1;
+                return false;
             };
             let Some(entry_count) =
                 read_u16_endian(tiff, ifd_offset, little_endian).map(|v| v as usize)
             else {
-                return 1;
+                return false;
             };
             let entries_start = ifd_offset + 2;
             for i in 0..entry_count {
@@ -112,17 +124,17 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
                 if tag == Some(0x0112) && field_type == Some(3) && count == Some(1) {
                     if let Some(orient) = read_u16_endian(tiff, entry_off + 8, little_endian) {
                         if (1..=8).contains(&orient) {
-                            return orient as u8;
+                            orientation = orient as u8;
                         }
                     }
-                    return 1;
+                    return false;
                 }
             }
-            return 1;
+            return false;
         }
-        pos += seg_len;
-    }
-    1
+        true
+    });
+    orientation
 }
 
 fn apply_exif_orientation(mut img: DynamicImage, orientation: u8) -> DynamicImage {
@@ -376,7 +388,7 @@ pub(crate) fn convert_entries_spooled(
         idx: usize,
         name: String,
         target: String,
-        input_len: u64,
+        est_decoded_bytes: u64,
     }
     // Sequential planning in entry order: identical checks/errors to the
     // former sequential loop, before any conversion starts.
@@ -429,24 +441,46 @@ pub(crate) fn convert_entries_spooled(
         }
         planned_names.insert(target.clone());
         lower_names.insert(target_lower);
+        let est_decoded_bytes = ImageReader::new(Cursor::new(data))
+            .with_guessed_format()
+            .ok()
+            .and_then(|mut reader| {
+                let mut limits = Limits::default();
+                limits.max_image_width = Some(MAX_IMAGE_WIDTH);
+                limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
+                limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
+                reader.limits(limits);
+                reader.into_dimensions().ok()
+            })
+            .map(|(w, h)| {
+                (w as u64)
+                    .saturating_mul(h as u64)
+                    .saturating_mul(4)
+                    .clamp(1, MAX_IMAGE_ALLOC_BYTES)
+            })
+            .unwrap_or_else(|| (data.len() as u64).saturating_mul(4).max(1));
         jobs.push(Job {
             idx,
             name: name.clone(),
             target,
-            input_len: data.len() as u64,
+            est_decoded_bytes,
         });
     }
 
+    enum ConvertedPayload {
+        Ram(Vec<u8>),
+        Spooled(tempfile::NamedTempFile),
+    }
     struct Converted {
-        bytes: Vec<u8>,
+        payload: ConvertedPayload,
         resized: bool,
         grayscale: bool,
     }
-    // Bounded parallelism: at most 8 workers, fewer when individual inputs
-    // are large so concurrent decode allocations stay bounded.
-    let max_input = jobs.iter().map(|j| j.input_len).max().unwrap_or(0);
+    // Bounded parallelism: at most 8 workers, fewer when estimated decoded
+    // RGBA footprints are large so concurrent decode allocations stay bounded.
+    let max_decoded = jobs.iter().map(|j| j.est_decoded_bytes).max().unwrap_or(0);
     let by_memory = (512 * 1024 * 1024u64)
-        .checked_div(max_input)
+        .checked_div(max_decoded)
         .unwrap_or(8)
         .clamp(1, 8) as usize;
     let threads = std::thread::available_parallelism()
@@ -493,8 +527,22 @@ pub(crate) fn convert_entries_spooled(
             grayscale = true;
         }
         cancel.check()?;
+        let encoded = encode_image(&img, settings)?;
+        let payload = if let Some(dir) = spool_dir {
+            if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
+                let mut tmp = tempfile::Builder::new()
+                    .prefix(".nuflow-spool-")
+                    .tempfile_in(dir)?;
+                tmp.write_all(&encoded)?;
+                ConvertedPayload::Spooled(tmp)
+            } else {
+                ConvertedPayload::Ram(encoded)
+            }
+        } else {
+            ConvertedPayload::Ram(encoded)
+        };
         Ok(Converted {
-            bytes: encode_image(&img, settings)?,
+            payload,
             resized,
             grayscale,
         })
@@ -528,19 +576,16 @@ pub(crate) fn convert_entries_spooled(
             map.remove(&job.name);
         }
         let entry = &mut entries[job.idx];
-        if let (Some(map), Some(dir)) = (spool.as_deref_mut(), spool_dir) {
-            if out.bytes.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
-                let mut tmp = tempfile::Builder::new()
-                    .prefix(".nuflow-spool-")
-                    .tempfile_in(dir)?;
-                tmp.write_all(&out.bytes)?;
-                map.insert(job.target.clone(), tmp);
+        match out.payload {
+            ConvertedPayload::Spooled(tmp) => {
+                if let Some(map) = spool.as_deref_mut() {
+                    map.insert(job.target.clone(), tmp);
+                }
                 entry.1 = Vec::new();
-            } else {
-                entry.1 = out.bytes;
             }
-        } else {
-            entry.1 = out.bytes;
+            ConvertedPayload::Ram(bytes) => {
+                entry.1 = bytes;
+            }
         }
         if job.target != job.name {
             refs.insert(job.name.clone(), job.target.clone());
@@ -588,10 +633,6 @@ impl ImageTraits {
     }
 }
 
-fn contains_subslice(haystack: &[u8], needle: &[u8]) -> bool {
-    !needle.is_empty() && haystack.windows(needle.len()).any(|w| w == needle)
-}
-
 fn detect_gif(bytes: &[u8]) -> ImageTraits {
     use image::AnimationDecoder;
     let animated = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
@@ -604,54 +645,87 @@ fn detect_gif(bytes: &[u8]) -> ImageTraits {
 }
 
 fn detect_webp(bytes: &[u8]) -> ImageTraits {
-    // VP8X feature flags: animation bit 0x02 in first flag byte (offset 20);
-    // ANIM chunk presence is the fallback signal.
-    let vp8x_anim =
-        bytes.get(12..16) == Some(b"VP8X") && bytes.get(20).is_some_and(|f| f & 0x02 != 0);
-    ImageTraits {
-        animated: vp8x_anim || contains_subslice(bytes, b"ANIM"),
-        icc_profile: contains_subslice(bytes, b"ICCP"),
-        ..Default::default()
+    let mut traits = ImageTraits::default();
+    if bytes.get(0..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
+        return traits;
     }
+    let mut pos = 12usize;
+    while pos + 8 <= bytes.len() {
+        let fourcc = &bytes[pos..pos + 4];
+        let Some(chunk_len) = read_u32_endian(bytes, pos + 4, true).map(|v| v as usize) else {
+            break;
+        };
+        let payload_start = pos + 8;
+        let Some(payload_end) = payload_start.checked_add(chunk_len) else {
+            break;
+        };
+        if payload_end > bytes.len() {
+            break;
+        }
+        match fourcc {
+            b"VP8X" => {
+                if bytes.get(payload_start).is_some_and(|f| f & 0x02 != 0) {
+                    traits.animated = true;
+                }
+            }
+            b"ANIM" => traits.animated = true,
+            b"ICCP" => traits.icc_profile = true,
+            _ => {}
+        }
+        let padded = chunk_len.saturating_add(chunk_len & 1);
+        let Some(next) = payload_start.checked_add(padded) else {
+            break;
+        };
+        pos = next;
+    }
+    traits
 }
 
 fn detect_png(bytes: &[u8]) -> ImageTraits {
-    // IHDR bit depth at offset 24; iCCP chunk marks an ICC profile.
-    ImageTraits {
-        high_bit_depth: bytes.get(24).is_some_and(|d| *d > 8),
-        icc_profile: contains_subslice(bytes, b"iCCP"),
-        ..Default::default()
+    let mut traits = ImageTraits::default();
+    if bytes.get(0..8) != Some(b"\x89PNG\r\n\x1a\n") {
+        return traits;
     }
+    let mut pos = 8usize;
+    while pos + 8 <= bytes.len() {
+        let Some(chunk_len) = read_u32_endian(bytes, pos, false).map(|v| v as usize) else {
+            break;
+        };
+        let chunk_type = &bytes[pos + 4..pos + 8];
+        let payload_start = pos + 8;
+        let Some(payload_end) = payload_start.checked_add(chunk_len) else {
+            break;
+        };
+        let Some(next) = payload_end.checked_add(4) else {
+            break;
+        };
+        if next > bytes.len() {
+            break;
+        }
+        match chunk_type {
+            b"IHDR" if chunk_len >= 9 => {
+                traits.high_bit_depth = bytes[payload_start + 8] > 8;
+            }
+            b"iCCP" => traits.icc_profile = true,
+            b"IDAT" | b"IEND" => break,
+            _ => {}
+        }
+        pos = next;
+    }
+    traits
 }
 
 fn detect_jpeg(bytes: &[u8]) -> ImageTraits {
-    let mut traits = ImageTraits {
-        icc_profile: contains_subslice(bytes, b"ICC_PROFILE"),
-        ..Default::default()
-    };
-    let mut pos = 2usize;
-    while pos + 4 <= bytes.len() {
-        if bytes[pos] != 0xFF {
-            break;
+    let mut traits = ImageTraits::default();
+    visit_jpeg_segments(bytes, |marker, payload| {
+        if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
+            traits.icc_profile = true;
+        } else if matches!(marker, 0xC0..=0xC2) && payload.len() >= 6 {
+            traits.high_bit_depth = payload[0] > 8;
+            traits.cmyk = payload[5] == 4;
         }
-        let marker = bytes[pos + 1];
-        if marker == 0xDA || marker == 0xD9 {
-            break;
-        }
-        let Some(seg_len) = read_u16_endian(bytes, pos + 2, false).map(|v| v as usize) else {
-            break;
-        };
-        if seg_len < 2 || pos + 2 + seg_len > bytes.len() {
-            break;
-        }
-        // SOF0/1/2: precision byte then height/width then component count.
-        if matches!(marker, 0xC0..=0xC2) && seg_len >= 8 {
-            traits.high_bit_depth = bytes[pos + 4] > 8;
-            traits.cmyk = bytes[pos + 9] == 4;
-            break;
-        }
-        pos += 2 + seg_len;
-    }
+        true
+    });
     traits
 }
 
@@ -671,19 +745,67 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
         };
         pages += 1;
         for i in 0..count {
-            let off = ifd + 2 + i * 12;
+            let Some(off) = (ifd + 2).checked_add(i * 12) else {
+                break;
+            };
+            if off + 12 > bytes.len() {
+                break;
+            }
             let Some(tag) = read_u16_endian(bytes, off, little) else {
                 break;
             };
-            let value = read_u16_endian(bytes, off + 8, little).unwrap_or(0);
+            let field_type = read_u16_endian(bytes, off + 2, little).unwrap_or(0);
+            let field_count = read_u32_endian(bytes, off + 4, little).unwrap_or(0) as usize;
             match tag {
-                258 if value > 8 => traits.high_bit_depth = true, // BitsPerSample
-                262 if value == 5 => traits.cmyk = true,          // Photometric = CMYK
-                34675 => traits.icc_profile = true,               // ICC profile tag
+                258 => {
+                    // BitsPerSample: SHORT (type 3) or LONG (type 4).
+                    // Values fit inline in off+8..off+12 only when count * elem_size <= 4;
+                    // otherwise off+8 holds a 32-bit byte offset into the TIFF buffer.
+                    let elem_size = match field_type {
+                        3 => 2usize,
+                        4 => 4usize,
+                        _ => 0usize,
+                    };
+                    if elem_size > 0 && field_count > 0 {
+                        let inline_bytes = field_count.saturating_mul(elem_size);
+                        let base = if inline_bytes <= 4 {
+                            Some(off + 8)
+                        } else {
+                            read_u32_endian(bytes, off + 8, little).map(|v| v as usize)
+                        };
+                        if let Some(base) = base {
+                            for s in 0..field_count.min(64) {
+                                let Some(sample_off) = base.checked_add(s * elem_size) else {
+                                    break;
+                                };
+                                let bits = if elem_size == 2 {
+                                    read_u16_endian(bytes, sample_off, little).map(u32::from)
+                                } else {
+                                    read_u32_endian(bytes, sample_off, little)
+                                };
+                                let Some(bits) = bits else {
+                                    break;
+                                };
+                                if bits > 8 {
+                                    traits.high_bit_depth = true;
+                                    break;
+                                }
+                            }
+                        }
+                    }
+                }
+                262 if field_type == 3 && field_count >= 1 => {
+                    if read_u16_endian(bytes, off + 8, little) == Some(5) {
+                        traits.cmyk = true; // Photometric = CMYK
+                    }
+                }
+                34675 => traits.icc_profile = true, // ICC profile tag
                 _ => {}
             }
         }
-        let next_off = ifd + 2 + count * 12;
+        let Some(next_off) = (ifd + 2).checked_add(count * 12) else {
+            break;
+        };
         ifd = read_u32_endian(bytes, next_off, little).unwrap_or(0) as usize;
     }
     traits.multi_page = pages > 1;

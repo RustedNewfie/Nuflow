@@ -530,3 +530,47 @@ fn validate_rejects_oversized_mimetype_entry() {
 
     assert!(validate(&epub, OutputFormat::Jpeg).is_err());
 }
+
+#[test]
+fn validate_handles_non_ascii_after_percent_in_fragment_without_panicking() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("pct_utf8.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                "<html xmlns=\"http://www.w3.org/1999/xhtml\"><body><a href=\"#%aé\">x</a></body></html>".as_bytes(),
+            ),
+        ],
+    );
+    let err = validate(&epub, OutputFormat::Jpeg).unwrap_err();
+    assert!(format!("{err:#}").contains("fragment"), "{err:#}");
+}
+
+#[test]
+fn validate_rejects_excessive_entry_name_length() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("long_name.epub");
+    let long_name = format!("OEBPS/{}.txt", "x".repeat(1100));
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+            (long_name.as_str(), b"x"),
+        ],
+    );
+    let err = validate(&epub, OutputFormat::Jpeg).unwrap_err();
+    assert!(format!("{err:#}").contains("length limit"), "{err:#}");
+}

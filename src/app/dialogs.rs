@@ -165,7 +165,8 @@ impl App {
 
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            ui.label(tr.label_default_width)
+                            let w_label = ui
+                                .label(tr.label_default_width)
                                 .on_hover_text(tr.tooltip_dimensions);
                             let w_resp = ui
                                 .add_enabled(
@@ -174,8 +175,10 @@ impl App {
                                         .desired_width(65.),
                                 )
                                 .on_hover_text(tr.tooltip_dimensions)
-                                .on_disabled_hover_text(self.lang.tooltip_reader_preset());
-                            ui.label(tr.label_default_height)
+                                .on_disabled_hover_text(self.lang.tooltip_reader_preset())
+                                .labelled_by(w_label.id);
+                            let h_label = ui
+                                .label(tr.label_default_height)
                                 .on_hover_text(tr.tooltip_dimensions);
                             let h_resp = ui
                                 .add_enabled(
@@ -184,7 +187,8 @@ impl App {
                                         .desired_width(65.),
                                 )
                                 .on_hover_text(tr.tooltip_dimensions)
-                                .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                                .on_disabled_hover_text(self.lang.tooltip_reader_preset())
+                                .labelled_by(h_label.id);
                             ui.label(tr.unit_px);
                             if w_resp.changed() || h_resp.changed() {
                                 self.settings_status = None;

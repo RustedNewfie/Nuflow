@@ -534,13 +534,6 @@ pub(crate) fn optimize_spooled(
             b: usize,
         ) -> Result<bool> {
             use std::io::Read;
-            let load = |idx: usize| -> Result<std::borrow::Cow<'_, [u8]>> {
-                let (name, bytes, _) = &entries[idx];
-                match spool.get(name) {
-                    Some(file) => Ok(std::borrow::Cow::Owned(std::fs::read(file.path())?)),
-                    None => Ok(std::borrow::Cow::Borrowed(bytes)),
-                }
-            };
             // Only same-length, same-hash candidates reach equality, and
             // spooled images above the threshold are rare; a chunked compare
             // keeps the common path streaming.
@@ -551,11 +544,11 @@ pub(crate) fn optimize_spooled(
             }
             let mut ra: Box<dyn Read> = match spool.get(na) {
                 Some(file) => Box::new(std::fs::File::open(file.path())?),
-                None => Box::new(std::io::Cursor::new(load(a)?.into_owned())),
+                None => Box::new(std::io::Cursor::new(entries[a].1.as_slice())),
             };
             let mut rb: Box<dyn Read> = match spool.get(nb) {
                 Some(file) => Box::new(std::fs::File::open(file.path())?),
-                None => Box::new(std::io::Cursor::new(load(b)?.into_owned())),
+                None => Box::new(std::io::Cursor::new(entries[b].1.as_slice())),
             };
             let mut ba = [0u8; 64 * 1024];
             let mut bb = [0u8; 64 * 1024];
@@ -693,9 +686,13 @@ pub(crate) fn optimize_spooled(
     // matches the former substring-over-concatenation check for any basename
     // that does not span an entry boundary (basenames contain no newline).
     let mut mentioned_basenames: HashSet<String> = HashSet::new();
-    let candidate_basenames: Vec<String> = image_paths
+    let candidate_basenames: Vec<(String, String)> = image_paths
         .iter()
-        .map(|name| name.rsplit('/').next().unwrap_or(name).to_owned())
+        .map(|name| {
+            let base = name.rsplit('/').next().unwrap_or(name).to_owned();
+            let encoded = encode_uri(&base);
+            (base, encoded)
+        })
         .collect();
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_text(name) || is_opf_file(name) {
@@ -708,9 +705,10 @@ pub(crate) fn optimize_spooled(
                 strip_comments(text)
             };
             referenced.extend(collect_refs(name, &clean));
-            for basename in &candidate_basenames {
-                if !mentioned_basenames.contains(basename)
-                    && (clean.contains(basename.as_str()) || clean.contains(&encode_uri(basename)))
+            for (basename, encoded_basename) in &candidate_basenames {
+                if !mentioned_basenames.contains(basename.as_str())
+                    && (clean.contains(basename.as_str())
+                        || clean.contains(encoded_basename.as_str()))
                 {
                     mentioned_basenames.insert(basename.clone());
                 }

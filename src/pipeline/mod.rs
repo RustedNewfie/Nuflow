@@ -73,19 +73,34 @@ fn check_entry_limits(
     max_total_bytes: u64,
 ) -> Result<()> {
     if entry_len > max_entry_bytes {
-        bail!("ZIP entry exceeds size limit ({max_entry_bytes} bytes): {name}");
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("ZIP entry exceeds size limit ({max_entry_bytes} bytes): {name}"),
+        )
+        .into());
     }
     if entry_len > RATIO_CHECK_MIN_BYTES {
         let denom = compressed_size.max(1);
         if entry_len / denom > MAX_COMPRESSION_RATIO {
-            bail!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}");
+            return Err(NuflowError::new(
+                ErrorCode::UnsafeArchive,
+                format!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"),
+            )
+            .into());
         }
     }
-    let next_total = total_bytes
-        .checked_add(entry_len)
-        .ok_or_else(|| anyhow::anyhow!("Archive decompressed size overflow at {name}"))?;
+    let next_total = total_bytes.checked_add(entry_len).ok_or_else(|| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("Archive decompressed size overflow at {name}"),
+        ))
+    })?;
     if next_total > max_total_bytes {
-        bail!("EPUB exceeds total decompressed size limit ({max_total_bytes} bytes)");
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("EPUB exceeds total decompressed size limit ({max_total_bytes} bytes)"),
+        )
+        .into());
     }
     *total_bytes = next_total;
     Ok(())
@@ -99,17 +114,32 @@ fn check_declared_limits(
     declared_total: &mut u64,
 ) -> Result<()> {
     if declared > MAX_ZIP_ENTRY_BYTES {
-        bail!("ZIP entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}");
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("ZIP entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}"),
+        )
+        .into());
     }
     if declared > RATIO_CHECK_MIN_BYTES && declared / compressed_size.max(1) > MAX_COMPRESSION_RATIO
     {
-        bail!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}");
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"),
+        )
+        .into());
     }
-    *declared_total = declared_total
-        .checked_add(declared)
-        .ok_or_else(|| anyhow::anyhow!("Archive decompressed size overflow at {name}"))?;
+    *declared_total = declared_total.checked_add(declared).ok_or_else(|| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("Archive decompressed size overflow at {name}"),
+        ))
+    })?;
     if *declared_total > MAX_TOTAL_ARCHIVE_BYTES {
-        bail!("EPUB exceeds total decompressed size limit ({MAX_TOTAL_ARCHIVE_BYTES} bytes)");
+        return Err(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("EPUB exceeds total decompressed size limit ({MAX_TOTAL_ARCHIVE_BYTES} bytes)"),
+        )
+        .into());
     }
     Ok(())
 }
@@ -210,7 +240,18 @@ pub fn process_cancellable(
         .into());
     }
 
-    let mut archive = ZipArchive::new(File::open(path)?)?;
+    let input_file = File::open(path).map_err(|e| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::Io,
+            format!("Opening {}: {e}", path.display()),
+        ))
+    })?;
+    let mut archive = ZipArchive::new(input_file).map_err(|e| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::UnsafeArchive,
+            format!("Reading ZIP {}: {e}", path.display()),
+        ))
+    })?;
     if archive.len() > MAX_ARCHIVE_ENTRIES {
         return Err(NuflowError::new(
             ErrorCode::UnsafeArchive,
@@ -254,7 +295,13 @@ pub fn process_cancellable(
         } else if declared > SPOOL_THRESHOLD_BYTES && is_spoolable(&name) {
             let mut tmp = tempfile::Builder::new()
                 .prefix(".nuflow-spool-")
-                .tempfile_in(output_dir)?;
+                .tempfile()
+                .map_err(|e| {
+                    anyhow::Error::new(NuflowError::new(
+                        ErrorCode::Io,
+                        format!("Creating spool file for {name}: {e}"),
+                    ))
+                })?;
             let copied =
                 std::io::copy(&mut f.take(MAX_ZIP_ENTRY_BYTES.saturating_add(1)), &mut tmp)
                     .with_context(|| format!("Reading ZIP entry {name}"))?;
@@ -291,13 +338,14 @@ pub fn process_cancellable(
     // UTF-16 text entries are transcoded to UTF-8 here.
     preflight(&mut entries)?;
     cancel.check()?;
+    let spool_dir = std::env::temp_dir();
     let refs = imaging::convert_entries_spooled(
         &mut entries,
         &mut names,
         settings,
         &mut stats,
         cancel,
-        Some((&mut spool, output_dir)),
+        Some((&mut spool, spool_dir.as_path())),
     )?;
 
     // Rewrite original image names to their new paths across all supported resources.
@@ -430,9 +478,76 @@ pub fn process_cancellable(
             ))
         }
     })?;
-    tmp.persist_noclobber(&output)
-        .context("Saving EPUB without overwriting")?;
+    tmp.persist_noclobber(&output).map_err(|e| {
+        anyhow::Error::new(NuflowError::new(
+            ErrorCode::Io,
+            format!("Saving EPUB without overwriting: {}", e.error),
+        ))
+    })?;
     Ok((output, stats))
+}
+
+/// Find the `encoding="..."` attribute strictly inside a leading `<?xml ... ?>`
+/// declaration (skipping optional leading BOM and ASCII whitespace).
+/// Returns `(value_start, value_end, lowercased_value)` in byte offsets of `text`.
+fn xml_decl_encoding_span(text: &str) -> Option<(usize, usize, String)> {
+    let stripped = text.strip_prefix('\u{FEFF}').unwrap_or(text);
+    let bom_len = text.len() - stripped.len();
+    let trimmed = stripped.trim_start_matches(|c: char| c.is_ascii_whitespace());
+    let ws_len = stripped.len() - trimmed.len();
+    if !trimmed.starts_with("<?xml") {
+        return None;
+    }
+    let after_name = trimmed.as_bytes().get(5)?;
+    if !after_name.is_ascii_whitespace() {
+        return None;
+    }
+    let decl_end_rel = trimmed.find("?>")?;
+    let decl_offset = bom_len + ws_len;
+    let decl = &trimmed[5..decl_end_rel];
+    let bytes = decl.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let name_start = i;
+        while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' {
+            i += 1;
+        }
+        let attr_name = &decl[name_start..i];
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= bytes.len() || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < bytes.len() && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let quote = *bytes.get(i)?;
+        if quote != b'"' && quote != b'\'' {
+            return None;
+        }
+        i += 1;
+        let val_start_rel = i;
+        while i < bytes.len() && bytes[i] != quote {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            return None;
+        }
+        let val_end_rel = i;
+        i += 1;
+        if attr_name.eq_ignore_ascii_case("encoding") {
+            let start = decl_offset + 5 + val_start_rel;
+            let end = decl_offset + 5 + val_end_rel;
+            let value = text[start..end].trim().to_ascii_lowercase();
+            return Some((start, end, value));
+        }
+    }
+    None
 }
 
 /// Decode a text entry to UTF-8, transcoding UTF-16 (spec-legal in EPUB).
@@ -442,7 +557,13 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     };
     let text = if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
         let little = bytes[0] == 0xFF;
-        let units: Vec<u16> = bytes[2..]
+        let payload = &bytes[2..];
+        if payload.len() % 2 != 0 {
+            return Err(unsupported(format!(
+                "Truncated UTF-16 byte sequence in {name}"
+            )));
+        }
+        let units: Vec<u16> = payload
             .as_chunks::<2>()
             .0
             .iter()
@@ -459,54 +580,29 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
         String::from_utf8(bytes.to_vec())
             .map_err(|_| unsupported(format!("Text entry is not UTF-8 or UTF-16: {name}")))?
     };
-    // Reject declared encodings we did not actually decode as.
-    let head = &text[..text.len().min(256)];
-    if let Some(pos) = head.to_ascii_lowercase().find("encoding") {
-        let rest = &head[pos + 8..];
-        if let Some(eq) = rest.find('=') {
-            let value = rest[eq + 1..].trim_start_matches([' ', '"', '\'']);
-            let declared: String = value
-                .chars()
-                .take_while(|c| c.is_ascii_alphanumeric() || *c == '-')
-                .collect();
-            let declared = declared.to_ascii_lowercase();
-            if !declared.is_empty()
-                && declared != "utf-8"
-                && declared != "utf8"
-                && !declared.starts_with("utf-16")
-            {
-                return Err(unsupported(format!(
-                    "Unsupported declared encoding '{declared}' in {name}"
-                )));
-            }
+    // Reject declared encodings we did not actually decode as (<?xml ... ?> only).
+    if let Some((_, _, declared)) = xml_decl_encoding_span(&text) {
+        if !declared.is_empty()
+            && declared != "utf-8"
+            && declared != "utf8"
+            && !declared.starts_with("utf-16")
+        {
+            return Err(unsupported(format!(
+                "Unsupported declared encoding '{declared}' in {name}"
+            )));
         }
     }
     Ok(text)
 }
 
 fn normalize_xml_declaration(text: &str) -> String {
-    // After UTF-16 -> UTF-8 transcoding the declaration must say UTF-8.
-    let lower = text.to_ascii_lowercase();
-    if let Some(pos) = lower.find("encoding") {
-        if pos < 256 {
-            if let Some(eq_rel) = text[pos..].find('=') {
-                let after_eq = pos + eq_rel + 1;
-                let rest = &text[after_eq..];
-                let trimmed = rest.len() - rest.trim_start().len();
-                let value_start = after_eq + trimmed;
-                if let Some(quote) = text[value_start..].chars().next() {
-                    if quote == '"' || quote == '\'' {
-                        if let Some(end_rel) = text[value_start + 1..].find(quote) {
-                            let mut out = String::with_capacity(text.len());
-                            out.push_str(&text[..value_start + 1]);
-                            out.push_str("UTF-8");
-                            out.push_str(&text[value_start + 1 + end_rel..]);
-                            return out;
-                        }
-                    }
-                }
-            }
-        }
+    // After UTF-16 -> UTF-8 transcoding the leading <?xml?> declaration must say UTF-8.
+    if let Some((start, end, _)) = xml_decl_encoding_span(text) {
+        let mut out = String::with_capacity(text.len() + 8);
+        out.push_str(&text[..start]);
+        out.push_str("UTF-8");
+        out.push_str(&text[end..]);
+        return out;
     }
     text.to_owned()
 }

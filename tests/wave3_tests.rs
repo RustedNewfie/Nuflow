@@ -283,4 +283,26 @@ proptest! {
         prop_assert_eq!(once, twice);
         prop_assert_eq!(removed, 0);
     }
+
+    /// R2-20: Unicode collision_key folds Polish, Greek, Cyrillic, and Latin NFC/NFD pairs identically.
+    #[test]
+    fn collision_key_unicode_nfc_nfd_and_case_folded(
+        pair in prop::sample::select(vec![
+            ("é", "e\u{301}"),
+            ("Łódź", "Ło\u{301}dz\u{301}"),
+            ("straße", "STRASSE"),
+            ("ΚΌΣΜΟΣ", "κόσμος"),
+            ("ό", "ο\u{301}"),
+            ("ёлка", "е\u{308}лка"),
+            ("й", "и\u{306}"),
+        ]),
+        suffix in "[a-zA-Z0-9ąćęłńóśźżΑ-Ωα-ωА-Яа-я]{0,8}",
+    ) {
+        let a = format!("{}{suffix}.epub", pair.0);
+        let b = format!("{}{suffix}.epub", pair.1);
+        let ka = collision_key(&a);
+        let kb = collision_key(&b);
+        prop_assert_eq!(ka.clone(), kb);
+        prop_assert_eq!(collision_key(&ka), ka);
+    }
 }

@@ -316,10 +316,25 @@ fn nf11_accessibility_guards_in_source() {
     let queue = std::fs::read_to_string(root.join("src/app/queue.rs")).unwrap();
     assert!(queue.contains("vec2(24.0, 24.0)"));
     assert!(queue.contains("widget_info"));
+    assert!(queue.contains("!self.busy,\n                                                    tr.tooltip_remove_queue"));
     let app = std::fs::read_to_string(root.join("src/app/mod.rs")).unwrap();
     assert!(app.contains("with_min_inner_size"));
     assert!(app.contains("zoom_with_keyboard = true"));
     assert!(app.contains("interact_size.y"));
+    assert!(app.contains("min_size(egui::vec2(72.0, 24.0))"));
+    assert!(app.contains("ctx.zoom_factor()"));
     let options = std::fs::read_to_string(root.join("src/app/options.rs")).unwrap();
-    assert!(options.contains("labelled_by"));
+    assert!(options.matches(".labelled_by(").count() >= 2);
+    let dialogs = std::fs::read_to_string(root.join("src/app/dialogs.rs")).unwrap();
+    assert!(dialogs.matches(".labelled_by(").count() >= 2);
+}
+
+#[test]
+fn r2_15_extra_localization_helpers_non_empty() {
+    for lang in Language::ALL {
+        assert!(!lang.msg_worker_stopped().is_empty(), "{lang:?}");
+        let warn = lang.format_duplicate_output_warning("book.epub", 2);
+        assert!(warn.contains("book.epub"), "{lang:?}: {warn}");
+        assert!(warn.contains('2'), "{lang:?}: {warn}");
+    }
 }

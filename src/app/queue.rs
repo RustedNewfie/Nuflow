@@ -124,7 +124,7 @@ impl App {
                                             remove_resp.widget_info(|| {
                                                 egui::WidgetInfo::labeled(
                                                     egui::Role::Button,
-                                                    true,
+                                                    !self.busy,
                                                     tr.tooltip_remove_queue,
                                                 )
                                             });

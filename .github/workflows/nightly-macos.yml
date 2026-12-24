@@ -16,6 +16,7 @@ jobs:
   build-macos:
     name: Nightly macOS DMGs
     runs-on: macos-15
+    timeout-minutes: 45
     outputs:
       version: ${{ steps.meta.outputs.version }}
     steps:

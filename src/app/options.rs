@@ -107,7 +107,8 @@ impl App {
                                 .font(egui::TextStyle::Monospace),
                         )
                         .on_hover_text(tr.tooltip_dimensions)
-                        .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                        .on_disabled_hover_text(self.lang.tooltip_reader_preset())
+                        .labelled_by(max_size_label.id);
                         if preset_change == PresetChange::UserDefined {
                             w_resp.request_focus();
                         }

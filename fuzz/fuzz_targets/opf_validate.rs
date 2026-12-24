@@ -2,7 +2,7 @@
 //! Fuzz OPF/container-adjacent text handling via href resolution and the
 //! validator's public entry on arbitrary bytes wrapped as an EPUB.
 use libfuzzer_sys::fuzz_target;
-use nuflow_epub_optimizer::resources::{relative, resolve};
+use nuflow_epub_optimizer::{relative, resolve};
 
 fuzz_target!(|data: &[u8]| {
     if let Ok(text) = std::str::from_utf8(data) {

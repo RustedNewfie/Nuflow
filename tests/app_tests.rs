@@ -1244,5 +1244,17 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
         ci.contains("generate-preview-locales.py --check"),
         "CI must drift-check preview locales (NF-08)"
     );
+    assert!(
+        ci.contains("epubcheck_export")
+            && ci.contains("pan-tadeusz_jpeg.epub")
+            && ci.contains("pan-tadeusz_webp.epub")
+            && ci.contains("pan-tadeusz_png.epub"),
+        "EPUBCheck job must validate optimized JPEG, WebP, and PNG outputs (R2-09)"
+    );
     assert!(!ci.contains("dtolnay/rust-toolchain@stable"));
+
+    let nightly = include_str!("../.github/workflows/nightly-macos.yml");
+    let release = include_str!("../.github/workflows/release.yml");
+    assert_eq!(nightly.matches("timeout-minutes:").count(), 1, "{nightly}");
+    assert_eq!(release.matches("timeout-minutes:").count(), 6, "{release}");
 }

@@ -839,3 +839,48 @@ fn process_output_is_byte_identical_across_runs_with_normalized_timestamps() {
         "identical input must produce byte-identical EPUBs"
     );
 }
+
+#[test]
+fn process_handles_multibyte_text_comment_encoding_and_rejects_odd_utf16() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // Multibyte UTF-8 crossing byte index 256 plus fake encoding= inside a comment and <p>.
+    let epub = tmp.path().join("xml_decl_edge.epub");
+    let body = format!(
+        "<!-- <?xml version=\"1.0\" encoding=\"latin1\"?> --><html xmlns=\"http://www.w3.org/1999/xhtml\"><body><p>{}</p><p>encoding=\"ISO-8859-2\"</p></body></html>",
+        "zażółć gęślą jaźń ".repeat(20)
+    );
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>pl</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", body.as_bytes()),
+        ],
+    );
+    let (out_epub, _) = process(&epub, Settings::default(), &out_dir).unwrap();
+    validate(&out_epub, OutputFormat::Jpeg).unwrap();
+
+    // Odd-length UTF-16 LE payload must be rejected with UnsupportedEncoding.
+    let odd_epub = tmp.path().join("odd_utf16.epub");
+    write_custom_epub(
+        &odd_epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", &[0xFF, 0xFE, b'a']),
+        ],
+    );
+    let err = process(&odd_epub, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+        "{err:#}"
+    );
+}

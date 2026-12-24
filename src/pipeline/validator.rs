@@ -710,6 +710,13 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     if zip.len() < 3 {
         bail!("EPUB has too few entries");
     }
+    if zip.len() > super::MAX_ARCHIVE_ENTRIES {
+        bail!(
+            "Archive has too many entries ({} > {})",
+            zip.len(),
+            super::MAX_ARCHIVE_ENTRIES
+        );
+    }
     {
         let first = zip.by_index(0)?;
         if first.name()? != "mimetype" || first.compression() != CompressionMethod::Stored {
@@ -729,6 +736,13 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     for i in 0..zip.len() {
         let f = zip.by_index(i)?;
         let name = f.name()?.into_owned();
+        if name.len() > super::MAX_ENTRY_NAME_BYTES {
+            bail!(
+                "ZIP entry name exceeds length limit ({} bytes > {})",
+                name.len(),
+                super::MAX_ENTRY_NAME_BYTES
+            );
+        }
         if super::is_unsafe_zip_entry_path(&name) {
             bail!("Unsafe ZIP entry path: {name}");
         }
@@ -845,14 +859,23 @@ fn collect_element_ids(text: &str) -> HashSet<String> {
     ids
 }
 
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn percent_decode_fragment(fragment: &str) -> String {
     let bytes = fragment.as_bytes();
-    let mut out = Vec::new();
+    let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let Ok(v) = u8::from_str_radix(&fragment[i + 1..i + 3], 16) {
-                out.push(v);
+            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
+                out.push((hi << 4) | lo);
                 i += 3;
                 continue;
             }
@@ -867,16 +890,22 @@ fn percent_decode_fragment(fragment: &str) -> String {
 pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
     let mut found = HashSet::new();
     let mut reader = Reader::from_str(strip_utf8_bom(opf_xml));
+    let mut metadata_depth = 0usize;
     let mut current: Option<&'static str> = None;
     loop {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
-                current = match e.local_name().as_ref() {
-                    b"title" => Some("dc:title"),
-                    b"identifier" => Some("dc:identifier"),
-                    b"language" => Some("dc:language"),
-                    _ => current,
-                };
+                let local = e.local_name();
+                if local.as_ref() == b"metadata" {
+                    metadata_depth += 1;
+                } else if metadata_depth > 0 {
+                    current = match local.as_ref() {
+                        b"title" => Some("dc:title"),
+                        b"identifier" => Some("dc:identifier"),
+                        b"language" => Some("dc:language"),
+                        _ => current,
+                    };
+                }
             }
             Ok(Event::Text(e)) => {
                 if let Some(dc) = current {
@@ -885,7 +914,21 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
                     }
                 }
             }
-            Ok(Event::End(_)) => current = None,
+            Ok(Event::End(e)) => {
+                let local = e.local_name();
+                match local.as_ref() {
+                    b"metadata" => {
+                        metadata_depth = metadata_depth.saturating_sub(1);
+                        if metadata_depth == 0 {
+                            current = None;
+                        }
+                    }
+                    b"title" if current == Some("dc:title") => current = None,
+                    b"identifier" if current == Some("dc:identifier") => current = None,
+                    b"language" if current == Some("dc:language") => current = None,
+                    _ => {}
+                }
+            }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
@@ -894,4 +937,21 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
         .into_iter()
         .filter(|name| !found.contains(name))
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::missing_required_metadata;
+
+    #[test]
+    fn missing_required_metadata_scopes_to_metadata_and_matches_end_tags() {
+        let outside_only = r#"<package><manifest><item id="a"/><title>Outside</title><identifier>urn:x</identifier><language>en</language></manifest><metadata/></package>"#;
+        assert_eq!(
+            missing_required_metadata(outside_only),
+            vec!["dc:title", "dc:identifier", "dc:language"]
+        );
+
+        let nested_in_metadata = r#"<package><metadata><dc:title><span/>My Book</dc:title><dc:identifier>urn:1</dc:identifier><dc:language>pl</dc:language></metadata></package>"#;
+        assert!(missing_required_metadata(nested_in_metadata).is_empty());
+    }
 }
