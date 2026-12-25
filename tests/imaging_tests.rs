@@ -648,3 +648,71 @@ fn imaging_handles_cyclic_tiff_multi_sof_jpeg_and_nan_webp_quality() {
     };
     assert!(encode_image(&img, bad).is_err());
 }
+
+#[test]
+fn imaging_round4_non_jpeg_decode_overflow_offsets_nan_jpeg_and_webp_rgb() {
+    // R4-01: non-JPEG image decodes via decode_image_bounded cleanly.
+    let decoded = decode_image_bounded(&png_bytes(6, 5)).unwrap();
+    assert_eq!((decoded.width(), decoded.height()), (6, 5));
+
+    // R4-05: extreme IFD/field offsets in EXIF and TIFF must not overflow or panic.
+    let mut bad_exif = vec![0xFF, 0xD8, 0xFF, 0xE1, 0x00, 0x10];
+    bad_exif.extend_from_slice(b"Exif\0\0II*\0");
+    bad_exif.extend_from_slice(&0xFFFF_FFFFu32.to_le_bytes());
+    bad_exif.extend_from_slice(&[0xFF, 0xD9]);
+    assert_eq!(read_jpeg_exif_orientation(&bad_exif), 1);
+
+    let mut bad_tiff = b"II*\0".to_vec();
+    bad_tiff.extend_from_slice(&8u32.to_le_bytes());
+    bad_tiff.extend_from_slice(&u16::MAX.to_le_bytes());
+    bad_tiff.extend_from_slice(&[0u8; 12]);
+    let tt = detect_image_traits("overflow.tif", &bad_tiff);
+    assert!(!tt.cmyk && !tt.multi_page);
+
+    // R4-12: non-finite JPEG quality must return Err.
+    let rgb = DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, Rgb([10, 20, 30])));
+    let nan_jpeg = Settings {
+        format: OutputFormat::Jpeg,
+        quality: f32::NAN,
+        ..Default::default()
+    };
+    assert!(encode_image(&rgb, nan_jpeg).is_err());
+
+    // R4-22: WebP encoding works cleanly on Rgb8 and Luma8 without RGBA fallback errors.
+    let luma = DynamicImage::ImageLuma8(GrayImage::from_pixel(4, 4, image::Luma([128])));
+    for src in [&rgb, &luma] {
+        let webp = encode_image(
+            src,
+            Settings {
+                format: OutputFormat::Webp,
+                lossless: false,
+                quality: 75.0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(image::guess_format(&webp).unwrap(), ImageFormat::WebP);
+    }
+
+    // R4-12: multi-image conversion returns error without mutating entries when one entry fails.
+    let mut entries: Vec<Entry> = vec![
+        ("a.png".into(), png_bytes(4, 4), false),
+        ("b.png".into(), b"\x89PNG\r\n\x1a\ncorrupt".to_vec(), false),
+        ("c.png".into(), png_bytes(4, 4), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let err = convert_entries(
+        &mut entries,
+        &mut names,
+        Settings {
+            format: OutputFormat::Webp,
+            ..Default::default()
+        },
+        &mut stats,
+    )
+    .unwrap_err();
+    assert!(!err.to_string().is_empty());
+    assert_eq!(entries[0].0, "a.png");
+    assert_eq!(entries[2].0, "c.png");
+}

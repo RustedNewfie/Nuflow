@@ -158,6 +158,8 @@ jobs:
 
       - name: Build Windows x64 installer (.exe) and portable (.zip)
         shell: pwsh
+        env:
+          NUFLOW_REQUIRE_WIN_RESOURCES: "1"
         run: pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1 -SkipTests
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

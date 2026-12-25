@@ -825,3 +825,58 @@ fn css_cleanup_respects_comments_in_style_fonts_and_layout() {
     assert!(opf_out.contains(r#"<!-- <meta property="rendition:layout">pre-paginated</meta> -->"#));
     assert!(opf_out.contains(r#"<meta property="rendition:layout">reflowable</meta>"#));
 }
+
+#[test]
+fn css_cleanup_round4_self_closing_style_untouched_font_family_and_cipher_uri() {
+    // R4-03: self-closing <style/> must not prevent pruning a subsequent <style> block.
+    let mut style_entries = vec![(
+        "OEBPS/ch1.xhtml".into(),
+        br#"<html><head><style/><style>.used { color: #000; } .dead { color: #999; }</style></head><body><p class="used">ok</p></body></html>"#
+            .to_vec(),
+        false,
+    )];
+    let css_stats = remove_unused_css(&mut style_entries).unwrap();
+    assert_eq!(css_stats.rules_removed, 1);
+    let html_out = String::from_utf8(style_entries[0].1.clone()).unwrap();
+    assert!(html_out.contains(".used"));
+    assert!(!html_out.contains(".dead"));
+
+    // R4-08 & R4-09: untouched font-family stays byte-identical (comments preserved),
+    // and CipherReference data-URI="..." does not trigger font encryption removal.
+    let orig_font_family = "p { font-family: Georgia, /* keep comment */ serif !important; }";
+    let mut font_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/BookFont.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "META-INF/encryption.xml".into(),
+            br#"<encryption><EncryptedData><CipherData><CipherReference data-URI="../OEBPS/Fonts/BookFont.ttf" URI="../OEBPS/other.dat"/></CipherData></EncryptedData></encryption>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/BookFont.ttf".into(), vec![1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            format!(
+                r#"@font-face {{ font-family: "BookFont"; src: url("Fonts/BookFont.ttf"); }} {orig_font_family}"#
+            )
+            .into_bytes(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
+    assert!(font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"));
+    let css_out = String::from_utf8(
+        font_entries
+            .iter()
+            .find(|e| e.0 == "OEBPS/main.css")
+            .unwrap()
+            .1
+            .clone(),
+    )
+    .unwrap();
+    assert!(css_out.contains(orig_font_family), "{css_out}");
+}

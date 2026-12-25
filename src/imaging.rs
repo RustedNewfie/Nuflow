@@ -31,7 +31,8 @@ pub fn is_convertible_image(path: &str) -> bool {
 }
 
 fn read_u16_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u16> {
-    let slice = bytes.get(offset..offset + 2)?;
+    let end = offset.checked_add(2)?;
+    let slice = bytes.get(offset..end)?;
     Some(if little_endian {
         u16::from_le_bytes([slice[0], slice[1]])
     } else {
@@ -40,7 +41,8 @@ fn read_u16_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u
 }
 
 fn read_u32_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u32> {
-    let slice = bytes.get(offset..offset + 4)?;
+    let end = offset.checked_add(4)?;
+    let slice = bytes.get(offset..end)?;
     Some(if little_endian {
         u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]])
     } else {
@@ -75,7 +77,7 @@ fn visit_jpeg_segments(bytes: &[u8], mut f: impl FnMut(u8, &[u8]) -> bool) {
         let Some(seg_len) = read_u16_endian(bytes, pos, false).map(|v| v as usize) else {
             break;
         };
-        if seg_len < 2 || pos + seg_len > bytes.len() {
+        if seg_len < 2 || pos.checked_add(seg_len).is_none_or(|e| e > bytes.len()) {
             break;
         }
         let payload = &bytes[pos + 2..pos + seg_len];
@@ -110,12 +112,17 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
             else {
                 return false;
             };
-            let entries_start = ifd_offset + 2;
+            let Some(entries_start) = ifd_offset.checked_add(2) else {
+                return false;
+            };
             for i in 0..entry_count {
-                let Some(entry_off) = entries_start.checked_add(i * 12) else {
+                let Some(entry_off) = i
+                    .checked_mul(12)
+                    .and_then(|off| entries_start.checked_add(off))
+                else {
                     break;
                 };
-                if entry_off + 12 > tiff.len() {
+                if entry_off.checked_add(12).is_none_or(|e| e > tiff.len()) {
                     break;
                 }
                 let tag = read_u16_endian(tiff, entry_off, little_endian);
@@ -215,7 +222,7 @@ pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
     let orientation = if is_jpeg {
         read_jpeg_exif_orientation(bytes)
     } else {
-        Orientation::NoTransforms
+        1
     };
     Ok(apply_exif_orientation(img, orientation))
 }
@@ -266,25 +273,49 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
             if !settings.lossless && !settings.quality.is_finite() {
                 bail!("Invalid WebP quality value: {}", settings.quality);
             }
-            let rgba = img.to_rgba8();
-            let (w, h) = rgba.dimensions();
-            if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
-                bail!(
-                    "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
-                );
-            }
-            let encoder = webp::Encoder::from_rgba(rgba.as_raw(), w, h);
-            let encoded = if settings.lossless {
-                encoder.encode_lossless()
-            } else {
-                encoder.encode(settings.quality.clamp(1.0, 100.0))
+            let check_bounds = |w: u32, h: u32| -> Result<()> {
+                if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
+                    bail!(
+                        "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
+                    );
+                }
+                Ok(())
             };
-            if encoded.is_empty() {
-                bail!("WebP encoder returned empty output for {w}x{h} image");
+            let finish_webp = |encoder: webp::Encoder<'_>, w: u32, h: u32| -> Result<Vec<u8>> {
+                let encoded = if settings.lossless {
+                    encoder.encode_lossless()
+                } else {
+                    encoder.encode(settings.quality.clamp(1.0, 100.0))
+                };
+                if encoded.is_empty() {
+                    bail!("WebP encoder returned empty output for {w}x{h} image");
+                }
+                Ok(encoded.to_vec())
+            };
+            match img {
+                DynamicImage::ImageRgb8(rgb) => {
+                    let (w, h) = rgb.dimensions();
+                    check_bounds(w, h)?;
+                    finish_webp(webp::Encoder::from_rgb(rgb.as_raw(), w, h), w, h)
+                }
+                DynamicImage::ImageLuma8(_) => {
+                    let rgb = img.to_rgb8();
+                    let (w, h) = rgb.dimensions();
+                    check_bounds(w, h)?;
+                    finish_webp(webp::Encoder::from_rgb(rgb.as_raw(), w, h), w, h)
+                }
+                _ => {
+                    let rgba = img.to_rgba8();
+                    let (w, h) = rgba.dimensions();
+                    check_bounds(w, h)?;
+                    finish_webp(webp::Encoder::from_rgba(rgba.as_raw(), w, h), w, h)
+                }
             }
-            Ok(encoded.to_vec())
         }
         OutputFormat::Jpeg => {
+            if !settings.quality.is_finite() {
+                bail!("Invalid JPEG quality value: {}", settings.quality);
+            }
             let mut out = Vec::new();
             let quality = settings.quality.round().clamp(1.0, 100.0) as u8;
             let encoder = image::codecs::jpeg::JpegEncoder::new_with_quality(&mut out, quality);
@@ -402,7 +433,7 @@ pub(crate) fn convert_entries_spooled(
     settings: Settings,
     stats: &mut Stats,
     cancel: &CancelToken,
-    spool: Option<(&mut HashMap<String, tempfile::NamedTempFile>, &Path)>,
+    spool: Option<(&mut HashMap<String, tempfile::TempPath>, &Path)>,
 ) -> Result<HashMap<String, String>> {
     let (mut spool, spool_dir) = match spool {
         Some((map, dir)) => (Some(map), Some(dir)),
@@ -448,7 +479,7 @@ pub(crate) fn convert_entries_spooled(
     };
     let load = |name: &str, bytes: &[u8]| -> Result<Vec<u8>> {
         match spool.as_deref().and_then(|map| map.get(name)) {
-            Some(file) => read_spooled_bounded(file.path(), name),
+            Some(path) => read_spooled_bounded(path, name),
             None => Ok(bytes.to_vec()),
         }
     };
@@ -538,12 +569,17 @@ pub(crate) fn convert_entries_spooled(
 
     enum ConvertedPayload {
         Ram(Vec<u8>),
-        Spooled(tempfile::NamedTempFile),
+        Spooled(tempfile::TempPath),
     }
     struct Converted {
         payload: ConvertedPayload,
         resized: bool,
         grayscale: bool,
+    }
+    enum JobOutcome {
+        Ok(Converted),
+        Err(anyhow::Error),
+        Aborted,
     }
     // Bounded parallelism: at most 8 workers, fewer when estimated decoded
     // RGBA footprints are large so concurrent decode allocations stay bounded.
@@ -562,12 +598,16 @@ pub(crate) fn convert_entries_spooled(
         .as_deref()
         .map(|map| {
             map.iter()
-                .map(|(n, f)| (n.clone(), f.path().to_path_buf()))
+                .map(|(n, p)| (n.clone(), p.to_path_buf()))
                 .collect()
         })
         .unwrap_or_default();
-    let run_job = |job: &Job| -> Result<Converted> {
+    let aborted = std::sync::atomic::AtomicBool::new(false);
+    let execute_job = |job: &Job| -> Result<Option<Converted>> {
         cancel.check()?;
+        if aborted.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(None);
+        }
         let owned;
         let data: &[u8] = match spool_paths.get(&job.name) {
             Some(path) => {
@@ -595,6 +635,9 @@ pub(crate) fn convert_entries_spooled(
             grayscale = true;
         }
         cancel.check()?;
+        if aborted.load(std::sync::atomic::Ordering::Relaxed) {
+            return Ok(None);
+        }
         let encoded = encode_image(&img, settings)?;
         let payload = if let Some(dir) = spool_dir {
             if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
@@ -613,35 +656,64 @@ pub(crate) fn convert_entries_spooled(
                         format!("Writing spooled output for {}: {e}", job.target),
                     ))
                 })?;
-                ConvertedPayload::Spooled(tmp)
+                ConvertedPayload::Spooled(tmp.into_temp_path())
             } else {
                 ConvertedPayload::Ram(encoded)
             }
         } else {
             ConvertedPayload::Ram(encoded)
         };
-        Ok(Converted {
+        Ok(Some(Converted {
             payload,
             resized,
             grayscale,
-        })
+        }))
+    };
+    let run_job = |job: &Job| -> JobOutcome {
+        match execute_job(job) {
+            Ok(Some(item)) => JobOutcome::Ok(item),
+            Ok(None) => JobOutcome::Aborted,
+            Err(err) => {
+                aborted.store(true, std::sync::atomic::Ordering::Relaxed);
+                JobOutcome::Err(err)
+            }
+        }
     };
     // par_iter().map().collect() preserves job order.
-    let results: Vec<Result<Converted>> = if threads <= 1 {
-        jobs.iter().map(&run_job).collect()
+    let results: Vec<JobOutcome> = if threads <= 1 {
+        jobs.iter().map(run_job).collect()
     } else {
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
             .build()
             .context("Building image conversion thread pool")?;
-        pool.install(|| jobs.par_iter().map(&run_job).collect())
+        pool.install(|| jobs.par_iter().map(run_job).collect())
     };
 
-    // Sequential apply in entry order; first error (in entry order) wins and
+    // Sequential apply in entry order; first real error in entry order wins and
     // no entry has been mutated yet.
     let mut converted = Vec::with_capacity(results.len());
-    for result in results {
-        converted.push(result?);
+    let mut first_err: Option<anyhow::Error> = None;
+    for outcome in results {
+        match outcome {
+            JobOutcome::Ok(item) => {
+                if first_err.is_none() {
+                    converted.push(item);
+                }
+            }
+            JobOutcome::Err(err) => {
+                if first_err.is_none() {
+                    first_err = Some(err);
+                }
+            }
+            JobOutcome::Aborted => {}
+        }
+    }
+    if let Some(err) = first_err {
+        return Err(err);
+    }
+    if converted.len() != jobs.len() {
+        bail!("Image conversion ended before all entries completed");
     }
     let mut refs = HashMap::new();
     for (job, out) in jobs.into_iter().zip(converted) {
@@ -824,11 +896,14 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
             break;
         };
         pages += 1;
+        let Some(entries_base) = ifd.checked_add(2) else {
+            break;
+        };
         for i in 0..count {
-            let Some(off) = (ifd + 2).checked_add(i * 12) else {
+            let Some(off) = i.checked_mul(12).and_then(|o| entries_base.checked_add(o)) else {
                 break;
             };
-            if off + 12 > bytes.len() {
+            if off.checked_add(12).is_none_or(|e| e > bytes.len()) {
                 break;
             }
             let Some(tag) = read_u16_endian(bytes, off, little) else {
@@ -855,7 +930,9 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
                         };
                         if let Some(base) = base {
                             for s in 0..field_count.min(64) {
-                                let Some(sample_off) = base.checked_add(s * elem_size) else {
+                                let Some(sample_off) =
+                                    s.checked_mul(elem_size).and_then(|o| base.checked_add(o))
+                                else {
                                     break;
                                 };
                                 let bits = if elem_size == 2 {
@@ -883,7 +960,10 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
                 _ => {}
             }
         }
-        let Some(next_off) = (ifd + 2).checked_add(count * 12) else {
+        let Some(next_off) = count
+            .checked_mul(12)
+            .and_then(|o| entries_base.checked_add(o))
+        else {
             break;
         };
         ifd = read_u32_endian(bytes, next_off, little).unwrap_or(0) as usize;

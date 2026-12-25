@@ -4,7 +4,7 @@ pub(crate) fn skip_css_comment(css: &str, start: usize) -> Option<usize> {
         .map(|end_rel| start + 2 + end_rel + 2)
 }
 
-pub(super) fn skip_quoted_string(css: &str, start: usize) -> Option<usize> {
+pub(crate) fn skip_quoted_string(css: &str, start: usize) -> Option<usize> {
     let bytes = css.as_bytes();
     let len = bytes.len();
     let quote = *bytes.get(start)?;

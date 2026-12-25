@@ -424,7 +424,8 @@ fn detect_windows_language() -> Option<Language> {
             &mut buf_len,
         )
     };
-    if ok != 0 && buf_len > 0 {
+    const MAX_LOCALE_BUF_LEN: u32 = 4096;
+    if ok != 0 && buf_len > 0 && buf_len <= MAX_LOCALE_BUF_LEN {
         let mut buf = vec![0u16; buf_len as usize];
         // SAFETY: `buf` has capacity `buf_len` UTF-16 code units matching the queried size.
         let filled = unsafe {

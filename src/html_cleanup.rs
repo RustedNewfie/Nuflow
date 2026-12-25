@@ -404,11 +404,6 @@ fn strip_alt_from_img_inner(inner: &str, strip_all: bool) -> Option<(String, usi
     Some((rebuilt, alt_count))
 }
 
-fn entity_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"&(nbsp|amp|lt|gt|quot|apos)([^A-Za-z0-9;]|$)").unwrap())
-}
-
 fn spaced_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"[ \t]{2,}").unwrap())
@@ -425,8 +420,12 @@ fn repair_missing_entities(input: &str) -> (String, usize) {
     while i < len {
         // Leave http:// and https:// URL query parameters (e.g. ?a=1&lt=2) untouched.
         if (bytes[i] == b'h' || bytes[i] == b'H')
-            && (input[i..].len() >= 7 && input[i..i + 7].eq_ignore_ascii_case("http://")
-                || input[i..].len() >= 8 && input[i..i + 8].eq_ignore_ascii_case("https://"))
+            && (bytes[i..]
+                .get(..7)
+                .is_some_and(|s| s.eq_ignore_ascii_case(b"http://"))
+                || bytes[i..]
+                    .get(..8)
+                    .is_some_and(|s| s.eq_ignore_ascii_case(b"https://")))
         {
             let start = i;
             while i < len
@@ -481,7 +480,6 @@ fn repair_missing_entities(input: &str) -> (String, usize) {
 fn transform_text_node(
     part: &str,
     settings: Settings,
-    _entity: &Regex,
     spaced: &Regex,
     counts: &mut BTreeMap<String, usize>,
 ) -> String {
@@ -563,7 +561,6 @@ fn transform_text_node(
 /// attributes, HTML comments, CDATA sections, `<script>`/`<style>` raw blocks,
 /// and nested `<pre>`/`<code>` elements.
 pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<String, usize>) {
-    let entity = entity_regex();
     let spaced = spaced_regex();
     let bytes = source.as_bytes();
     let len = bytes.len();
@@ -583,7 +580,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             if depth > 0 {
                 out.push_str(slice);
             } else {
-                out.push_str(&transform_text_node(slice, settings, entity, spaced, cnts));
+                out.push_str(&transform_text_node(slice, settings, spaced, cnts));
             }
             *start = end;
         }

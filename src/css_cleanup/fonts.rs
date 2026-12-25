@@ -42,7 +42,7 @@ fn enc_data_re() -> &'static Regex {
 fn cipher_uri_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?CipherReference\b[^>]*\bURI\s*=\s*["']([^"']+)["']"#)
+        Regex::new(r#"(?is)<(?:[\w.-]+:)?CipherReference\b[^>]*[\s"'/]URI\s*=\s*["']([^"']+)["']"#)
             .unwrap()
     })
 }
@@ -269,18 +269,27 @@ fn clean_removed_font_families(css: &str, removed_families: &HashSet<String>) ->
                     } else {
                         std::borrow::Cow::Borrowed(raw_no_comments.as_str())
                     };
-                    let parts: Vec<&str> = split_css_commas(&value_no_imp)
+                    let all_parts: Vec<&str> = split_css_commas(&value_no_imp)
                         .into_iter()
                         .map(str::trim)
+                        .filter(|part| !part.is_empty())
+                        .collect();
+                    let parts: Vec<&str> = all_parts
+                        .iter()
+                        .copied()
                         .filter(|part| {
                             let norm = part
                                 .trim_matches(|ch| ch == '"' || ch == '\'')
                                 .trim()
                                 .to_ascii_lowercase();
-                            !norm.is_empty() && !removed_families.contains(&norm)
+                            !removed_families.contains(&norm)
                         })
                         .collect();
                     let decl_end = if has_semi { v_end + 1 } else { v_end };
+                    if parts.len() == all_parts.len() {
+                        i = decl_end;
+                        continue;
+                    }
                     out.push_str(&css[last..i]);
                     if !parts.is_empty() {
                         let semi = if has_semi { ";" } else { "" };

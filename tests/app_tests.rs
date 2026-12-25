@@ -1292,3 +1292,47 @@ fn warning_lines_tint_amber_and_attach_worker_resets_progress() {
     app.attach_worker(rx2);
     assert_eq!(app.progress(), None);
 }
+
+#[test]
+fn worker_cancels_on_receiver_drop_and_app_caps_log_lines() {
+    // R4-11: dropping rx cancels and exits the batch worker rather than spinning through remaining files.
+    let tmp = tempfile::tempdir().unwrap();
+    let files = vec![
+        tmp.path().join("missing1.epub"),
+        tmp.path().join("missing2.epub"),
+        tmp.path().join("missing3.epub"),
+    ];
+    let cancel = types::CancelToken::new();
+    let rx = nuflow_epub_optimizer::app::spawn_batch_worker_cancellable(
+        files,
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+        cancel.clone(),
+    );
+    drop(rx);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while !cancel.is_cancelled() && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    assert!(cancel.is_cancelled(), "worker should cancel once receiver drops");
+
+    // R4-14: log buffer keeps the newest 2000 lines when flooded via worker events.
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let (tx, rx) = std::sync::mpsc::channel::<WorkerEvent>();
+    for idx in 0..2500usize {
+        tx.send(WorkerEvent::Log(LogLine {
+            kind: LogKind::Info,
+            text: format!("line {idx}"),
+            bold_range: None,
+        }))
+        .unwrap();
+    }
+    tx.send(WorkerEvent::Done).unwrap();
+    app.attach_worker(rx);
+    app.poll_worker_events();
+    assert!(!app.is_busy());
+    assert_eq!(app.log_lines().len(), 2000);
+    assert_eq!(app.log_lines().first().unwrap().text, "line 500");
+    assert_eq!(app.log_lines().last().unwrap().text, "line 2499");
+}

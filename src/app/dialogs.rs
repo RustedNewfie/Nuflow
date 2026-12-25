@@ -63,7 +63,7 @@ impl App {
         }
         let tr = self.lang.tr();
         let mut open = self.show_about;
-        let mut close_clicked = false;
+        let mut close_clicked = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         egui::Window::new(tr.about_title)
             .collapsible(false)
             .resizable(false)
@@ -117,7 +117,7 @@ impl App {
         }
         let tr = self.lang.tr();
         let mut open = self.show_settings;
-        let mut close_clicked = false;
+        let mut close_clicked = !self.show_about && ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut refresh_menu = false;
 
         egui::Window::new(tr.settings_title)

@@ -954,3 +954,70 @@ fn process_rejects_bom_xml_encoding_mismatch_and_honors_precancel() {
         "{err3:#}"
     );
 }
+
+#[test]
+fn process_round4_missing_output_dir_bad_utf16_alias_and_duplicate_dir() {
+    let tmp = tempfile::tempdir().unwrap();
+    let ok_epub = tmp.path().join("ok.epub");
+    build_synthetic_epub(&ok_epub);
+
+    // R4-19: nonexistent output_dir fails fast before archive inspection.
+    let missing_out = tmp.path().join("does_not_exist");
+    let err_missing_dir = process(&ok_epub, Settings::default(), &missing_out).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err_missing_dir),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::Io),
+        "{err_missing_dir:#}"
+    );
+
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // R4-21: bogus utf-16* prefix in XML declaration must be rejected.
+    let mut bad_alias = vec![0xFF, 0xFE];
+    for unit in "<?xml version=\"1.0\" encoding=\"utf-16foo\"?><html/>".encode_utf16() {
+        bad_alias.extend_from_slice(&unit.to_le_bytes());
+    }
+    let alias_epub = tmp.path().join("bad_utf16_alias.epub");
+    write_custom_epub(
+        &alias_epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", &bad_alias),
+        ],
+    );
+    let err_alias = process(&alias_epub, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err_alias),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+        "{err_alias:#}"
+    );
+
+    // R4-10: duplicate directory entries are rejected with UnsafeArchive.
+    let dup_dir_epub = tmp.path().join("dup_dir_proc.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&dup_dir_epub).unwrap());
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.start_file("mimetype", stored).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#).unwrap();
+        zip.add_directory("OEBPS/assets/", opts).unwrap();
+        zip.add_directory("OEBPS/ASSETS/", opts).unwrap();
+        zip.finish().unwrap();
+    }
+    let err_dup = process(&dup_dir_epub, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err_dup),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsafeArchive),
+        "{err_dup:#}"
+    );
+}

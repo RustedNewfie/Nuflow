@@ -34,7 +34,11 @@ pub(crate) const SPOOL_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
 pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
-    name.starts_with(['/', '\\']) || has_drive_prefix || name.split(['/', '\\']).any(|p| p == "..")
+    name.is_empty()
+        || name.contains('\0')
+        || name.starts_with(['/', '\\'])
+        || has_drive_prefix
+        || name.split(['/', '\\']).any(|p| p == "..")
 }
 
 pub(crate) fn read_zip_entry_bounded<R: Read>(
@@ -244,6 +248,13 @@ pub fn process_cancellable(
 ) -> Result<(PathBuf, Stats)> {
     settings.validate()?;
     cancel.check()?;
+    if !output_dir.is_dir() {
+        return Err(NuflowError::new(
+            ErrorCode::Io,
+            format!("Output folder is not a directory: {}", output_dir.display()),
+        )
+        .into());
+    }
     let output_name = output_filename(path, settings);
     let output = output_dir.join(&output_name);
     let canon_input = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
@@ -302,7 +313,7 @@ pub fn process_cancellable(
     let mut entries: Vec<Entry> = Vec::new();
     // NF-01: large non-text entries live in temp files, keyed by entry name;
     // their `entries` payload is an empty placeholder.
-    let mut spool: HashMap<String, tempfile::NamedTempFile> = HashMap::new();
+    let mut spool: HashMap<String, tempfile::TempPath> = HashMap::new();
     let mut names = HashSet::new();
     let mut name_keys = HashSet::new();
     let mut total_bytes = 0u64;
@@ -368,7 +379,13 @@ pub fn process_cancellable(
                     &mut total_bytes,
                     MAX_TOTAL_ARCHIVE_BYTES,
                 )?;
-                spool.insert(name.clone(), tmp);
+                tmp.flush().map_err(|e| {
+                    anyhow::Error::new(NuflowError::new(
+                        ErrorCode::Io,
+                        format!("Flushing spool file for {name}: {e}"),
+                    ))
+                })?;
+                spool.insert(name.clone(), tmp.into_temp_path());
                 Vec::new()
             } else {
                 check_entry_limits(
@@ -531,8 +548,8 @@ pub fn process_cancellable(
                 writer.start_file(name, opts)?;
                 match spool.get(name) {
                     // NF-01: stream spooled entries copy-through.
-                    Some(file) => {
-                        std::io::copy(&mut File::open(file.path())?, &mut writer)?;
+                    Some(path) => {
+                        std::io::copy(&mut File::open(path)?, &mut writer)?;
                     }
                     None => writer.write_all(bytes)?,
                 }
@@ -662,10 +679,11 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     // including BOM vs. declared-encoding mismatches.
     if let Some((_, _, declared)) = xml_decl_encoding_span(&text) {
         if !declared.is_empty() {
+            let is_utf16_decl = matches!(declared.as_str(), "utf-16" | "utf-16le" | "utf-16be");
             let unsupported_name =
-                declared != "utf-8" && declared != "utf8" && !declared.starts_with("utf-16");
+                declared != "utf-8" && declared != "utf8" && !is_utf16_decl;
             let bom_mismatch = (is_utf16 && (declared == "utf-8" || declared == "utf8"))
-                || (!is_utf16 && declared.starts_with("utf-16"));
+                || (!is_utf16 && is_utf16_decl);
             if unsupported_name || bom_mismatch {
                 return Err(unsupported(format!(
                     "Unsupported declared encoding '{declared}' in {name}"

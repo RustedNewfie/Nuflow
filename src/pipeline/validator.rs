@@ -739,6 +739,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         }
     }
 
+    let mut seen_entries = HashSet::new();
     let mut archive_files = HashSet::new();
     let mut archive_file_keys = HashSet::new();
     let mut text_entries = BTreeMap::new();
@@ -757,15 +758,16 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if super::is_unsafe_zip_entry_path(&name) {
             bail!("Unsafe ZIP entry path: {name}");
         }
-        if f.is_dir() {
-            continue;
-        }
-        super::check_declared_limits(&name, f.size(), f.compressed_size(), &mut declared_total)?;
-        if !archive_files.insert(name.clone())
+        if !seen_entries.insert(name.clone())
             || !archive_file_keys.insert(crate::types::collision_key(&name))
         {
             bail!("Duplicate ZIP entry: {name}");
         }
+        if f.is_dir() {
+            continue;
+        }
+        super::check_declared_limits(&name, f.size(), f.compressed_size(), &mut declared_total)?;
+        archive_files.insert(name.clone());
         if xml_doc_kind(&name).is_some() || css_cleanup::is_css_file(&name) {
             let compressed_size = f.compressed_size();
             let bytes = super::read_zip_entry_bounded(

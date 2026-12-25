@@ -71,15 +71,24 @@ fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> St
             }
             if html_cleanup::starts_with_tag_ci(&markup[i..], "script") {
                 if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
-                    let close_end = html_cleanup::find_closing_tag_ci(&markup[open_end + 1..], "script")
-                        .map(|rel| open_end + 1 + rel)
-                        .unwrap_or(len);
+                    if markup[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                        continue;
+                    }
+                    let close_end =
+                        html_cleanup::find_closing_tag_ci(&markup[open_end + 1..], "script")
+                            .map(|rel| open_end + 1 + rel)
+                            .unwrap_or(len);
                     i = close_end;
                     continue;
                 }
             }
             if html_cleanup::starts_with_tag_ci(&markup[i..], "style") {
                 if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
+                    if markup[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                        continue;
+                    }
                     let inner_start = open_end + 1;
                     if let Some((close_rel, close_end_rel)) =
                         html_cleanup::find_closing_tag_bounds_ci(&markup[inner_start..], "style")
@@ -708,4 +717,24 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     }
 
     Ok(stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transform_style_blocks;
+
+    #[test]
+    fn transform_style_blocks_skips_self_closing_script_and_style() {
+        let html = r#"<html><head><script src="a.js"/><style/><style>.used{color:red}</style></head></html>"#;
+        let mut seen = Vec::new();
+        let out = transform_style_blocks(html, |css| {
+            seen.push(css.to_owned());
+            ".kept{color:red}".to_owned()
+        });
+        assert_eq!(seen, vec![".used{color:red}"]);
+        assert_eq!(
+            out,
+            r#"<html><head><script src="a.js"/><style/><style>.kept{color:red}</style></head></html>"#
+        );
+    }
 }

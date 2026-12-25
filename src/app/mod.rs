@@ -34,6 +34,8 @@ use theme::{
     secondary_icon_button, AppIcons,
 };
 
+const MAX_LOG_LINES: usize = 2000;
+
 pub struct App {
     pub files: Vec<PathBuf>,
     output: Option<PathBuf>,
@@ -60,7 +62,6 @@ pub struct App {
     strip_alt: bool,
     cancel: types::CancelToken,
     progress: Option<(usize, usize)>,
-    zoom: f32,
     duplicates: bool,
     unused: bool,
     grayscale: bool,
@@ -123,7 +124,6 @@ impl App {
             strip_alt: false,
             cancel: types::CancelToken::new(),
             progress: None,
-            zoom: 1.0,
             duplicates: false,
             unused: false,
             grayscale: false,
@@ -266,7 +266,7 @@ impl App {
             .families
             .entry(egui::FontFamily::Monospace)
             .or_default();
-        mono.insert(0, "unicode".into());
+        mono.push("unicode".into());
 
         cc.egui_ctx.set_fonts(fonts);
         // NF-11: keyboard zoom (Ctrl +/-/0) explicitly enabled.
@@ -356,6 +356,10 @@ impl App {
     }
 
     fn push_log(&mut self, line: LogLine) {
+        if self.log.len() >= MAX_LOG_LINES {
+            let drop_count = self.log.len() + 1 - MAX_LOG_LINES;
+            self.log.drain(..drop_count);
+        }
         self.log.push(line);
         self.log_dirty = true;
     }
@@ -499,6 +503,12 @@ impl App {
     }
 }
 
+impl Drop for App {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();
@@ -549,16 +559,14 @@ impl eframe::App for App {
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {
-                        self.zoom = (ctx.zoom_factor() * 1.1).clamp(0.7, 2.0);
-                        ctx.set_zoom_factor(self.zoom);
+                        ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
                     }
                     if ui
                         .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {
-                        self.zoom = (ctx.zoom_factor() / 1.1).clamp(0.7, 2.0);
-                        ctx.set_zoom_factor(self.zoom);
+                        ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
                     }
                     if ui
                         .add(secondary_icon_button(

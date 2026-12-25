@@ -13,11 +13,6 @@ pub(super) fn is_markup_for_css(name: &str) -> bool {
     html_cleanup::is_html_file(name) || name.to_ascii_lowercase().ends_with(".svg")
 }
 
-pub(super) fn style_block_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)(<style\b[^>]*>)(.*?)(</style>)"#).unwrap())
-}
-
 pub(super) fn style_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?is)(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).unwrap())

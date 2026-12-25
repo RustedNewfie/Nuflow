@@ -53,10 +53,18 @@ pub fn resolve(base: &str, uri: &str) -> Option<String> {
         || raw.starts_with("//")
         || raw.contains(':')
         || raw.contains('\\')
+        || raw.contains('\0')
     {
         return None;
     }
     let decoded = decode_percent(raw)?;
+    if decoded.contains('\0')
+        || decoded.contains('\\')
+        || decoded.contains(':')
+        || decoded.starts_with('/')
+    {
+        return None;
+    }
     let mut segments: Vec<&str> = base
         .rsplit_once('/')
         .map(|(p, _)| p.split('/').collect())
@@ -208,6 +216,53 @@ fn rewrite_outside_comments(text: &str, mut f: impl FnMut(&str) -> String) -> St
     out
 }
 
+fn rewrite_outside_css_comments(css: &str, mut f: impl FnMut(&str) -> String) -> String {
+    if !css.contains("/*") {
+        return f(css);
+    }
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut seg_start = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = css[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            if let Some(end) = crate::css_cleanup::skip_quoted_string(css, i) {
+                i = end;
+            } else {
+                i = len;
+            }
+            continue;
+        }
+        if b == b'/' && bytes.get(i + 1) == Some(&b'*') {
+            out.push_str(&f(&css[seg_start..i]));
+            if let Some(end) = crate::css_cleanup::skip_css_comment(css, i) {
+                out.push_str(&css[i..end]);
+                i = end;
+                seg_start = end;
+            } else {
+                out.push_str(&css[i..]);
+                seg_start = len;
+                break;
+            }
+            continue;
+        }
+        i += 1;
+    }
+    if seg_start < len {
+        out.push_str(&f(&css[seg_start..]));
+    }
+    out
+}
+
 fn uri_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -243,11 +298,6 @@ fn srcset_regex() -> &'static Regex {
     RE.get_or_init(|| {
         Regex::new(r#"(?i)((?:^|[\s"'/])srcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap()
     })
-}
-
-fn opf_item_tag_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)<(?:[\w.-]+:)?item\b[^>]*>"#).unwrap())
 }
 
 fn href_attr_regex() -> &'static Regex {
@@ -363,7 +413,7 @@ pub fn rewrite(base: &str, text: &str, map: &HashMap<String, String>) -> String 
         return text.to_owned();
     }
     if crate::css_cleanup::is_css_file(base) {
-        return rewrite_segment(base, text, map);
+        return rewrite_outside_css_comments(text, |seg| rewrite_segment(base, seg, map));
     }
     rewrite_outside_comments(text, |seg| rewrite_segment(base, seg, map))
 }
@@ -478,7 +528,7 @@ pub(crate) fn optimize_spooled(
     format: OutputFormat,
     duplicates: bool,
     unused: bool,
-    spool: &HashMap<String, tempfile::NamedTempFile>,
+    spool: &HashMap<String, tempfile::TempPath>,
 ) -> Result<(usize, usize)> {
     let mut image_paths: Vec<String> = entries
         .iter()
@@ -499,24 +549,27 @@ pub(crate) fn optimize_spooled(
         // spooled entries; equality is verified chunk-wise when spooled.
         fn content_key(
             entries: &[Entry],
-            spool: &HashMap<String, tempfile::NamedTempFile>,
+            spool: &HashMap<String, tempfile::TempPath>,
             idx: usize,
         ) -> Result<(u64, u64)> {
             use std::io::Read;
             let (name, bytes, _) = &entries[idx];
             let mut hasher = DefaultHasher::new();
             let len = match spool.get(name) {
-                Some(file) => {
-                    let mut reader = std::fs::File::open(file.path())?;
+                Some(path) => {
+                    let mut reader = std::fs::File::open(path)?;
                     let mut buf = [0u8; 64 * 1024];
                     let mut len = 0u64;
                     loop {
-                        let n = reader.read(&mut buf)?;
-                        if n == 0 {
-                            break;
+                        match reader.read(&mut buf) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                hasher.write(&buf[..n]);
+                                len += n as u64;
+                            }
+                            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                            Err(e) => return Err(e.into()),
                         }
-                        hasher.write(&buf[..n]);
-                        len += n as u64;
                     }
                     len
                 }
@@ -529,7 +582,7 @@ pub(crate) fn optimize_spooled(
         }
         fn content_equal(
             entries: &[Entry],
-            spool: &HashMap<String, tempfile::NamedTempFile>,
+            spool: &HashMap<String, tempfile::TempPath>,
             a: usize,
             b: usize,
         ) -> Result<bool> {
@@ -543,11 +596,11 @@ pub(crate) fn optimize_spooled(
                 return Ok(entries[a].1 == entries[b].1);
             }
             let mut ra: Box<dyn Read> = match spool.get(na) {
-                Some(file) => Box::new(std::fs::File::open(file.path())?),
+                Some(path) => Box::new(std::fs::File::open(path)?),
                 None => Box::new(std::io::Cursor::new(entries[a].1.as_slice())),
             };
             let mut rb: Box<dyn Read> = match spool.get(nb) {
-                Some(file) => Box::new(std::fs::File::open(file.path())?),
+                Some(path) => Box::new(std::fs::File::open(path)?),
                 None => Box::new(std::io::Cursor::new(entries[b].1.as_slice())),
             };
             fn read_chunk_full<R: Read>(r: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
@@ -796,6 +849,47 @@ fn find_xml_tag_end(text: &str, start: usize) -> Option<usize> {
     None
 }
 
+fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = text[pos..].find('<') {
+        let start = pos + rel;
+        let mut after_lt = start + 1;
+        if in_comment(start, comments) {
+            pos = after_lt;
+            continue;
+        }
+        let mut scan = after_lt;
+        while scan < bytes.len()
+            && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+        {
+            scan += 1;
+        }
+        if bytes.get(scan) == Some(&b':') && scan > after_lt {
+            after_lt = scan + 1;
+        }
+        let Some(tag_head) = bytes[after_lt..].get(..4) else {
+            pos = start + 1;
+            continue;
+        };
+        let after_item = after_lt + 4;
+        let boundary_ok = bytes
+            .get(after_item)
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>');
+        if tag_head.eq_ignore_ascii_case(b"item") && boundary_ok {
+            if let Some(end) = find_xml_tag_end(text, after_item) {
+                spans.push((start, end));
+                pos = end;
+                continue;
+            }
+            break;
+        }
+        pos = start + 1;
+    }
+    spans
+}
+
 /// Remove `<item>` manifest entries from all `.opf` files whose resolved `href` is in `removed_paths`.
 pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) -> Result<()> {
     if removed_paths.is_empty() {
@@ -810,28 +904,10 @@ pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) 
             let text = std::str::from_utf8(bytes)
                 .map_err(|_| anyhow::anyhow!("Invalid UTF-8 in OPF manifest {name}"))?;
             let comments = comment_ranges(text);
-            let lower = text.to_ascii_lowercase();
-            let lb = lower.as_bytes();
             let mut out = String::with_capacity(text.len());
             let mut last = 0usize;
-            let mut pos = 0usize;
             let mut changed = false;
-            while pos < lb.len() {
-                let Some(rel) = lower[pos..].find("<item") else {
-                    break;
-                };
-                let start = pos + rel;
-                let after = start + 5;
-                let boundary_ok = lb.get(after).is_some_and(|b| {
-                    b.is_ascii_whitespace() || *b == b'/' || *b == b'>'
-                });
-                if !boundary_ok || in_comment(start, &comments) {
-                    pos = after;
-                    continue;
-                }
-                let Some(end) = find_xml_tag_end(text, after) else {
-                    break;
-                };
+            for (start, end) in find_opf_item_spans(text, &comments) {
                 let item = &text[start..end];
                 let drop = extract_decoded_attr_from_tag(item, b"href")
                     .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
@@ -842,7 +918,6 @@ pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) 
                     last = end;
                     changed = true;
                 }
-                pos = end;
             }
             if changed {
                 out.push_str(&text[last..]);
@@ -877,7 +952,6 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
         bail!("No OPF to reconcile");
     }
 
-    let tag = opf_item_tag_regex();
     let href = href_attr_regex();
     let media = media_attr_regex();
     let id = id_attr_regex();
@@ -898,8 +972,10 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             if in_comment(m.start(), &comments) {
                 continue;
             }
-            if let Some(c) = content_attr_regex().captures(m.as_str()) {
-                preferred_ids.insert(c[1].to_owned());
+            if let Some(id_val) = extract_decoded_attr_from_tag(m.as_str(), b"content")
+                .or_else(|| content_attr_regex().captures(m.as_str()).map(|c| c[1].to_owned()))
+            {
+                preferred_ids.insert(id_val);
             }
         }
         for c in spine_toc_regex().captures_iter(&xml) {
@@ -907,24 +983,25 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                 if in_comment(m.start(), &comments) {
                     continue;
                 }
+                let toc_id = extract_decoded_attr_from_tag(m.as_str(), b"toc")
+                    .unwrap_or_else(|| c[1].to_owned());
+                preferred_ids.insert(toc_id);
             }
-            preferred_ids.insert(c[1].to_owned());
         }
 
+        let item_spans = find_opf_item_spans(&xml, &comments);
         let mut canonical_item_pos: HashMap<String, (usize, bool)> = HashMap::new();
         let mut ids = HashSet::new();
-        for m in tag.find_iter(&xml) {
-            if in_comment(m.start(), &comments) {
-                continue;
-            }
-            let item = m.as_str();
+        for &(start, end) in &item_spans {
+            let item = &xml[start..end];
             let Some(path) = extract_decoded_attr_from_tag(item, b"href")
                 .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
                 .and_then(|h| resolve(&name, &h))
             else {
                 continue;
             };
-            let item_id = id.captures(item).map(|c| c[1].to_owned());
+            let item_id = extract_decoded_attr_from_tag(item, b"id")
+                .or_else(|| id.captures(item).map(|c| c[1].to_owned()));
             if !format.matches_path(&path) {
                 // Seed IDs from non-image items first so any colliding image item is dropped and renamed.
                 if let Some(key) = item_id {
@@ -938,63 +1015,61 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             let is_preferred = item_id
                 .as_deref()
                 .is_some_and(|key| preferred_ids.contains(key));
-            let pos = m.start();
             canonical_item_pos
                 .entry(path)
                 .and_modify(|(existing_pos, existing_pref)| {
                     if is_preferred && !*existing_pref {
-                        *existing_pos = pos;
+                        *existing_pos = start;
                         *existing_pref = true;
                     }
                 })
-                .or_insert((pos, is_preferred));
+                .or_insert((start, is_preferred));
         }
 
         let mut seen = HashSet::new();
-
-        let cleaned = tag
-            .replace_all(&xml, |c: &Captures| {
-                let Some(m) = c.get(0) else {
-                    return String::new();
-                };
-                let item = m.as_str();
-                if in_comment(m.start(), &comments) {
-                    return item.to_string();
+        let mut out = String::with_capacity(xml.len());
+        let mut last = 0usize;
+        for &(start, end) in &item_spans {
+            let item = &xml[start..end];
+            let Some(path) = extract_decoded_attr_from_tag(item, b"href")
+                .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
+                .and_then(|h| resolve(&name, &h))
+            else {
+                continue;
+            };
+            let item_id = extract_decoded_attr_from_tag(item, b"id")
+                .or_else(|| id.captures(item).map(|c| c[1].to_owned()));
+            if format.matches_path(&path) {
+                if !images.contains(&path)
+                    || canonical_item_pos.get(&path).map(|(pos, _)| *pos) != Some(start)
+                    || !seen.insert(path.clone())
+                    || item_id.as_ref().is_some_and(|key| !ids.insert(key.clone()))
+                {
+                    out.push_str(&xml[last..start]);
+                    last = end;
+                    continue;
                 }
-                let Some(path) = extract_decoded_attr_from_tag(item, b"href")
-                    .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
-                    .and_then(|h| resolve(&name, &h))
-                else {
-                    return item.to_string();
-                };
-                let item_id = id.captures(item).map(|m| m[1].to_string());
-                if format.matches_path(&path) {
-                    if !images.contains(&path)
-                        || canonical_item_pos.get(&path).map(|(pos, _)| *pos) != Some(m.start())
-                        || !seen.insert(path.clone())
-                    {
-                        return String::new();
-                    }
-                    if let Some(ref key) = item_id {
-                        if !ids.insert(key.clone()) {
-                            return String::new();
-                        }
-                    }
-                    claimed.insert(path);
-                    if media.is_match(item) {
-                        media
-                            .replace(item, |c: &Captures| format!("{}{media_attr}", &c[1]))
-                            .into_owned()
-                    } else if item.ends_with("/>") {
-                        item.replacen("/>", &format!(" {media_attr}/>"), 1)
-                    } else {
-                        item.replacen('>', &format!(" {media_attr}>"), 1)
-                    }
+                claimed.insert(path);
+                let updated_item = if media.is_match(item) {
+                    media
+                        .replace(item, |c: &Captures| format!("{}{media_attr}", &c[1]))
+                        .into_owned()
+                } else if let Some(prefix) = item.strip_suffix("/>") {
+                    format!("{prefix} {media_attr}/>")
+                } else if let Some(prefix) = item.strip_suffix('>') {
+                    format!("{prefix} {media_attr}>")
                 } else {
-                    item.to_string()
+                    item.to_owned()
+                };
+                if updated_item != item {
+                    out.push_str(&xml[last..start]);
+                    out.push_str(&updated_item);
+                    last = end;
                 }
-            })
-            .into_owned();
+            }
+        }
+        out.push_str(&xml[last..]);
+        let cleaned = out;
 
         let mut missing: Vec<_> = images.difference(&claimed).cloned().collect();
         missing.sort();

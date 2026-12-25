@@ -843,3 +843,40 @@ fn remove_opf_items_handles_quoted_gt_and_rejects_non_utf8() {
     let mut bad_utf8 = vec![("OPS/package.opf".into(), vec![0xFF, 0xFE, 0x80], false)];
     assert!(nuflow_epub_optimizer::remove_opf_items(&mut bad_utf8, &removed).is_err());
 }
+
+#[test]
+fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt() {
+    // R4-04: reject percent-encoded NUL, backslash, scheme colon, and leading slash.
+    for bad in ["img%00.png", "foo%5Cbar.png", "javascript%3Aalert(1)", "%2Fetc%2Fpasswd"] {
+        assert_eq!(resolve("OPS/ch1.xhtml", bad), None, "expected None for {bad}");
+    }
+
+    // R4-06: rewrite() must skip CSS /* ... */ comments while updating active rules.
+    let map = HashMap::from([("OPS/img/a.jpg".into(), "OPS/img/a.webp".into())]);
+    let css = r#"/* background: url("img/a.jpg"); */ .hero { background: url('img/a.jpg'); } .str::before { content: "/* keep */"; }"#;
+    let rewritten = rewrite("OPS/main.css", css, &map);
+    assert!(
+        rewritten.contains(r#"/* background: url("img/a.jpg"); */"#),
+        "{rewritten}"
+    );
+    assert!(rewritten.contains("url('img/a.webp')"), "{rewritten}");
+    assert!(rewritten.contains(r#"content: "/* keep */""#), "{rewritten}");
+
+    // R4-07: reconcile_manifest preserves quoted '>' in item attributes and matches entity-encoded cover IDs.
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><meta name="cover" content="a&amp;b"/></metadata><manifest><item id="dup" title="1 > 2" href="img/cover.webp" media-type="image/jpeg"/><item id="a&amp;b" title="x > y" href="img/cover.webp"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/img/cover.webp".into(), vec![1, 2, 3], false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!opf.contains(r#"id="dup""#), "{opf}");
+    assert!(
+        opf.contains(r#"<item id="a&amp;b" title="x > y" href="img/cover.webp" media-type="image/webp"/>"#),
+        "{opf}"
+    );
+}

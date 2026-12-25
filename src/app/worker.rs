@@ -15,6 +15,10 @@ use std::{
     thread,
 };
 
+fn send_event(tx: &SyncSender<WorkerEvent>, event: WorkerEvent) -> bool {
+    tx.send(event).is_ok()
+}
+
 pub enum WorkerEvent {
     Log(LogLine),
     /// Per-file progress (NF-05): `done` of `total` files finished.
@@ -119,6 +123,7 @@ pub fn spawn_batch_worker_cancellable(
         let mut total_orig_bytes = 0u64;
         let mut total_new_bytes = 0u64;
         let mut cancelled = false;
+        let mut disconnected = false;
 
         for (index, p) in files.into_iter().enumerate() {
             if cancel.is_cancelled() {
@@ -145,11 +150,14 @@ pub fn spawn_batch_worker_cancellable(
                         settings.format,
                         lang,
                     ) {
-                        let _ = tx.send(WorkerEvent::Log(line));
+                        if !send_event(&tx, WorkerEvent::Log(line)) {
+                            disconnected = true;
+                            break;
+                        }
                     }
                 }
                 Ok(Err(e)) => {
-                    if error_code(&e) == Some(ErrorCode::Cancelled) {
+                    if error_code(&e) == Some(ErrorCode::Cancelled) || cancel.is_cancelled() {
                         cancelled = true;
                         break;
                     }
@@ -157,45 +165,67 @@ pub fn spawn_batch_worker_cancellable(
                         BatchMode::Preview => tr.log_preview_failed,
                         BatchMode::Convert(_) => tr.log_failed,
                     };
-                    let _ = tx.send(WorkerEvent::Log(LogLine {
-                        kind: LogKind::Error,
-                        text: format!(
-                            "✗ {fail_label} {}: {}",
-                            display_file_name(&p),
-                            format_error_localized(&e, lang)
-                        ),
-                        bold_range: None,
-                    }));
+                    if !send_event(
+                        &tx,
+                        WorkerEvent::Log(LogLine {
+                            kind: LogKind::Error,
+                            text: format!(
+                                "✗ {fail_label} {}: {}",
+                                display_file_name(&p),
+                                format_error_localized(&e, lang)
+                            ),
+                            bold_range: None,
+                        }),
+                    ) {
+                        disconnected = true;
+                    }
                 }
                 Err(payload) => {
                     let reason = format_panic_payload(payload.as_ref());
-                    let _ = tx.send(WorkerEvent::Log(LogLine {
-                        kind: LogKind::Error,
-                        text: format!(
-                            "✗ {} {}: {} (internal error: {reason})",
-                            tr.log_failed,
-                            display_file_name(&p),
-                            lang.error_label(ErrorCode::Internal)
-                        ),
-                        bold_range: None,
-                    }));
+                    if !send_event(
+                        &tx,
+                        WorkerEvent::Log(LogLine {
+                            kind: LogKind::Error,
+                            text: format!(
+                                "✗ {} {}: {} (internal error: {reason})",
+                                tr.log_failed,
+                                display_file_name(&p),
+                                lang.error_label(ErrorCode::Internal)
+                            ),
+                            bold_range: None,
+                        }),
+                    ) {
+                        disconnected = true;
+                    }
                 }
             }
-            let _ = tx.send(WorkerEvent::Progress {
-                done: index + 1,
-                total,
-                file: display_file_name(&p),
-            });
+            if disconnected
+                || !send_event(
+                    &tx,
+                    WorkerEvent::Progress {
+                        done: index + 1,
+                        total,
+                        file: display_file_name(&p),
+                    },
+                )
+            {
+                disconnected = true;
+                cancel.cancel();
+                break;
+            }
         }
 
-        if cancelled {
-            let _ = tx.send(WorkerEvent::Log(LogLine {
-                kind: LogKind::Error,
-                text: format!("✗ {}", lang.log_cancelled()),
-                bold_range: None,
-            }));
+        if !disconnected && cancelled {
+            let _ = send_event(
+                &tx,
+                WorkerEvent::Log(LogLine {
+                    kind: LogKind::Error,
+                    text: format!("✗ {}", lang.log_cancelled()),
+                    bold_range: None,
+                }),
+            );
         }
-        if total > 0 {
+        if !disconnected && total > 0 {
             let summary_line = format_summary_log_line_localized(
                 success_count,
                 total,
@@ -203,7 +233,7 @@ pub fn spawn_batch_worker_cancellable(
                 total_new_bytes,
                 lang,
             );
-            let _ = tx.send(WorkerEvent::Log(summary_line));
+            let _ = send_event(&tx, WorkerEvent::Log(summary_line));
         }
     });
 
