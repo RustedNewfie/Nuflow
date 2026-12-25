@@ -8,7 +8,7 @@ use crate::{
     html_cleanup, imaging,
     types::{collision_key, CancelToken, Entry, Settings, Stats},
 };
-use anyhow::{bail, Context, Result};
+use anyhow::{Context, Result};
 use std::{
     collections::{HashMap, HashSet},
     fs::File,
@@ -88,7 +88,9 @@ fn check_entry_limits(
         if entry_len / denom > MAX_COMPRESSION_RATIO {
             return Err(NuflowError::new(
                 ErrorCode::UnsafeArchive,
-                format!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"),
+                format!(
+                    "ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"
+                ),
             )
             .into());
         }
@@ -128,7 +130,9 @@ pub(crate) fn check_declared_limits(
     {
         return Err(NuflowError::new(
             ErrorCode::UnsafeArchive,
-            format!("ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"),
+            format!(
+                "ZIP entry exceeds compression ratio limit ({MAX_COMPRESSION_RATIO}:1): {name}"
+            ),
         )
         .into());
     }
@@ -346,7 +350,8 @@ pub fn process_cancellable(
             // and spill to a temp file as soon as actual decompressed bytes exceed the threshold.
             let probe_cap = SPOOL_THRESHOLD_BYTES.saturating_add(1).min(cap);
             let mut prefix = Vec::new();
-            let prefix_len = copy_bounded_cancellable(&mut f, &mut prefix, &name, probe_cap, cancel)?;
+            let prefix_len =
+                copy_bounded_cancellable(&mut f, &mut prefix, &name, probe_cap, cancel)?;
             if prefix_len > SPOOL_THRESHOLD_BYTES {
                 let mut tmp = tempfile::Builder::new()
                     .prefix(".nuflow-spool-")
@@ -653,7 +658,7 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     let text = if is_utf16 {
         let little = bytes[0] == 0xFF;
         let payload = &bytes[2..];
-        if payload.len() % 2 != 0 {
+        if !payload.len().is_multiple_of(2) {
             return Err(unsupported(format!(
                 "Truncated UTF-16 byte sequence in {name}"
             )));
@@ -680,8 +685,7 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     if let Some((_, _, declared)) = xml_decl_encoding_span(&text) {
         if !declared.is_empty() {
             let is_utf16_decl = matches!(declared.as_str(), "utf-16" | "utf-16le" | "utf-16be");
-            let unsupported_name =
-                declared != "utf-8" && declared != "utf8" && !is_utf16_decl;
+            let unsupported_name = declared != "utf-8" && declared != "utf8" && !is_utf16_decl;
             let bom_mismatch = (is_utf16 && (declared == "utf-8" || declared == "utf8"))
                 || (!is_utf16 && is_utf16_decl);
             if unsupported_name || bom_mismatch {

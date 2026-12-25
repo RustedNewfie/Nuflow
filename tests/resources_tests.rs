@@ -847,8 +847,17 @@ fn remove_opf_items_handles_quoted_gt_and_rejects_non_utf8() {
 #[test]
 fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt() {
     // R4-04: reject percent-encoded NUL, backslash, scheme colon, and leading slash.
-    for bad in ["img%00.png", "foo%5Cbar.png", "javascript%3Aalert(1)", "%2Fetc%2Fpasswd"] {
-        assert_eq!(resolve("OPS/ch1.xhtml", bad), None, "expected None for {bad}");
+    for bad in [
+        "img%00.png",
+        "foo%5Cbar.png",
+        "javascript%3Aalert(1)",
+        "%2Fetc%2Fpasswd",
+    ] {
+        assert_eq!(
+            resolve("OPS/ch1.xhtml", bad),
+            None,
+            "expected None for {bad}"
+        );
     }
 
     // R4-06: rewrite() must skip CSS /* ... */ comments while updating active rules.
@@ -860,7 +869,10 @@ fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt
         "{rewritten}"
     );
     assert!(rewritten.contains("url('img/a.webp')"), "{rewritten}");
-    assert!(rewritten.contains(r#"content: "/* keep */""#), "{rewritten}");
+    assert!(
+        rewritten.contains(r#"content: "/* keep */""#),
+        "{rewritten}"
+    );
 
     // R4-07: reconcile_manifest preserves quoted '>' in item attributes and matches entity-encoded cover IDs.
     let mut entries = vec![
@@ -876,7 +888,9 @@ fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt
     let opf = String::from_utf8(entries[0].1.clone()).unwrap();
     assert!(!opf.contains(r#"id="dup""#), "{opf}");
     assert!(
-        opf.contains(r#"<item id="a&amp;b" title="x > y" href="img/cover.webp" media-type="image/webp"/>"#),
+        opf.contains(
+            r#"<item id="a&amp;b" title="x > y" href="img/cover.webp" media-type="image/webp"/>"#
+        ),
         "{opf}"
     );
 }

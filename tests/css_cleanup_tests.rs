@@ -811,7 +811,10 @@ fn css_cleanup_respects_comments_in_style_fonts_and_layout() {
     ];
     assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
     let css_out = String::from_utf8(font_entries[1].1.clone()).unwrap();
-    assert!(css_out.contains("font-family: serif !important;"), "{css_out}");
+    assert!(
+        css_out.contains("font-family: serif !important;"),
+        "{css_out}"
+    );
 
     // Commented rendition:layout in OPF must stay untouched.
     let mut layout_entries = vec![(
@@ -868,7 +871,9 @@ fn css_cleanup_round4_self_closing_style_untouched_font_family_and_cipher_uri() 
         ),
     ];
     assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
-    assert!(font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"));
+    assert!(font_entries
+        .iter()
+        .any(|e| e.0 == "META-INF/encryption.xml"));
     let css_out = String::from_utf8(
         font_entries
             .iter()

@@ -534,13 +534,22 @@ fn collision_key_folds_case_and_unicode_normalization() {
 fn collision_key_greek_cyrillic_and_prefs_size_cap() {
     use nuflow_epub_optimizer::types::collision_key;
 
-    assert_eq!(collision_key("Άλφα.epub"), collision_key("α\u{301}λφα.epub"));
-    assert_eq!(collision_key("Ёлка.epub"), collision_key("е\u{308}лка.epub"));
+    assert_eq!(
+        collision_key("Άλφα.epub"),
+        collision_key("α\u{301}λφα.epub")
+    );
+    assert_eq!(
+        collision_key("Ёлка.epub"),
+        collision_key("е\u{308}лка.epub")
+    );
     assert_eq!(collision_key("й.epub"), collision_key("и\u{306}.epub"));
 
     let tmp = tempfile::tempdir().unwrap();
     let oversized = tmp.path().join("settings.cfg");
-    let big = format!("default_width=1000\ndefault_height=1400\n# {}", "x".repeat(70_000));
+    let big = format!(
+        "default_width=1000\ndefault_height=1400\n# {}",
+        "x".repeat(70_000)
+    );
     std::fs::write(&oversized, big).unwrap();
     let loaded = load_saved_prefs_from(&oversized);
     assert_eq!(loaded, AppPrefs::default());
