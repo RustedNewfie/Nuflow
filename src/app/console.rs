@@ -227,7 +227,15 @@ pub fn build_log_layout_job(
                 },
             );
         }
-        let color = log_line_color(line.kind, is_dark);
+        let color = if line.kind == LogKind::Info && line.text.trim_start().starts_with('⚠') {
+            if is_dark {
+                egui::Color32::from_rgb(251, 191, 36)
+            } else {
+                egui::Color32::from_rgb(180, 83, 9)
+            }
+        } else {
+            log_line_color(line.kind, is_dark)
+        };
         let normal_fmt = egui::TextFormat {
             font_id: font_id.clone(),
             color,

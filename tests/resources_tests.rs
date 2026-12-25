@@ -825,3 +825,21 @@ fn attribute_regexes_ignore_hyphenated_prefixes_in_rewrite_and_reconcile() {
     assert!(opf.contains(r#" media-type="image/webp""#));
     assert!(!opf.contains(r#"image/jpeg"#));
 }
+
+#[test]
+fn remove_opf_items_handles_quoted_gt_and_rejects_non_utf8() {
+    let mut entries = vec![(
+        "OPS/package.opf".into(),
+        br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="drop1" title="a > b" href="img/drop.webp" media-type="image/webp"/><item id="keep1" href="img/keep.webp" media-type="image/webp"/></manifest></package>"#
+            .to_vec(),
+        false,
+    )];
+    let removed = HashSet::from(["OPS/img/drop.webp".to_owned()]);
+    nuflow_epub_optimizer::remove_opf_items(&mut entries, &removed).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!opf.contains("drop1"), "{opf}");
+    assert!(opf.contains("keep1"), "{opf}");
+
+    let mut bad_utf8 = vec![("OPS/package.opf".into(), vec![0xFF, 0xFE, 0x80], false)];
+    assert!(nuflow_epub_optimizer::remove_opf_items(&mut bad_utf8, &removed).is_err());
+}

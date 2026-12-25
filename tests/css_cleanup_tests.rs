@@ -777,3 +777,51 @@ fn attribute_regexes_ignore_hyphenated_prefixes_in_unused_and_layout() {
     assert!(html.contains(r#"<meta name="viewport" content="initial-scale=1,max-width=800"/>"#));
     assert!(!html.contains(r#"<meta name="viewport" content="width=800"/>"#));
 }
+
+#[test]
+fn css_cleanup_respects_comments_in_style_fonts_and_layout() {
+    // Commented <style> block must stay untouched while active <style> is pruned.
+    let mut unused_entries = vec![(
+        "OEBPS/ch1.xhtml".into(),
+        br#"<html><head><!-- <style>.keep-cmt { color: blue; }</style> --><style>.used { color: #000; } .dead { color: #f00; }</style></head><body><p class="used">hi</p></body></html>"#
+            .to_vec(),
+        false,
+    )];
+    let s = remove_unused_css(&mut unused_entries).unwrap();
+    assert_eq!(s.rules_removed, 1);
+    let html_out = String::from_utf8(unused_entries[0].1.clone()).unwrap();
+    assert!(html_out.contains(".keep-cmt"), "{html_out}");
+    assert!(!html_out.contains(".dead"), "{html_out}");
+
+    // Trailing CSS comment after !important must preserve !important on font-family.
+    let mut font_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Custom.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/Custom.ttf".into(), vec![1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            br#"@font-face { font-family: "Custom"; src: url("Fonts/Custom.ttf"); } p { font-family: "Custom", serif !important /* keep */; }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
+    let css_out = String::from_utf8(font_entries[1].1.clone()).unwrap();
+    assert!(css_out.contains("font-family: serif !important;"), "{css_out}");
+
+    // Commented rendition:layout in OPF must stay untouched.
+    let mut layout_entries = vec![(
+        "OEBPS/package.opf".into(),
+        br#"<package><metadata><!-- <meta property="rendition:layout">pre-paginated</meta> --><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#
+            .to_vec(),
+        false,
+    )];
+    assert_eq!(drop_unsupported_layout(&mut layout_entries), 1);
+    let opf_out = String::from_utf8(layout_entries[0].1.clone()).unwrap();
+    assert!(opf_out.contains(r#"<!-- <meta property="rendition:layout">pre-paginated</meta> -->"#));
+    assert!(opf_out.contains(r#"<meta property="rendition:layout">reflowable</meta>"#));
+}

@@ -812,12 +812,13 @@ fn collect_rs_files(root: &std::path::Path, dir: &std::path::Path, out: &mut Vec
 }
 
 #[test]
-fn rust_archive_includes_all_src_and_tests_rs_files() {
+fn rust_archive_includes_all_src_tests_and_examples_rs_files() {
     let archive = include_str!("../.preview/src/lib/rustArchive.ts");
     let root = std::path::Path::new(".");
     let mut rs_files = Vec::new();
     collect_rs_files(root, &root.join("src"), &mut rs_files);
     collect_rs_files(root, &root.join("tests"), &mut rs_files);
+    collect_rs_files(root, &root.join("examples"), &mut rs_files);
     rs_files.sort();
     assert!(!rs_files.is_empty());
 
@@ -1257,4 +1258,37 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     let release = include_str!("../.github/workflows/release.yml");
     assert_eq!(nightly.matches("timeout-minutes:").count(), 1, "{nightly}");
     assert_eq!(release.matches("timeout-minutes:").count(), 6, "{release}");
+}
+
+#[test]
+fn warning_lines_tint_amber_and_attach_worker_resets_progress() {
+    let lines = vec![LogLine {
+        kind: LogKind::Info,
+        text: "⚠ Duplicate output filename: book.epub".into(),
+        bold_range: None,
+    }];
+    let job_dark = build_log_layout_job(&lines, FontId::monospace(12.0), 400.0, true);
+    assert_eq!(
+        job_dark.sections[0].format.color,
+        Color32::from_rgb(251, 191, 36)
+    );
+    let job_light = build_log_layout_job(&lines, FontId::monospace(12.0), 400.0, false);
+    assert_eq!(
+        job_light.sections[0].format.color,
+        Color32::from_rgb(180, 83, 9)
+    );
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let (tx1, rx1) = std::sync::mpsc::channel::<WorkerEvent>();
+    tx1.send(WorkerEvent::Progress {
+        done: 2,
+        total: 5,
+        file: "a.epub".into(),
+    })
+    .unwrap();
+    app.attach_worker(rx1);
+    app.poll_worker_events();
+    let (_tx2, rx2) = std::sync::mpsc::channel::<WorkerEvent>();
+    app.attach_worker(rx2);
+    assert_eq!(app.progress(), None);
 }

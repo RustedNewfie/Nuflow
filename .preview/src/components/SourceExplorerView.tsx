@@ -42,10 +42,14 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
       : [groupFilter];
 
   const handleCopyFile = async (entry: RustFileEntry) => {
-    await navigator.clipboard.writeText(entry.content);
-    setCopiedPath(entry.path);
-    onNotify(`Copied ${entry.path} (${entry.content.length.toLocaleString()} chars)`);
-    window.setTimeout(() => setCopiedPath((p) => (p === entry.path ? null : p)), 1600);
+    try {
+      await navigator.clipboard.writeText(entry.content);
+      setCopiedPath(entry.path);
+      onNotify(`Copied ${entry.path} (${entry.content.length.toLocaleString()} chars)`);
+      window.setTimeout(() => setCopiedPath((p) => (p === entry.path ? null : p)), 1600);
+    } catch {
+      onNotify('Clipboard copy failed — browser denied clipboard access.');
+    }
   };
 
   return (

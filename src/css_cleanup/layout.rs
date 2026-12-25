@@ -369,13 +369,31 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
             }
         } else if resources::is_opf_file(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
-                let n = rendition_re.find_iter(text).count();
-                if n > 0 {
-                    removed_count += n;
-                    let updated = rendition_re
-                        .replace_all(text, "${1}reflowable${2}")
-                        .into_owned();
-                    *bytes = updated.into_bytes();
+                let mut out = String::with_capacity(text.len());
+                let mut pos = 0usize;
+                let mut local_n = 0usize;
+                while pos < text.len() {
+                    if let Some(rel) = text[pos..].find("<!--") {
+                        let c_start = pos + rel;
+                        let seg = &text[pos..c_start];
+                        local_n += rendition_re.find_iter(seg).count();
+                        out.push_str(&rendition_re.replace_all(seg, "${1}reflowable${2}"));
+                        let c_end = text[c_start + 4..]
+                            .find("-->")
+                            .map(|r| c_start + 4 + r + 3)
+                            .unwrap_or(text.len());
+                        out.push_str(&text[c_start..c_end]);
+                        pos = c_end;
+                    } else {
+                        let seg = &text[pos..];
+                        local_n += rendition_re.find_iter(seg).count();
+                        out.push_str(&rendition_re.replace_all(seg, "${1}reflowable${2}"));
+                        break;
+                    }
+                }
+                if local_n > 0 {
+                    removed_count += local_n;
+                    *bytes = out.into_bytes();
                 }
             }
         }

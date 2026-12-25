@@ -22,6 +22,7 @@ eframe = { version = "0.38", default-features = false, features = ["accesskit", 
 rfd = "0.18"
 zip = { version = "9.9", features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp"] }
+# Retained: image 0.25 only decodes WebP and does not provide lossy WebP encoding.
 webp = "0.3"
 quick-xml = "0.41"
 anyhow = "1"

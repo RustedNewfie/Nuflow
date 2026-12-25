@@ -151,15 +151,7 @@ impl App {
         // the first-seen spelling is kept for display.
         let mut by_name: BTreeMap<String, (String, Vec<PathBuf>)> = BTreeMap::new();
         for path in &self.files {
-            let stem = path
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "book".into());
-            let out_name = if settings.append_format_suffix {
-                format!("{stem}_{}.epub", settings.format.output_suffix())
-            } else {
-                format!("{stem}.epub")
-            };
+            let out_name = crate::pipeline::output_filename(path, *settings);
             by_name
                 .entry(types::collision_key(&out_name))
                 .or_insert_with(|| (out_name, Vec::new()))
@@ -174,11 +166,16 @@ impl App {
 
     pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
         self.busy = true;
+        self.progress = None;
         self.rx = Some(rx);
     }
 
     pub fn is_busy(&self) -> bool {
         self.busy
+    }
+
+    pub fn progress(&self) -> Option<(usize, usize)> {
+        self.progress
     }
 
     pub fn log_lines(&self) -> &[LogLine] {
@@ -202,7 +199,7 @@ impl App {
                     }
                     Err(TryRecvError::Empty) => break,
                     Err(TryRecvError::Disconnected) => {
-                        disconnected_early = !finished;
+                        disconnected_early = true;
                         break;
                     }
                 }
@@ -396,7 +393,7 @@ impl App {
         if matches!(mode, BatchMode::Convert(_)) {
             for (out_name, paths) in self.detect_output_collisions(&settings) {
                 self.push_log(LogLine {
-                    kind: LogKind::Error,
+                    kind: LogKind::Info,
                     text: format!(
                         "⚠ {}",
                         self.lang
@@ -548,7 +545,7 @@ impl eframe::App for App {
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // NF-11: visible zoom controls (keyboard zoom also enabled).
                     if ui
-                        .add_sized([24.0, 24.0], egui::Button::new("A+"))
+                        .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {
@@ -556,7 +553,7 @@ impl eframe::App for App {
                         ctx.set_zoom_factor(self.zoom);
                     }
                     if ui
-                        .add_sized([24.0, 24.0], egui::Button::new("A-"))
+                        .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
                         .on_hover_text(self.lang.tooltip_zoom())
                         .clicked()
                     {

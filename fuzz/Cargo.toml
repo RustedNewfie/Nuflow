@@ -36,5 +36,19 @@ test = false
 doc = false
 bench = false
 
+[[bin]]
+name = "imaging_detect"
+path = "fuzz_targets/imaging_detect.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "css_cleanup"
+path = "fuzz_targets/css_cleanup.rs"
+test = false
+doc = false
+bench = false
+
 [profile.release]
 debug = true

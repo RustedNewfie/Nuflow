@@ -423,7 +423,7 @@ struct OpfValidationState<'a> {
     opf_path: &'a str,
     format: OutputFormat,
     archive_files: &'a HashSet<String>,
-    in_metadata: bool,
+    metadata_depth: usize,
     in_manifest: bool,
     in_spine: bool,
     in_guide: bool,
@@ -447,7 +447,7 @@ impl<'a> OpfValidationState<'a> {
             opf_path,
             format,
             archive_files,
-            in_metadata: false,
+            metadata_depth: 0,
             in_manifest: false,
             in_spine: false,
             in_guide: false,
@@ -537,7 +537,7 @@ impl<'a> OpfValidationState<'a> {
                     anyhow::anyhow!("OPF <itemref> missing idref in {}", self.opf_path)
                 })?;
             self.spine_idrefs.push(val);
-        } else if self.in_metadata && local == b"meta" {
+        } else if self.metadata_depth > 0 && local == b"meta" {
             let mut meta_name = None;
             let mut meta_content = None;
             for a in e.attributes() {
@@ -651,7 +651,7 @@ fn validate_opf(
     validate_xml_stream(opf_path, opf_xml, XmlDocKind::Opf, &mut unused_refs, |ev| {
         match ev {
             XmlTagEvent::Start(e) => match e.local_name().as_ref() {
-                b"metadata" => state.in_metadata = true,
+                b"metadata" => state.metadata_depth += 1,
                 b"manifest" => state.in_manifest = true,
                 b"spine" => {
                     state.in_spine = true;
@@ -667,9 +667,9 @@ fn validate_opf(
                     }
                 }
                 b"guide" => state.in_guide = true,
-                b"title" if state.in_metadata => state.current_dc = Some("title"),
-                b"identifier" if state.in_metadata => state.current_dc = Some("identifier"),
-                b"language" if state.in_metadata => state.current_dc = Some("language"),
+                b"title" if state.metadata_depth > 0 => state.current_dc = Some("title"),
+                b"identifier" if state.metadata_depth > 0 => state.current_dc = Some("identifier"),
+                b"language" if state.metadata_depth > 0 => state.current_dc = Some("language"),
                 local => state.check_child_tag(local, e)?,
             },
             XmlTagEvent::Empty(e) => {
@@ -691,8 +691,15 @@ fn validate_opf(
                 }
             }
             XmlTagEvent::End(local) => match local {
-                b"title" | b"identifier" | b"language" => state.current_dc = None,
-                b"metadata" => state.in_metadata = false,
+                b"title" if state.current_dc == Some("title") => state.current_dc = None,
+                b"identifier" if state.current_dc == Some("identifier") => state.current_dc = None,
+                b"language" if state.current_dc == Some("language") => state.current_dc = None,
+                b"metadata" => {
+                    state.metadata_depth = state.metadata_depth.saturating_sub(1);
+                    if state.metadata_depth == 0 {
+                        state.current_dc = None;
+                    }
+                }
                 b"manifest" => state.in_manifest = false,
                 b"spine" => state.in_spine = false,
                 b"guide" => state.in_guide = false,
@@ -719,7 +726,10 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     }
     {
         let first = zip.by_index(0)?;
-        if first.name()? != "mimetype" || first.compression() != CompressionMethod::Stored {
+        if first.is_dir()
+            || first.name()? != "mimetype"
+            || first.compression() != CompressionMethod::Stored
+        {
             bail!("Invalid mimetype entry");
         }
         let mut mime_bytes = Vec::new();
@@ -733,6 +743,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     let mut archive_file_keys = HashSet::new();
     let mut text_entries = BTreeMap::new();
     let mut total_bytes = 0u64;
+    let mut declared_total = 0u64;
     for i in 0..zip.len() {
         let f = zip.by_index(i)?;
         let name = f.name()?.into_owned();
@@ -749,6 +760,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if f.is_dir() {
             continue;
         }
+        super::check_declared_limits(&name, f.size(), f.compressed_size(), &mut declared_total)?;
         if !archive_files.insert(name.clone())
             || !archive_file_keys.insert(crate::types::collision_key(&name))
         {

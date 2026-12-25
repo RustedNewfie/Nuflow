@@ -40,6 +40,7 @@ import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
 import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
 import wave3TestsRsRaw from '../../../tests/wave3_tests.rs?raw';
+import epubcheckExportRsRaw from '../../../examples/epubcheck_export.rs?raw';
 import localesGeneratedRaw from './locales.generated.json?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
 import i18nEsRsRaw from '../../../src/i18n/es.rs?raw';
@@ -358,10 +359,16 @@ export const RUST_FILES: RustFileEntry[] = [
   { path: 'src/i18n/hy.rs', group: 'Rust Modules', content: i18nHyRsRaw, summary: 'Հայերեն localization strings.' },
   { path: 'src/i18n/ka.rs', group: 'Rust Modules', content: i18nKaRsRaw, summary: 'ქართული localization strings.' },
   {
+    path: 'examples/epubcheck_export.rs',
+    group: 'Rust Modules',
+    content: epubcheckExportRsRaw,
+    summary: 'Zero-dependency CI example converting a sample EPUB into JPEG, WebP, PNG, and full-options WebP outputs for EPUBCheck 5.4.0 validation.',
+  },
+  {
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '25 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync, Windows & Linux AppImage packaging hygiene, worker disconnect recovery, output collisions, atomic/I/O-failure settings save & batch worker tests.',
+    summary: '29 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync (incl. examples/), Windows & Linux AppImage packaging hygiene, worker disconnect recovery, amber warning tint & progress reset, output collisions, atomic/I/O-failure settings save & batch worker tests.',
   },
   {
     path: 'tests/common/mod.rs',
@@ -379,13 +386,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '15 tests: embedded font removal, reflow CSS cleanup, CRLF handling, comments/escaped quotes/!important, SVG <style>, empty @supports, @import cycles, and non-UTF-8/script fail-closed guards.',
+    summary: '17 tests: embedded font removal (incl. trailing comment after !important), reflow CSS cleanup (incl. OPF comments), CRLF handling, comments/escaped quotes, SVG <style>, empty @supports, @import cycles, commented <style> skipping, and non-UTF-8/script fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: htmlCleanupTestsRsRaw,
-    summary: '15 tests: standard <img> alt cleanup, CRLF handling, comment/CDATA/<style>/<script> state-machine protection, 6-entity repair, invisible chars/ligatures/tabs/NBSP, and category toggles.',
+    summary: '19 tests: standard <img> alt cleanup, CRLF handling, comment/CDATA/<style>/<script> state-machine protection (incl. backtick fallback), 6-entity repair (incl. URL skipping & consecutive entities), invisible chars/ligatures/tabs/NBSP, and category toggles.',
   },
   {
     path: 'tests/i18n_tests.rs',
@@ -397,49 +404,49 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/imaging_tests.rs',
     group: 'Standalone Tests',
     content: imagingTestsRsRaw,
-    summary: '9 tests: bounded decoding, EXIF orientation, WebP/JPEG/PNG fast-path encoding, 4-level grayscale, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
+    summary: '15 tests: bounded decoding, EXIF orientation, WebP/JPEG/PNG fast-path encoding, NaN WebP quality rejection, 4-level grayscale, cyclic TIFF & multi-SOF JPEG detection, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
     path: 'tests/pipeline_process_tests.rs',
     group: 'Standalone Tests',
     content: pipelineProcessTestsRsRaw,
-    summary: '13 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
+    summary: '18 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, BOM vs XML encoding mismatch & pre-cancel checks, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
   },
   {
     path: 'tests/pipeline_validator_tests.rs',
     group: 'Standalone Tests',
     content: pipelineValidatorTestsRsRaw,
-    summary: '9 tests: Sigil-inspired validator checks across bounded mimetype/entries, UTF-8/XML/XHTML, OPF/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
+    summary: '12 tests: Sigil-inspired validator checks across bounded mimetype/dir rejection/entries, UTF-8/XML/XHTML, OPF/nested metadata/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '22 tests: OS junk detection & removal, uppercase OPF, XML entity decoding, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
+    summary: '25 tests: OS junk detection & removal, uppercase OPF, XML entity decoding, quoted `>` in OPF items & non-UTF-8 rejection, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '9 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, E-Ink presets, cross-platform settings path resolution, atomic save_prefs_to, and partial/corrupt prefs persistence.',
+    summary: '11 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, E-Ink presets, cross-platform settings path resolution, Greek/Cyrillic collision_key folding, atomic save_prefs_to, 64 KiB prefs read cap, and partial/corrupt prefs persistence.',
   },
   {
     path: 'tests/wave2_tests.rs',
     group: 'Standalone Tests',
     content: wave2TestsRsRaw,
-    summary: '9 tests: audit Wave 2 (NF-02/04/05/07/09/10/11/14).',
+    summary: '10 tests: audit Wave 2 (NF-02/04/05/07/09/10/11/14) & R2-15 helpers.',
   },
   {
     path: 'tests/wave3_tests.rs',
     group: 'Standalone Tests',
     content: wave3TestsRsRaw,
-    summary: '7 tests: audit Wave 3 (NF-01 spool/caps, NF-06 parallel determinism/cancel, NF-12 proptest properties).',
+    summary: '8 tests (incl. 1 proptest!): audit Wave 3 (NF-01 spool/caps, NF-06 parallel determinism/cancel, NF-12 proptest properties).',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.7 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 160 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.7 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 176 integration + 1 inline unit = 177 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -463,7 +470,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 129 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 176 integration + 1 inline unit = 177 tests.',
   },
   {
     path: 'scripts/build-universal.sh',

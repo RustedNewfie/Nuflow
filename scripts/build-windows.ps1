@@ -1,5 +1,6 @@
 param(
-  [string]$Target = "x86_64-pc-windows-msvc"
+  [string]$Target = "x86_64-pc-windows-msvc",
+  [switch]$SkipTests
 )
 
 $ErrorActionPreference = "Stop"
@@ -21,6 +22,13 @@ Write-Host "Building Nuflow v$Version for $Target..."
 
 if (-not (Test-Path "assets\icon.ico")) {
   throw "Missing assets\icon.ico"
+}
+
+if (-not $SkipTests) {
+  cargo test --locked --target $Target
+  if ($LASTEXITCODE -ne 0) {
+    throw "cargo test failed with exit code $LASTEXITCODE"
+  }
 }
 
 cargo build --release --locked --target $Target

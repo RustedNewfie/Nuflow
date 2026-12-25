@@ -95,20 +95,34 @@ impl App {
                             .on_hover_text(tr.tooltip_dimensions)
                             .on_disabled_hover_text(self.lang.tooltip_reader_preset())
                             .labelled_by(max_size_label.id);
+                        w_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::TextInput,
+                                max_size_editable,
+                                tr.label_default_width,
+                            )
+                        });
                         ui.label(
                             egui::RichText::new("×")
                                 .family(egui::FontFamily::Monospace)
                                 .size(12.0),
                         );
-                        ui.add_enabled(
-                            max_size_editable,
-                            egui::TextEdit::singleline(&mut self.height)
-                                .desired_width(46.0)
-                                .font(egui::TextStyle::Monospace),
-                        )
-                        .on_hover_text(tr.tooltip_dimensions)
-                        .on_disabled_hover_text(self.lang.tooltip_reader_preset())
-                        .labelled_by(max_size_label.id);
+                        let h_resp = ui
+                            .add_enabled(
+                                max_size_editable,
+                                egui::TextEdit::singleline(&mut self.height)
+                                    .desired_width(46.0)
+                                    .font(egui::TextStyle::Monospace),
+                            )
+                            .on_hover_text(tr.tooltip_dimensions)
+                            .on_disabled_hover_text(self.lang.tooltip_reader_preset());
+                        h_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::TextInput,
+                                max_size_editable,
+                                tr.label_default_height,
+                            )
+                        });
                         if preset_change == PresetChange::UserDefined {
                             w_resp.request_focus();
                         }

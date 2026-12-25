@@ -574,3 +574,39 @@ fn validate_rejects_excessive_entry_name_length() {
     let err = validate(&epub, OutputFormat::Jpeg).unwrap_err();
     assert!(format!("{err:#}").contains("length limit"), "{err:#}");
 }
+
+#[test]
+fn validate_rejects_mimetype_dir_and_handles_nested_metadata() {
+    let tmp = tempfile::tempdir().unwrap();
+
+    // Directory named mimetype at index 0 must be rejected.
+    let mime_dir = tmp.path().join("mime_dir.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&mime_dir).unwrap());
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.add_directory("mimetype", opts).unwrap();
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<container version="1.0"><rootfiles><rootfile full-path="OEBPS/package.opf"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&mime_dir, OutputFormat::Jpeg).is_err());
+
+    // Nested <metadata> inside <metadata> must not prematurely close outer metadata scope.
+    let nested_meta = tmp.path().join("nested_meta.epub");
+    write_custom_epub(
+        &nested_meta,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><metadata/><dc:title>Book</dc:title><dc:identifier>urn:test:nested</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&nested_meta, OutputFormat::Jpeg).is_ok());
+}

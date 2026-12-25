@@ -262,11 +262,12 @@ fn clean_removed_font_families(css: &str, removed_families: &HashSet<String>) ->
                         v_end += 1;
                     }
                     let raw = &css[val_start..v_end];
-                    let is_important = imp_re.is_match(raw);
+                    let raw_no_comments = strip_css_comments(raw);
+                    let is_important = imp_re.is_match(&raw_no_comments);
                     let value_no_imp = if is_important {
-                        imp_re.replace(raw, "")
+                        imp_re.replace(&raw_no_comments, "")
                     } else {
-                        std::borrow::Cow::Borrowed(raw)
+                        std::borrow::Cow::Borrowed(raw_no_comments.as_str())
                     };
                     let parts: Vec<&str> = split_css_commas(&value_no_imp)
                         .into_iter()

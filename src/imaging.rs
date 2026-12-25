@@ -205,33 +205,67 @@ pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
             bail!("Unsupported image format: {format:?}");
         }
     }
+    let is_jpeg = reader.format() == Some(ImageFormat::Jpeg) || bytes.starts_with(&[0xFF, 0xD8]);
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_WIDTH);
     limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
     limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
     reader.limits(limits);
     let img = reader.decode()?;
-    let orientation = read_jpeg_exif_orientation(bytes);
+    let orientation = if is_jpeg {
+        read_jpeg_exif_orientation(bytes)
+    } else {
+        Orientation::NoTransforms
+    };
     Ok(apply_exif_orientation(img, orientation))
 }
 
 /// Quantize luminance to four exact gray values (0, 85, 170, 255) while preserving alpha.
 pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
-    let mut rgba = img.to_rgba8();
-    for pixel in rgba.pixels_mut() {
-        let y = (0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32)
-            .round() as u8;
-        let level = ((y as u16 * 3 + 127) / 255) as u8 * 85;
-        pixel[0] = level;
-        pixel[1] = level;
-        pixel[2] = level;
+    fn quantize_luma(y: u8) -> u8 {
+        ((y as u16 * 3 + 127) / 255) as u8 * 85
     }
-    DynamicImage::ImageRgba8(rgba)
+    match img {
+        DynamicImage::ImageLuma8(mut luma) => {
+            for pixel in luma.pixels_mut() {
+                pixel[0] = quantize_luma(pixel[0]);
+            }
+            DynamicImage::ImageLuma8(luma)
+        }
+        DynamicImage::ImageRgb8(mut rgb) => {
+            for pixel in rgb.pixels_mut() {
+                let y =
+                    (0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32)
+                        .round() as u8;
+                let level = quantize_luma(y);
+                pixel[0] = level;
+                pixel[1] = level;
+                pixel[2] = level;
+            }
+            DynamicImage::ImageRgb8(rgb)
+        }
+        other => {
+            let mut rgba = other.to_rgba8();
+            for pixel in rgba.pixels_mut() {
+                let y =
+                    (0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32)
+                        .round() as u8;
+                let level = quantize_luma(y);
+                pixel[0] = level;
+                pixel[1] = level;
+                pixel[2] = level;
+            }
+            DynamicImage::ImageRgba8(rgba)
+        }
+    }
 }
 
 pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
     match settings.format {
         OutputFormat::Webp => {
+            if !settings.lossless && !settings.quality.is_finite() {
+                bail!("Invalid WebP quality value: {}", settings.quality);
+            }
             let rgba = img.to_rgba8();
             let (w, h) = rgba.dimensions();
             if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
@@ -240,12 +274,15 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                 );
             }
             let encoder = webp::Encoder::from_rgba(rgba.as_raw(), w, h);
-            Ok(if settings.lossless {
+            let encoded = if settings.lossless {
                 encoder.encode_lossless()
             } else {
-                encoder.encode(settings.quality)
+                encoder.encode(settings.quality.clamp(1.0, 100.0))
+            };
+            if encoded.is_empty() {
+                bail!("WebP encoder returned empty output for {w}x{h} image");
             }
-            .to_vec())
+            Ok(encoded.to_vec())
         }
         OutputFormat::Jpeg => {
             let mut out = Vec::new();
@@ -371,15 +408,47 @@ pub(crate) fn convert_entries_spooled(
         Some((map, dir)) => (Some(map), Some(dir)),
         None => (None, None),
     };
+    let read_spooled_bounded = |path: &Path, name: &str| -> Result<Vec<u8>> {
+        let file = std::fs::File::open(path).map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::Io,
+                format!("Reading spooled entry {name}: {e}"),
+            ))
+        })?;
+        let meta_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        if meta_len > crate::pipeline::MAX_ZIP_ENTRY_BYTES {
+            return Err(NuflowError::new(
+                ErrorCode::UnsafeArchive,
+                format!(
+                    "Spooled entry exceeds size limit ({} bytes): {name}",
+                    crate::pipeline::MAX_ZIP_ENTRY_BYTES
+                ),
+            )
+            .into());
+        }
+        let mut out = Vec::new();
+        let cap = crate::pipeline::MAX_ZIP_ENTRY_BYTES.saturating_add(1);
+        file.take(cap).read_to_end(&mut out).map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::Io,
+                format!("Reading spooled entry {name}: {e}"),
+            ))
+        })?;
+        if out.len() as u64 > crate::pipeline::MAX_ZIP_ENTRY_BYTES {
+            return Err(NuflowError::new(
+                ErrorCode::UnsafeArchive,
+                format!(
+                    "Spooled entry exceeds size limit ({} bytes): {name}",
+                    crate::pipeline::MAX_ZIP_ENTRY_BYTES
+                ),
+            )
+            .into());
+        }
+        Ok(out)
+    };
     let load = |name: &str, bytes: &[u8]| -> Result<Vec<u8>> {
         match spool.as_deref().and_then(|map| map.get(name)) {
-            Some(file) => {
-                let mut out = Vec::new();
-                std::fs::File::open(file.path())?
-                    .read_to_end(&mut out)
-                    .with_context(|| format!("Reading spooled entry {name}"))?;
-                Ok(out)
-            }
+            Some(file) => read_spooled_bounded(file.path(), name),
             None => Ok(bytes.to_vec()),
         }
     };
@@ -502,8 +571,7 @@ pub(crate) fn convert_entries_spooled(
         let owned;
         let data: &[u8] = match spool_paths.get(&job.name) {
             Some(path) => {
-                owned = std::fs::read(path)
-                    .with_context(|| format!("Reading spooled entry {}", job.name))?;
+                owned = read_spooled_bounded(path, &job.name)?;
                 &owned
             }
             None => &entries[job.idx].1,
@@ -532,8 +600,19 @@ pub(crate) fn convert_entries_spooled(
             if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
                 let mut tmp = tempfile::Builder::new()
                     .prefix(".nuflow-spool-")
-                    .tempfile_in(dir)?;
-                tmp.write_all(&encoded)?;
+                    .tempfile_in(dir)
+                    .map_err(|e| {
+                        anyhow::Error::new(NuflowError::new(
+                            ErrorCode::Io,
+                            format!("Creating spooled output for {}: {e}", job.target),
+                        ))
+                    })?;
+                tmp.write_all(&encoded).and_then(|_| tmp.flush()).map_err(|e| {
+                    anyhow::Error::new(NuflowError::new(
+                        ErrorCode::Io,
+                        format!("Writing spooled output for {}: {e}", job.target),
+                    ))
+                })?;
                 ConvertedPayload::Spooled(tmp)
             } else {
                 ConvertedPayload::Ram(encoded)
@@ -720,9 +799,9 @@ fn detect_jpeg(bytes: &[u8]) -> ImageTraits {
     visit_jpeg_segments(bytes, |marker, payload| {
         if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
             traits.icc_profile = true;
-        } else if matches!(marker, 0xC0..=0xC2) && payload.len() >= 6 {
-            traits.high_bit_depth = payload[0] > 8;
-            traits.cmyk = payload[5] == 4;
+        } else if matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB) && payload.len() >= 6 {
+            traits.high_bit_depth |= payload[0] > 8;
+            traits.cmyk |= payload[5] == 4;
         }
         true
     });
@@ -737,9 +816,10 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
         _ => return traits,
     };
     let mut ifd = read_u32_endian(bytes, 4, little).unwrap_or(0) as usize;
+    let mut visited = HashSet::new();
     let mut pages = 0usize;
-    // Bound IFD chain walk to avoid loops on corrupt files.
-    while ifd != 0 && pages < 64 {
+    // Bound IFD chain walk and break cyclic offsets on corrupt files.
+    while ifd != 0 && pages < 64 && visited.insert(ifd) {
         let Some(count) = read_u16_endian(bytes, ifd, little).map(|v| v as usize) else {
             break;
         };

@@ -25,5 +25,31 @@ fn main() -> anyhow::Result<()> {
         let (output, _stats) = process(Path::new(&input), settings, out_path)?;
         println!("{}", output.display());
     }
+
+    let input_path = Path::new(&input);
+    let stem = input_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "book".to_string());
+    let full_opts_settings = Settings {
+        format: OutputFormat::Webp,
+        drop_layout: true,
+        remove_unused_css: true,
+        repair: true,
+        clean: true,
+        duplicates: true,
+        unused: true,
+        grayscale: true,
+        strip_alt: true,
+        append_format_suffix: false,
+        ..Settings::default()
+    };
+    let full_opts_dir = out_path.join("full-opts");
+    std::fs::create_dir_all(&full_opts_dir)?;
+    let (full_out, _stats) = process(input_path, full_opts_settings, &full_opts_dir)?;
+    let full_named = out_path.join(format!("{stem}_full_opts.epub"));
+    std::fs::rename(&full_out, &full_named)?;
+    let _ = std::fs::remove_dir(&full_opts_dir);
+    println!("{}", full_named.display());
     Ok(())
 }

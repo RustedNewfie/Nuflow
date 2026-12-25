@@ -37,6 +37,10 @@ if command -v desktop-file-validate >/dev/null 2>&1; then
   desktop-file-validate "$desktop_src"
 fi
 
+if [[ "${SKIP_CARGO_TEST:-0}" != "1" ]]; then
+  cargo test --locked
+fi
+
 if [[ "${SKIP_CARGO_BUILD:-0}" != "1" ]]; then
   cargo build --release --locked
 fi

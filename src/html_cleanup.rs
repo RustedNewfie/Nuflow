@@ -134,62 +134,76 @@ pub(crate) fn starts_with_closing_tag_ci(slice: &str, tag: &str) -> bool {
 /// `var s = "</script>";`) and comments, so such blocks are preserved
 /// verbatim instead of being cut at the first `</script>` inside a string.
 pub(crate) fn find_closing_tag_bounds_ci(slice: &str, tag: &str) -> Option<(usize, usize)> {
-    let bytes = slice.as_bytes();
-    let t = tag.as_bytes();
-    let is_script = t.eq_ignore_ascii_case(b"script");
-    let mut j = 1 + t.len();
-    let mut quote: Option<u8> = None;
-    while j < bytes.len() {
-        let b = bytes[j];
-        if let Some(q) = quote {
-            if b == b'\\' {
-                j += 2;
+    fn scan(slice: &str, tag: &str, respect_quotes: bool) -> (Option<(usize, usize)>, bool) {
+        let bytes = slice.as_bytes();
+        let t = tag.as_bytes();
+        let is_script = t.eq_ignore_ascii_case(b"script");
+        let mut j = 1 + t.len();
+        let mut quote: Option<u8> = None;
+        while j < bytes.len() {
+            let b = bytes[j];
+            if let Some(q) = quote {
+                if b == b'\\' {
+                    j += 2;
+                    continue;
+                }
+                // Single/double-quoted JS/CSS strings cannot span lines; an
+                // unterminated quote (e.g. an apostrophe in text) ends here.
+                if b == q || (b == b'\n' && q != b'`') {
+                    quote = None;
+                }
+                j += 1;
                 continue;
             }
-            // Single/double-quoted JS/CSS strings cannot span lines; an
-            // unterminated quote (e.g. an apostrophe in text) ends here.
-            if b == q || (b == b'\n' && q != b'`') {
-                quote = None;
-            }
-            j += 1;
-            continue;
-        }
-        match b {
-            b'"' | b'\'' | b'`' => {
-                quote = Some(b);
-                j += 1;
-            }
-            b'/' if bytes.get(j + 1) == Some(&b'*') => {
-                // Block comment (JS and CSS): skip to `*/`.
-                j += 2;
-                while j + 1 < bytes.len() && !(bytes[j] == b'*' && bytes[j + 1] == b'/') {
+            match b {
+                b'"' | b'\'' if respect_quotes => {
+                    quote = Some(b);
                     j += 1;
                 }
-                j = (j + 2).min(bytes.len());
-            }
-            b'/' if is_script && bytes.get(j + 1) == Some(&b'/') => {
-                // JS line comment: skip to end of line.
-                while j < bytes.len() && bytes[j] != b'\n' {
+                b'`' if respect_quotes && is_script => {
+                    quote = Some(b);
                     j += 1;
                 }
-            }
-            b'<' if j + 2 + t.len() <= bytes.len()
-                && bytes[j + 1] == b'/'
-                && bytes[j + 2..j + 2 + t.len()].eq_ignore_ascii_case(t) =>
-            {
-                let mut k = j + 2 + t.len();
-                while k < bytes.len() && bytes[k].is_ascii_whitespace() {
-                    k += 1;
+                b'/' if bytes.get(j + 1) == Some(&b'*') => {
+                    // Block comment (JS and CSS): skip to `*/`.
+                    j += 2;
+                    while j + 1 < bytes.len() && !(bytes[j] == b'*' && bytes[j + 1] == b'/') {
+                        j += 1;
+                    }
+                    j = (j + 2).min(bytes.len());
                 }
-                if k < bytes.len() && bytes[k] == b'>' {
-                    return Some((j, k + 1));
+                b'/' if is_script && bytes.get(j + 1) == Some(&b'/') => {
+                    // JS line comment: skip to end of line.
+                    while j < bytes.len() && bytes[j] != b'\n' {
+                        j += 1;
+                    }
                 }
-                j += 1;
+                b'<' if j + 2 + t.len() <= bytes.len()
+                    && bytes[j + 1] == b'/'
+                    && bytes[j + 2..j + 2 + t.len()].eq_ignore_ascii_case(t) =>
+                {
+                    let mut k = j + 2 + t.len();
+                    while k < bytes.len() && bytes[k].is_ascii_whitespace() {
+                        k += 1;
+                    }
+                    if k < bytes.len() && bytes[k] == b'>' {
+                        return (Some((j, k + 1)), quote.is_some());
+                    }
+                    j += 1;
+                }
+                _ => j += 1,
             }
-            _ => j += 1,
         }
+        (None, quote.is_some())
     }
-    None
+
+    let (found, ended_in_quote) = scan(slice, tag, true);
+    if found.is_some() || !ended_in_quote {
+        return found;
+    }
+    // Unclosed quote (e.g. stray backtick in <script>): retry ignoring quotes so
+    // the rest of the document is not swallowed.
+    scan(slice, tag, false).0
 }
 
 pub(crate) fn find_closing_tag_ci(slice: &str, tag: &str) -> Option<usize> {
@@ -400,21 +414,85 @@ fn spaced_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"[ \t]{2,}").unwrap())
 }
 
+fn repair_missing_entities(input: &str) -> (String, usize) {
+    const NAMES: &[&str] = &["nbsp", "amp", "lt", "gt", "quot", "apos"];
+    let bytes = input.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    let mut count = 0usize;
+
+    while i < len {
+        // Leave http:// and https:// URL query parameters (e.g. ?a=1&lt=2) untouched.
+        if (bytes[i] == b'h' || bytes[i] == b'H')
+            && (input[i..].len() >= 7 && input[i..i + 7].eq_ignore_ascii_case("http://")
+                || input[i..].len() >= 8 && input[i..i + 8].eq_ignore_ascii_case("https://"))
+        {
+            let start = i;
+            while i < len
+                && !bytes[i].is_ascii_whitespace()
+                && !matches!(bytes[i], b'<' | b'>' | b'"' | b'\'')
+            {
+                i += 1;
+            }
+            out.push_str(&input[start..i]);
+            continue;
+        }
+        if bytes[i] == b'&' {
+            let mut matched = None;
+            for &name in NAMES {
+                let end = i + 1 + name.len();
+                if end <= len && &bytes[i + 1..end] == name.as_bytes() {
+                    let next = bytes.get(end).copied();
+                    let needs_semi = match next {
+                        None => true,
+                        Some(b) => !b.is_ascii_alphanumeric() && b != b';',
+                    };
+                    if needs_semi {
+                        matched = Some((name, end));
+                    }
+                    break;
+                }
+            }
+            if let Some((name, end)) = matched {
+                out.push('&');
+                out.push_str(name);
+                out.push(';');
+                count += 1;
+                // Advance only past the entity name so consecutive `&amp&amp` both repair.
+                i = end;
+                continue;
+            }
+        }
+        if bytes[i] < 0x80 {
+            out.push(bytes[i] as char);
+            i += 1;
+        } else {
+            let Some(ch) = input[i..].chars().next() else {
+                break;
+            };
+            out.push(ch);
+            i += ch.len_utf8();
+        }
+    }
+    (out, count)
+}
+
 fn transform_text_node(
     part: &str,
     settings: Settings,
-    entity: &Regex,
+    _entity: &Regex,
     spaced: &Regex,
     counts: &mut BTreeMap<String, usize>,
 ) -> String {
     let mut text = part.to_owned();
     if settings.repair {
-        let n = entity.find_iter(&text).count();
+        let (repaired, n) = repair_missing_entities(&text);
         if n > 0 {
             *counts
                 .entry("HTML: missing entity semicolon".to_string())
                 .or_insert(0) += n;
-            text = entity.replace_all(&text, "&$1;$2").into_owned();
+            text = repaired;
         }
     }
     if settings.clean {

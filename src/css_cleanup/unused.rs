@@ -3,7 +3,7 @@ use super::{
         find_matching_brace, is_css_ident_char, is_css_ident_start, skip_css_comment,
         skip_quoted_string, split_leading_ws_and_comments, split_selector_list, strip_css_comments,
     },
-    shared::{is_css_file, is_markup_for_css, style_block_re},
+    shared::{is_css_file, is_markup_for_css},
 };
 use crate::{html_cleanup, resources, types::Entry};
 use anyhow::Result;
@@ -40,6 +40,71 @@ fn strip_comments_and_cdata(markup: &str) -> String {
     } else {
         without_comments.into_owned()
     }
+}
+
+/// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,
+/// and `<script>` blocks, replacing each block's inner CSS with the value returned by `f`.
+fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    let mut last = 0usize;
+
+    while i < len {
+        if bytes[i] == b'<' {
+            if bytes[i..].starts_with(b"<!--") {
+                let end = markup[i + 4..]
+                    .find("-->")
+                    .map(|rel| i + 4 + rel + 3)
+                    .unwrap_or(len);
+                i = end;
+                continue;
+            }
+            if bytes[i..].starts_with(b"<![CDATA[") {
+                let end = markup[i + 9..]
+                    .find("]]>")
+                    .map(|rel| i + 9 + rel + 3)
+                    .unwrap_or(len);
+                i = end;
+                continue;
+            }
+            if html_cleanup::starts_with_tag_ci(&markup[i..], "script") {
+                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
+                    let close_end = html_cleanup::find_closing_tag_ci(&markup[open_end + 1..], "script")
+                        .map(|rel| open_end + 1 + rel)
+                        .unwrap_or(len);
+                    i = close_end;
+                    continue;
+                }
+            }
+            if html_cleanup::starts_with_tag_ci(&markup[i..], "style") {
+                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
+                    let inner_start = open_end + 1;
+                    if let Some((close_rel, close_end_rel)) =
+                        html_cleanup::find_closing_tag_bounds_ci(&markup[inner_start..], "style")
+                    {
+                        let inner_end = inner_start + close_rel;
+                        let block_end = inner_start + close_end_rel;
+                        let inner = &markup[inner_start..inner_end];
+                        let replaced = f(inner);
+                        out.push_str(&markup[last..inner_start]);
+                        out.push_str(&replaced);
+                        last = inner_end;
+                        i = block_end;
+                        continue;
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+
+    if last == 0 {
+        return markup.to_owned();
+    }
+    out.push_str(&markup[last..]);
+    out
 }
 
 fn link_tag_re() -> &'static Regex {
@@ -431,7 +496,7 @@ fn prune_unused_css_rules(
 
 fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mut HashSet<String>) {
     let no_comments = strip_comments_and_cdata(markup);
-    let no_styles = style_block_re().replace_all(&no_comments, "");
+    let no_styles = transform_style_blocks(&no_comments, |_| String::new());
     let class_re = class_attr_re();
     let id_re = id_attr_re();
     let bytes = no_styles.as_bytes();
@@ -481,7 +546,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         .map(|(n, _, _)| n.clone())
         .collect();
     let mut stats = UnusedCssStats::default();
-    let style_re = style_block_re();
 
     if !all_css.is_empty() {
         let mut can_remove_files = true;
@@ -561,16 +625,17 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 }
             }
 
-            for cap in style_re.captures_iter(&stripped) {
+            let _ = transform_style_blocks(&stripped, |css| {
                 collect_css_imports(
                     name,
-                    &cap[2],
+                    css,
                     &mut referenced,
                     &mut queue,
                     &all_css,
                     &mut can_remove_files,
                 );
-            }
+                String::new()
+            });
         }
 
         while let Some(css_path) = queue.pop() {
@@ -629,13 +694,11 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         } else if is_markup_for_css(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
                 let mut local_removed = 0usize;
-                let updated = style_re
-                    .replace_all(text, |c: &Captures| {
-                        let (cleaned, n) = prune_unused_css_rules(&c[2], &used_classes, &used_ids);
-                        local_removed += n;
-                        format!("{}{}{}", &c[1], cleaned, &c[3])
-                    })
-                    .into_owned();
+                let updated = transform_style_blocks(text, |css| {
+                    let (cleaned, n) = prune_unused_css_rules(css, &used_classes, &used_ids);
+                    local_removed += n;
+                    cleaned
+                });
                 if local_removed > 0 {
                     stats.rules_removed += local_removed;
                     *bytes = updated.into_bytes();

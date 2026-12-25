@@ -149,8 +149,22 @@ export function EInkShowcaseView({
           ? tr.err_height_range
           : null;
 
+  const parsedDefW = Number(defaultWidth);
+  const parsedDefH = Number(defaultHeight);
+  const validDefW = Number.isInteger(parsedDefW) && parsedDefW >= 240 && parsedDefW <= 4320;
+  const validDefH = Number.isInteger(parsedDefH) && parsedDefH >= 320 && parsedDefH <= 7680;
+  const defaultDimError =
+    !validDefW && !validDefH
+      ? tr.err_both_range
+      : !validDefW
+        ? tr.err_width_range
+        : !validDefH
+          ? tr.err_height_range
+          : null;
+
   const isLight = theme === 'light';
   const qualityDisabled = format === 'png' || (format === 'webp' && losslessWebp);
+  const activeCleanCatCount = Object.values(cleanCats).filter(Boolean).length;
   const targetBytesFactor = useMemo(() => {
     const fmtBase =
       format === 'png'
@@ -166,6 +180,10 @@ export function EInkShowcaseView({
     if (grayscale) factor -= 0.05;
     if (removeDuplicates) factor -= 0.025;
     if (removeUnusedImages) factor -= 0.02;
+    if (removeUnusedCss) factor -= 0.015;
+    if (cleanText && activeCleanCatCount > 0) {
+      factor -= 0.002 * activeCleanCatCount;
+    }
     return Math.max(0.16, Math.min(0.95, factor));
   }, [
     format,
@@ -179,6 +197,9 @@ export function EInkShowcaseView({
     grayscale,
     removeDuplicates,
     removeUnusedImages,
+    removeUnusedCss,
+    cleanText,
+    activeCleanCatCount,
   ]);
 
   const computeLogs = (books: SampleBook[], mode: 'preview' | 'convert'): LogEntry[] => {
@@ -211,17 +232,27 @@ export function EInkShowcaseView({
       if (dropLayout && book.layoutRules > 0) {
         metrics.push(`${book.layoutRules} ${tr.log_layout_removed}`);
       }
+      if (removeUnusedCss) {
+        metrics.push('unused CSS pruned');
+      }
       if (repairHtml && book.entities > 0) metrics.push(`${book.entities} ${tr.log_repair}`);
-      if (cleanText && book.cleanups > 0) metrics.push(`${book.cleanups} ${tr.log_cleanup}`);
+      if (cleanText && book.cleanups > 0 && activeCleanCatCount > 0) {
+        const scaledCleanups = Math.max(
+          1,
+          Math.round((book.cleanups * activeCleanCatCount) / 5),
+        );
+        metrics.push(`${scaledCleanups} ${tr.log_cleanup}`);
+      }
 
       const outputName =
         mode === 'convert' && appendFormatSuffix
           ? book.filename.replace(/\.epub$/i, `_${format}.epub`)
           : book.filename;
+      const pctSign = pct >= 0 ? '+' : '';
 
       return {
         prefix: `✓ ${outputName}: `,
-        size: `${orig.toFixed(2)}→${next.toFixed(2)} MB (+${pct.toFixed(1)}%)`,
+        size: `${orig.toFixed(2)}→${next.toFixed(2)} MB (${pctSign}${pct.toFixed(1)}%)`,
         suffix: ` · ${metrics.join(', ')}`,
         kind: 'ok',
       };
@@ -325,10 +356,14 @@ export function EInkShowcaseView({
   const handleCopyConsole = async () => {
     if (consoleLogs.length === 0) return;
     const text = consoleLogs.map((l) => `${l.prefix}${l.size}${l.suffix}`).join('\n');
-    await navigator.clipboard.writeText(text);
-    setConsoleCopied(true);
-    onNotify('Console log copied to clipboard.');
-    window.setTimeout(() => setConsoleCopied(false), 1500);
+    try {
+      await navigator.clipboard.writeText(text);
+      setConsoleCopied(true);
+      onNotify('Console log copied to clipboard.');
+      window.setTimeout(() => setConsoleCopied(false), 1500);
+    } catch {
+      onNotify('Clipboard copy failed — browser denied clipboard access.');
+    }
   };
 
   const inputClass = `w-16 px-2 py-1 text-xs font-mono border tabular-nums ${
@@ -453,7 +488,7 @@ export function EInkShowcaseView({
 
       {/* Interactive E-Ink Desktop Application Frame */}
       <div
-        style={{ fontSize: `${zoom}%` }}
+        style={{ zoom: zoom / 100 }}
         className={`relative border-2 p-5 transition-colors duration-150 font-eink ${
           isLight
             ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
@@ -828,12 +863,16 @@ export function EInkShowcaseView({
                 </div>
               )}
 
-              <div className="pt-2 border-t border-current/25">
+              <div className="pt-2 border-t border-current/25 space-y-1">
                 {renderCheckbox(
                   stripAllAlt,
                   setStripAllAlt,
+                  'Strip all alt attributes (opt-in)',
                   tr.note_standard_cleanup,
                 )}
+                <p className="text-[11px] opacity-75 pl-6 leading-snug">
+                  {tr.note_standard_cleanup}
+                </p>
               </div>
             </div>
 
@@ -962,7 +1001,7 @@ export function EInkShowcaseView({
         {/* Settings Modal inside E-Ink Frame */}
         {showSettingsModal && (
           <div
-            className="absolute inset-0 bg-black/55 flex items-center justify-center p-4 z-10"
+            className="fixed inset-0 bg-black/55 flex items-center justify-center p-4 z-50 overflow-y-auto"
             onClick={(e) => {
               if (e.target === e.currentTarget) setShowSettingsModal(false);
             }}
@@ -971,7 +1010,7 @@ export function EInkShowcaseView({
               role="dialog"
               aria-modal="true"
               aria-labelledby="eink-settings-title"
-              className={`w-full max-w-md border-2 p-5 space-y-4 animate-modal-in ${
+              className={`w-full max-w-md max-h-[90vh] overflow-y-auto border-2 p-5 space-y-4 animate-modal-in ${
                 isLight
                   ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
                   : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'
@@ -1046,6 +1085,11 @@ export function EInkShowcaseView({
                   />
                   <span>{tr.unit_px}</span>
                 </div>
+                {defaultDimError && (
+                  <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                    {defaultDimError}
+                  </p>
+                )}
               </div>
 
               <div className="space-y-2 pt-2.5 border-t border-current">
@@ -1126,9 +1170,8 @@ export function EInkShowcaseView({
                     setMainWidth('800');
                     setMainHeight('1280');
                     setTheme('light');
-                    setLang('en');
                     setAppendFormatSuffix(true);
-                    onNotify('Defaults restored (800 × 1280 px, English, Paper Light).');
+                    onNotify('Defaults restored (800 × 1280 px, Paper Light; language preserved).');
                   }}
                   className="px-3 py-1.5 text-xs font-medium border border-current cursor-pointer ui-press"
                 >
@@ -1136,8 +1179,10 @@ export function EInkShowcaseView({
                 </button>
                 <button
                   type="button"
+                  disabled={defaultDimError !== null}
                   title={tr.tooltip_save_default}
                   onClick={() => {
+                    if (defaultDimError) return;
                     setSavedWidth(defaultWidth);
                     setSavedHeight(defaultHeight);
                     setSavedPresetId(defaultPresetId);
@@ -1147,7 +1192,7 @@ export function EInkShowcaseView({
                     setShowSettingsModal(false);
                     onNotify(`${tr.msg_saved_defaults}: ${defaultWidth} × ${defaultHeight} px`);
                   }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ui-press ${
+                  className={`px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ui-press disabled:opacity-45 disabled:cursor-not-allowed ${
                     isLight
                       ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
                       : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'

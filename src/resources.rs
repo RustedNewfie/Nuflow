@@ -550,11 +550,23 @@ pub(crate) fn optimize_spooled(
                 Some(file) => Box::new(std::fs::File::open(file.path())?),
                 None => Box::new(std::io::Cursor::new(entries[b].1.as_slice())),
             };
+            fn read_chunk_full<R: Read>(r: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
+                let mut total = 0;
+                while total < buf.len() {
+                    match r.read(&mut buf[total..]) {
+                        Ok(0) => break,
+                        Ok(n) => total += n,
+                        Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                        Err(e) => return Err(e),
+                    }
+                }
+                Ok(total)
+            }
             let mut ba = [0u8; 64 * 1024];
             let mut bb = [0u8; 64 * 1024];
             loop {
-                let na_read = ra.read(&mut ba)?;
-                let nb_read = rb.read(&mut bb)?;
+                let na_read = read_chunk_full(&mut ra, &mut ba)?;
+                let nb_read = read_chunk_full(&mut rb, &mut bb)?;
                 if na_read != nb_read || ba[..na_read] != bb[..nb_read] {
                     return Ok(false);
                 }
@@ -686,14 +698,23 @@ pub(crate) fn optimize_spooled(
     // matches the former substring-over-concatenation check for any basename
     // that does not span an entry boundary (basenames contain no newline).
     let mut mentioned_basenames: HashSet<String> = HashSet::new();
-    let candidate_basenames: Vec<(String, String)> = image_paths
-        .iter()
-        .map(|name| {
-            let base = name.rsplit('/').next().unwrap_or(name).to_owned();
-            let encoded = encode_uri(&base);
-            (base, encoded)
-        })
-        .collect();
+    let candidate_basenames: Vec<(String, String)> = if unused {
+        let mut seen = HashSet::new();
+        image_paths
+            .iter()
+            .filter_map(|name| {
+                let base = name.rsplit('/').next().unwrap_or(name);
+                if seen.insert(base) {
+                    let encoded = encode_uri(base);
+                    Some((base.to_owned(), encoded))
+                } else {
+                    None
+                }
+            })
+            .collect()
+    } else {
+        Vec::new()
+    };
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_text(name) || is_opf_file(name) {
             continue;
@@ -705,12 +726,14 @@ pub(crate) fn optimize_spooled(
                 strip_comments(text)
             };
             referenced.extend(collect_refs(name, &clean));
-            for (basename, encoded_basename) in &candidate_basenames {
-                if !mentioned_basenames.contains(basename.as_str())
-                    && (clean.contains(basename.as_str())
-                        || clean.contains(encoded_basename.as_str()))
-                {
-                    mentioned_basenames.insert(basename.clone());
+            if unused && mentioned_basenames.len() < candidate_basenames.len() {
+                for (basename, encoded_basename) in &candidate_basenames {
+                    if !mentioned_basenames.contains(basename.as_str())
+                        && (clean.contains(basename.as_str())
+                            || clean.contains(encoded_basename.as_str()))
+                    {
+                        mentioned_basenames.insert(basename.clone());
+                    }
                 }
             }
         } else {
@@ -748,43 +771,85 @@ pub(crate) fn optimize_spooled(
     Ok((dup_count, unused_count))
 }
 
+/// Find the byte index immediately after the closing `>` of an XML tag starting at `start`,
+/// respecting single- and double-quoted attribute values so `title="a > b"` does not truncate.
+fn find_xml_tag_end(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut i = start;
+    let mut quote: Option<u8> = None;
+    while i < bytes.len() {
+        let b = bytes[i];
+        match quote {
+            Some(q) => {
+                if b == q {
+                    quote = None;
+                }
+            }
+            None => match b {
+                b'"' | b'\'' => quote = Some(b),
+                b'>' => return Some(i + 1),
+                _ => {}
+            },
+        }
+        i += 1;
+    }
+    None
+}
+
 /// Remove `<item>` manifest entries from all `.opf` files whose resolved `href` is in `removed_paths`.
 pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) -> Result<()> {
     if removed_paths.is_empty() {
         return Ok(());
     }
-    let tag = opf_item_tag_regex();
     let href = href_attr_regex();
     for (name, bytes, dir) in entries.iter_mut() {
         if *dir || !is_opf_file(name) {
             continue;
         }
         let updated = {
-            let text = String::from_utf8_lossy(bytes);
-            let comments = comment_ranges(&text);
+            let text = std::str::from_utf8(bytes)
+                .map_err(|_| anyhow::anyhow!("Invalid UTF-8 in OPF manifest {name}"))?;
+            let comments = comment_ranges(text);
+            let lower = text.to_ascii_lowercase();
+            let lb = lower.as_bytes();
+            let mut out = String::with_capacity(text.len());
+            let mut last = 0usize;
+            let mut pos = 0usize;
             let mut changed = false;
-            let out = tag
-                .replace_all(&text, |c: &Captures| {
-                    let Some(m) = c.get(0) else {
-                        return String::new();
-                    };
-                    let item = m.as_str();
-                    if in_comment(m.start(), &comments) {
-                        return item.to_owned();
-                    }
-                    let drop = extract_decoded_attr_from_tag(item, b"href")
-                        .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
-                        .and_then(|h| resolve(name, &h))
-                        .is_some_and(|p| removed_paths.contains(&p));
-                    if drop {
-                        changed = true;
-                        String::new()
-                    } else {
-                        item.to_owned()
-                    }
-                })
-                .into_owned();
-            changed.then_some(out)
+            while pos < lb.len() {
+                let Some(rel) = lower[pos..].find("<item") else {
+                    break;
+                };
+                let start = pos + rel;
+                let after = start + 5;
+                let boundary_ok = lb.get(after).is_some_and(|b| {
+                    b.is_ascii_whitespace() || *b == b'/' || *b == b'>'
+                });
+                if !boundary_ok || in_comment(start, &comments) {
+                    pos = after;
+                    continue;
+                }
+                let Some(end) = find_xml_tag_end(text, after) else {
+                    break;
+                };
+                let item = &text[start..end];
+                let drop = extract_decoded_attr_from_tag(item, b"href")
+                    .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
+                    .and_then(|h| resolve(name, &h))
+                    .is_some_and(|p| removed_paths.contains(&p));
+                if drop {
+                    out.push_str(&text[last..start]);
+                    last = end;
+                    changed = true;
+                }
+                pos = end;
+            }
+            if changed {
+                out.push_str(&text[last..]);
+                Some(out)
+            } else {
+                None
+            }
         };
         if let Some(out) = updated {
             *bytes = out.into_bytes();

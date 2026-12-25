@@ -884,3 +884,73 @@ fn process_handles_multibyte_text_comment_encoding_and_rejects_odd_utf16() {
         "{err:#}"
     );
 }
+
+#[test]
+fn process_rejects_bom_xml_encoding_mismatch_and_honors_precancel() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // UTF-16 LE BOM paired with declared UTF-8 must be rejected.
+    let mut utf16_decl_utf8 = vec![0xFF, 0xFE];
+    for unit in "<?xml version=\"1.0\" encoding=\"UTF-8\"?><html/>".encode_utf16() {
+        utf16_decl_utf8.extend_from_slice(&unit.to_le_bytes());
+    }
+    let bad_utf16 = tmp.path().join("bom_utf8_mismatch.epub");
+    write_custom_epub(
+        &bad_utf16,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            ("OEBPS/ch1.xhtml", &utf16_decl_utf8),
+        ],
+    );
+    let err1 = process(&bad_utf16, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err1),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+        "{err1:#}"
+    );
+
+    // UTF-8 bytes paired with declared UTF-16 must also be rejected.
+    let bad_utf8 = tmp.path().join("utf8_decl_utf16_mismatch.epub");
+    write_custom_epub(
+        &bad_utf8,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<?xml version="1.0" encoding="UTF-16"?><html/>"#,
+            ),
+        ],
+    );
+    let err2 = process(&bad_utf8, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err2),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+        "{err2:#}"
+    );
+
+    // Cancelled token must stop before writing output.
+    let ok_epub = tmp.path().join("ok_cancel.epub");
+    build_synthetic_epub(&ok_epub);
+    let cancel = nuflow_epub_optimizer::types::CancelToken::new();
+    cancel.cancel();
+    let err3 = nuflow_epub_optimizer::pipeline::process_cancellable(
+        &ok_epub,
+        Settings::default(),
+        &out_dir,
+        &cancel,
+    )
+    .unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err3),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::Cancelled),
+        "{err3:#}"
+    );
+}

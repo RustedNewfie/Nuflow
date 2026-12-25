@@ -336,3 +336,33 @@ fn clean_img_alt_decodes_full_percent_encoded_filenames_safely() {
     assert!(!out.contains(r#"alt="zażółć gęślą""#), "{out}");
     assert!(!out.contains(r#"alt="photo name.png""#), "{out}");
 }
+
+#[test]
+fn html_cleanup_handles_backticks_urls_and_consecutive_entities() {
+    // Backtick inside <style> must not swallow closing </style>, and unclosed backtick
+    // inside <script> must fall back so trailing <img> is still cleaned.
+    let input = concat!(
+        r#"<style>/* ` */ .a { color: #000; }</style>"#,
+        r#"<img src="a.webp" alt="a.webp"/>"#,
+        r#"<script>const s = `unclosed</script>"#,
+        r#"<img src="b.webp" alt="b.webp"/>"#,
+    );
+    let (stripped, removed) = strip_img_alt(input);
+    assert_eq!(removed, 2, "{stripped}");
+    assert!(!stripped.contains(r#"alt="a.webp""#));
+    assert!(!stripped.contains(r#"alt="b.webp""#));
+
+    // URL query parameters must stay untouched while consecutive entities both repair.
+    let settings = nuflow_epub_optimizer::types::Settings {
+        repair: true,
+        clean: false,
+        ..Default::default()
+    };
+    let (repaired, details) = nuflow_epub_optimizer::transform_html(
+        r#"<p>https://example.com/?a=1&lt=2&amp=3 and &amp&amp end</p>"#,
+        settings,
+    );
+    assert!(repaired.contains("https://example.com/?a=1&lt=2&amp=3"), "{repaired}");
+    assert!(repaired.contains("and &amp;&amp; end"), "{repaired}");
+    assert_eq!(details.get("HTML: missing entity semicolon"), Some(&2));
+}

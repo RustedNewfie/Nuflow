@@ -37,7 +37,18 @@ struct DoneGuard {
 
 impl Drop for DoneGuard {
     fn drop(&mut self) {
-        let _ = self.tx.send(WorkerEvent::Done);
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+        loop {
+            match self.tx.try_send(WorkerEvent::Done) {
+                Ok(()) | Err(mpsc::TrySendError::Disconnected(_)) => return,
+                Err(mpsc::TrySendError::Full(_)) => {
+                    if std::time::Instant::now() >= deadline {
+                        return;
+                    }
+                    thread::sleep(std::time::Duration::from_millis(10));
+                }
+            }
+        }
     }
 }
 
@@ -123,8 +134,8 @@ pub fn spawn_batch_worker_cancellable(
                 Ok(Ok((display_path, new_bytes, stats))) => {
                     success_count += 1;
                     if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
-                        total_orig_bytes += a;
-                        total_new_bytes += b;
+                        total_orig_bytes = total_orig_bytes.saturating_add(a);
+                        total_new_bytes = total_new_bytes.saturating_add(b);
                     }
                     for line in format_compact_log_lines_localized(
                         &display_path,

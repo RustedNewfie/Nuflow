@@ -449,7 +449,8 @@ fn detect_windows_language() -> Option<Language> {
     let written =
         unsafe { GetUserDefaultLocaleName(locale_buf.as_mut_ptr(), LOCALE_NAME_MAX_LENGTH as i32) };
     if written > 0 {
-        let name = decode_utf16_nul_terminated(&locale_buf[..written as usize]);
+        let len = (written as usize).min(LOCALE_NAME_MAX_LENGTH);
+        let name = decode_utf16_nul_terminated(&locale_buf[..len]);
         return parse_windows_locale_name(&name);
     }
     None
@@ -458,7 +459,7 @@ fn detect_windows_language() -> Option<Language> {
 pub fn detect_system_language() -> Language {
     #[cfg(target_os = "macos")]
     {
-        if let Ok(out) = std::process::Command::new("defaults")
+        if let Ok(out) = std::process::Command::new("/usr/bin/defaults")
             .args(["read", "-g", "AppleLanguages"])
             .output()
         {
@@ -470,7 +471,7 @@ pub fn detect_system_language() -> Language {
                 }
             }
         }
-        if let Ok(out) = std::process::Command::new("defaults")
+        if let Ok(out) = std::process::Command::new("/usr/bin/defaults")
             .args(["read", "-g", "AppleLocale"])
             .output()
         {

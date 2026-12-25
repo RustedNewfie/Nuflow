@@ -107,7 +107,7 @@ fn check_entry_limits(
 }
 
 /// NF-01 declared-size pre-check from the central directory, before reading.
-fn check_declared_limits(
+pub(crate) fn check_declared_limits(
     name: &str,
     declared: u64,
     compressed_size: u64,
@@ -187,6 +187,51 @@ fn is_stored_media(name: &str) -> bool {
     )
 }
 
+/// Compute the output EPUB filename for a given input path and settings.
+pub(crate) fn output_filename(path: &Path, settings: Settings) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "book".into());
+    if settings.append_format_suffix {
+        format!("{stem}_{}.epub", settings.format.output_suffix())
+    } else {
+        format!("{stem}.epub")
+    }
+}
+
+/// Copy at most `max_bytes` from `reader` into `writer`, checking `cancel` on every chunk.
+fn copy_bounded_cancellable<R: Read, W: Write>(
+    reader: &mut R,
+    writer: &mut W,
+    name: &str,
+    max_bytes: u64,
+    cancel: &CancelToken,
+) -> Result<u64> {
+    let mut buf = [0u8; 64 * 1024];
+    let mut copied = 0u64;
+    loop {
+        cancel.check()?;
+        let remaining = max_bytes.saturating_sub(copied);
+        if remaining == 0 {
+            break;
+        }
+        let to_read = buf.len().min(remaining as usize);
+        match reader.read(&mut buf[..to_read]) {
+            Ok(0) => break,
+            Ok(n) => {
+                writer
+                    .write_all(&buf[..n])
+                    .with_context(|| format!("Reading ZIP entry {name}"))?;
+                copied = copied.saturating_add(n as u64);
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e).with_context(|| format!("Reading ZIP entry {name}")),
+        }
+    }
+    Ok(copied)
+}
+
 pub fn process(path: &Path, settings: Settings, output_dir: &Path) -> Result<(PathBuf, Stats)> {
     process_cancellable(path, settings, output_dir, &CancelToken::new())
 }
@@ -199,15 +244,7 @@ pub fn process_cancellable(
 ) -> Result<(PathBuf, Stats)> {
     settings.validate()?;
     cancel.check()?;
-    let stem = path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "book".into());
-    let output_name = if settings.append_format_suffix {
-        format!("{stem}_{}.epub", settings.format.output_suffix())
-    } else {
-        format!("{stem}.epub")
-    };
+    let output_name = output_filename(path, settings);
     let output = output_dir.join(&output_name);
     let canon_input = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
     let canon_out_dir =
@@ -271,7 +308,7 @@ pub fn process_cancellable(
     let mut total_bytes = 0u64;
     let mut declared_total = 0u64;
     for i in 0..archive.len() {
-        let f = archive.by_index(i)?;
+        let mut f = archive.by_index(i)?;
         let name = f.name()?.into_owned();
         if name.len() > MAX_ENTRY_NAME_BYTES
             || is_unsafe_zip_entry_path(&name)
@@ -290,40 +327,72 @@ pub fn process_cancellable(
         if !dir {
             check_declared_limits(&name, declared, compressed_size, &mut declared_total)?;
         }
+        let cap = MAX_ZIP_ENTRY_BYTES.saturating_add(1);
         let bytes = if dir {
             Vec::new()
-        } else if declared > SPOOL_THRESHOLD_BYTES && is_spoolable(&name) {
-            let mut tmp = tempfile::Builder::new()
-                .prefix(".nuflow-spool-")
-                .tempfile()
-                .map_err(|e| {
+        } else if is_spoolable(&name) {
+            // Do not trust central-directory `declared` size: probe up to SPOOL_THRESHOLD_BYTES + 1
+            // and spill to a temp file as soon as actual decompressed bytes exceed the threshold.
+            let probe_cap = SPOOL_THRESHOLD_BYTES.saturating_add(1).min(cap);
+            let mut prefix = Vec::new();
+            let prefix_len = copy_bounded_cancellable(&mut f, &mut prefix, &name, probe_cap, cancel)?;
+            if prefix_len > SPOOL_THRESHOLD_BYTES {
+                let mut tmp = tempfile::Builder::new()
+                    .prefix(".nuflow-spool-")
+                    .tempfile()
+                    .map_err(|e| {
+                        anyhow::Error::new(NuflowError::new(
+                            ErrorCode::Io,
+                            format!("Creating spool file for {name}: {e}"),
+                        ))
+                    })?;
+                tmp.write_all(&prefix).map_err(|e| {
                     anyhow::Error::new(NuflowError::new(
                         ErrorCode::Io,
-                        format!("Creating spool file for {name}: {e}"),
+                        format!("Writing spool file for {name}: {e}"),
                     ))
                 })?;
-            let copied =
-                std::io::copy(&mut f.take(MAX_ZIP_ENTRY_BYTES.saturating_add(1)), &mut tmp)
-                    .with_context(|| format!("Reading ZIP entry {name}"))?;
+                let rest = copy_bounded_cancellable(
+                    &mut f,
+                    &mut tmp,
+                    &name,
+                    cap.saturating_sub(prefix_len),
+                    cancel,
+                )?;
+                let copied = prefix_len.saturating_add(rest);
+                check_entry_limits(
+                    &name,
+                    copied,
+                    compressed_size,
+                    MAX_ZIP_ENTRY_BYTES,
+                    &mut total_bytes,
+                    MAX_TOTAL_ARCHIVE_BYTES,
+                )?;
+                spool.insert(name.clone(), tmp);
+                Vec::new()
+            } else {
+                check_entry_limits(
+                    &name,
+                    prefix_len,
+                    compressed_size,
+                    MAX_ZIP_ENTRY_BYTES,
+                    &mut total_bytes,
+                    MAX_TOTAL_ARCHIVE_BYTES,
+                )?;
+                prefix
+            }
+        } else {
+            let mut buf = Vec::new();
+            let entry_len = copy_bounded_cancellable(&mut f, &mut buf, &name, cap, cancel)?;
             check_entry_limits(
                 &name,
-                copied,
+                entry_len,
                 compressed_size,
                 MAX_ZIP_ENTRY_BYTES,
                 &mut total_bytes,
                 MAX_TOTAL_ARCHIVE_BYTES,
             )?;
-            spool.insert(name.clone(), tmp);
-            Vec::new()
-        } else {
-            read_zip_entry_bounded(
-                f,
-                &name,
-                compressed_size,
-                MAX_ZIP_ENTRY_BYTES,
-                &mut total_bytes,
-                MAX_TOTAL_ARCHIVE_BYTES,
-            )?
+            buf
         };
         entries.push((name, bytes, dir));
     }
@@ -349,6 +418,7 @@ pub fn process_cancellable(
     )?;
 
     // Rewrite original image names to their new paths across all supported resources.
+    cancel.check()?;
     if !refs.is_empty() {
         for (name, bytes, dir) in &mut entries {
             if !*dir && crate::resources::is_text(name) {
@@ -361,6 +431,7 @@ pub fn process_cancellable(
 
     // Alt cleanup (NF-04): meaningful alt preserved by default; empty/filename-like
     // removed, or all alt when the opt-in strip setting is on.
+    cancel.check()?;
     for (name, bytes, dir) in &mut entries {
         if *dir || !html_cleanup::is_html_file(name) {
             continue;
@@ -374,6 +445,7 @@ pub fn process_cancellable(
         }
     }
 
+    cancel.check()?;
     let (duplicates, unused) = crate::resources::optimize_spooled(
         &mut entries,
         settings.format,
@@ -384,6 +456,7 @@ pub fn process_cancellable(
     stats.duplicates = duplicates;
     stats.unused = unused;
 
+    cancel.check()?;
     if settings.repair || settings.clean {
         for (name, bytes, dir) in &mut entries {
             if *dir || !html_cleanup::is_html_file(name) {
@@ -404,20 +477,24 @@ pub fn process_cancellable(
         }
     }
 
+    cancel.check()?;
     if settings.remove_fonts {
         stats.fonts_removed = css_cleanup::remove_embedded_fonts(&mut entries)?;
     }
 
+    cancel.check()?;
     if settings.drop_layout {
         stats.layout_rules_removed = css_cleanup::drop_unsupported_layout(&mut entries);
     }
 
+    cancel.check()?;
     if settings.remove_unused_css {
         let css_stats = css_cleanup::remove_unused_css(&mut entries)?;
         stats.unused_css_rules_removed = css_stats.rules_removed;
         stats.unused_stylesheets_removed = css_stats.stylesheets_removed;
     }
 
+    cancel.check()?;
     crate::resources::reconcile_manifest(&mut entries, settings.format)?;
 
     let tmp = tempfile::Builder::new()
@@ -555,7 +632,8 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     let unsupported = |detail: String| {
         anyhow::Error::new(NuflowError::new(ErrorCode::UnsupportedEncoding, detail))
     };
-    let text = if bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]) {
+    let is_utf16 = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
+    let text = if is_utf16 {
         let little = bytes[0] == 0xFF;
         let payload = &bytes[2..];
         if payload.len() % 2 != 0 {
@@ -580,16 +658,19 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
         String::from_utf8(bytes.to_vec())
             .map_err(|_| unsupported(format!("Text entry is not UTF-8 or UTF-16: {name}")))?
     };
-    // Reject declared encodings we did not actually decode as (<?xml ... ?> only).
+    // Reject declared encodings we did not actually decode as (<?xml ... ?> only),
+    // including BOM vs. declared-encoding mismatches.
     if let Some((_, _, declared)) = xml_decl_encoding_span(&text) {
-        if !declared.is_empty()
-            && declared != "utf-8"
-            && declared != "utf8"
-            && !declared.starts_with("utf-16")
-        {
-            return Err(unsupported(format!(
-                "Unsupported declared encoding '{declared}' in {name}"
-            )));
+        if !declared.is_empty() {
+            let unsupported_name =
+                declared != "utf-8" && declared != "utf8" && !declared.starts_with("utf-16");
+            let bom_mismatch = (is_utf16 && (declared == "utf-8" || declared == "utf8"))
+                || (!is_utf16 && declared.starts_with("utf-16"));
+            if unsupported_name || bom_mismatch {
+                return Err(unsupported(format!(
+                    "Unsupported declared encoding '{declared}' in {name}"
+                )));
+            }
         }
     }
     Ok(text)

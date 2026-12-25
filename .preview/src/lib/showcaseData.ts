@@ -18,7 +18,7 @@ export const EINK_PRESETS: readonly EInkPreset[] = [
     id: 'cp_480x800',
     width: 480,
     height: 800,
-    label: '480 × 800 · CrossPoint ESP32 · 3.97"–4.3" (8)',
+    label: '480 × 800 · 3.97"–4.3" (8)',
     members: [
       'Xteink X4',
       'Xteink X4 Pro / Classic',
@@ -34,14 +34,14 @@ export const EINK_PRESETS: readonly EInkPreset[] = [
     id: 'cp_528x792',
     width: 528,
     height: 792,
-    label: '528 × 792 · CrossPoint ESP32 · Xteink X3 (3.7")',
+    label: '528 × 792 · Xteink X3 (3.7")',
     members: ['Xteink X3 (3.7", 259 PPI)'],
   },
   {
     id: 'cp_552x768',
     width: 552,
     height: 768,
-    label: '552 × 768 · CrossPoint ESP32 · EEGO Read A4 (3.98")',
+    label: '552 × 768 · EEGO Read A4 (3.98")',
     members: ['EEGO Read A4', 'EEGO Read A4 Lite'],
   },
   {
@@ -64,7 +64,7 @@ export const EINK_PRESETS: readonly EInkPreset[] = [
     id: 'cp_684x1216',
     width: 684,
     height: 1216,
-    label: '684 × 1216 · CrossPoint ESP32 · Metalio 4 Plus (4.7")',
+    label: '684 × 1216 · Metalio 4 Plus (4.7")',
     members: ['Metalio E-Ink 4 Plus (4.7", 297 PPI)'],
   },
   {

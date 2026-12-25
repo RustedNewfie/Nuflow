@@ -616,3 +616,35 @@ fn detect_traits_uses_structured_chunks_and_skips_jpeg_fill_and_standalone_marke
     jpg_sos.extend_from_slice(&[0xFF, 0xD9]);
     assert!(!detect_image_traits("sos.jpg", &jpg_sos).icc_profile);
 }
+
+#[test]
+fn imaging_handles_cyclic_tiff_multi_sof_jpeg_and_nan_webp_quality() {
+    // Cyclic TIFF where IFD0 points back to IFD0 must terminate with multi_page == false.
+    let mut cyclic = vec![0u8; 32];
+    cyclic[0..4].copy_from_slice(b"II*\0");
+    cyclic[4..8].copy_from_slice(&8u32.to_le_bytes()); // IFD0 = 8
+    cyclic[8..10].copy_from_slice(&0u16.to_le_bytes()); // 0 entries
+    cyclic[10..14].copy_from_slice(&8u32.to_le_bytes()); // next IFD = 8 (self-loop)
+    let tt = detect_image_traits("loop.tif", &cyclic);
+    assert!(!tt.multi_page);
+
+    // JPEG with SOF3 (lossless) 12-bit CMYK followed by an 8-bit RGB SOF0 must preserve both flags.
+    let jpg = vec![
+        0xFF, 0xD8,
+        0xFF, 0xC3, 0x00, 0x08, 12, 0, 1, 0, 1, 4,
+        0xFF, 0xC0, 0x00, 0x08, 8, 0, 1, 0, 1, 3,
+        0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9,
+    ];
+    let jt = detect_image_traits("lossless.jpg", &jpg);
+    assert!(jt.high_bit_depth && jt.cmyk);
+
+    // Non-finite lossy WebP quality must return an error rather than encoding garbage.
+    let img = DynamicImage::ImageRgb8(RgbImage::from_pixel(4, 4, Rgb([100, 120, 140])));
+    let bad = Settings {
+        format: OutputFormat::Webp,
+        lossless: false,
+        quality: f32::NAN,
+        ..Default::default()
+    };
+    assert!(encode_image(&img, bad).is_err());
+}
