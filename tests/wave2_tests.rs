@@ -313,7 +313,10 @@ fn nf14_settings_validation_and_categories() {
 #[test]
 fn nf11_accessibility_guards_in_source() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let queue = std::fs::read_to_string(root.join("src/app/queue.rs")).unwrap();
+    // Windows checkouts may use CRLF; normalize before literal matching.
+    let queue = std::fs::read_to_string(root.join("src/app/queue.rs"))
+        .unwrap()
+        .replace("\r\n", "\n");
     assert!(queue.contains("vec2(24.0, 24.0)"));
     assert!(queue.contains("widget_info"));
     assert!(queue.contains(
