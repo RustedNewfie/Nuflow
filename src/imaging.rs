@@ -241,9 +241,10 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
         }
         DynamicImage::ImageRgb8(mut rgb) => {
             for pixel in rgb.pixels_mut() {
-                let y =
-                    (0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32)
-                        .round() as u8;
+                let y = (0.2126 * pixel[0] as f32
+                    + 0.7152 * pixel[1] as f32
+                    + 0.0722 * pixel[2] as f32)
+                    .round() as u8;
                 let level = quantize_luma(y);
                 pixel[0] = level;
                 pixel[1] = level;
@@ -254,9 +255,10 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
         other => {
             let mut rgba = other.to_rgba8();
             for pixel in rgba.pixels_mut() {
-                let y =
-                    (0.2126 * pixel[0] as f32 + 0.7152 * pixel[1] as f32 + 0.0722 * pixel[2] as f32)
-                        .round() as u8;
+                let y = (0.2126 * pixel[0] as f32
+                    + 0.7152 * pixel[1] as f32
+                    + 0.0722 * pixel[2] as f32)
+                    .round() as u8;
                 let level = quantize_luma(y);
                 pixel[0] = level;
                 pixel[1] = level;
@@ -650,12 +652,14 @@ pub(crate) fn convert_entries_spooled(
                             format!("Creating spooled output for {}: {e}", job.target),
                         ))
                     })?;
-                tmp.write_all(&encoded).and_then(|_| tmp.flush()).map_err(|e| {
-                    anyhow::Error::new(NuflowError::new(
-                        ErrorCode::Io,
-                        format!("Writing spooled output for {}: {e}", job.target),
-                    ))
-                })?;
+                tmp.write_all(&encoded)
+                    .and_then(|_| tmp.flush())
+                    .map_err(|e| {
+                        anyhow::Error::new(NuflowError::new(
+                            ErrorCode::Io,
+                            format!("Writing spooled output for {}: {e}", job.target),
+                        ))
+                    })?;
                 ConvertedPayload::Spooled(tmp.into_temp_path())
             } else {
                 ConvertedPayload::Ram(encoded)

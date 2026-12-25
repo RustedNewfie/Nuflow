@@ -1009,7 +1009,10 @@ fn process_round4_missing_output_dir_bad_utf16_alias_and_duplicate_dir() {
         zip.start_file("OEBPS/package.opf", opts).unwrap();
         zip.write_all(br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#).unwrap();
+        zip.write_all(
+            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+        )
+        .unwrap();
         zip.add_directory("OEBPS/assets/", opts).unwrap();
         zip.add_directory("OEBPS/ASSETS/", opts).unwrap();
         zip.finish().unwrap();

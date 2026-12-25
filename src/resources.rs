@@ -972,8 +972,12 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             if in_comment(m.start(), &comments) {
                 continue;
             }
-            if let Some(id_val) = extract_decoded_attr_from_tag(m.as_str(), b"content")
-                .or_else(|| content_attr_regex().captures(m.as_str()).map(|c| c[1].to_owned()))
+            if let Some(id_val) =
+                extract_decoded_attr_from_tag(m.as_str(), b"content").or_else(|| {
+                    content_attr_regex()
+                        .captures(m.as_str())
+                        .map(|c| c[1].to_owned())
+                })
             {
                 preferred_ids.insert(id_val);
             }

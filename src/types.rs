@@ -856,7 +856,10 @@ pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
         return AppPrefs::default();
     };
     let mut buf = Vec::new();
-    if file.take(MAX_PREFS_BYTES + 1).read_to_end(&mut buf).is_err()
+    if file
+        .take(MAX_PREFS_BYTES + 1)
+        .read_to_end(&mut buf)
+        .is_err()
         || buf.len() as u64 > MAX_PREFS_BYTES
     {
         return AppPrefs::default();

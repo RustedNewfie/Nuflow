@@ -545,7 +545,7 @@ fn synthetic_rgb_tiff(bits_per_sample: [u16; 3]) -> Vec<u8> {
     b[0..4].copy_from_slice(b"II*\0");
     b[4..8].copy_from_slice(&8u32.to_le_bytes()); // IFD0 at 8
     b[8..10].copy_from_slice(&1u16.to_le_bytes()); // 1 IFD entry
-    // tag 258 (BitsPerSample), type 3 (SHORT), count 3, value offset = 64
+                                                   // tag 258 (BitsPerSample), type 3 (SHORT), count 3, value offset = 64
     b[10..12].copy_from_slice(&258u16.to_le_bytes());
     b[12..14].copy_from_slice(&3u16.to_le_bytes());
     b[14..18].copy_from_slice(&3u32.to_le_bytes());
@@ -563,11 +563,17 @@ fn synthetic_rgb_tiff(bits_per_sample: [u16; 3]) -> Vec<u8> {
 fn detect_tiff_rgb_bits_per_sample_follows_offset_not_inline_u16() {
     let rgb8 = synthetic_rgb_tiff([8, 8, 8]);
     let traits8 = detect_image_traits("rgb8.tif", &rgb8);
-    assert!(!traits8.high_bit_depth, "8-bit RGB TIFF must not be flagged >8-bit");
+    assert!(
+        !traits8.high_bit_depth,
+        "8-bit RGB TIFF must not be flagged >8-bit"
+    );
 
     let rgb16 = synthetic_rgb_tiff([16, 16, 16]);
     let traits16 = detect_image_traits("rgb16.tif", &rgb16);
-    assert!(traits16.high_bit_depth, "16-bit RGB TIFF must be flagged >8-bit");
+    assert!(
+        traits16.high_bit_depth,
+        "16-bit RGB TIFF must be flagged >8-bit"
+    );
 }
 
 #[test]
@@ -581,7 +587,10 @@ fn detect_traits_uses_structured_chunks_and_skips_jpeg_fill_and_standalone_marke
     webp.extend_from_slice(&(vp8_payload.len() as u32).to_le_bytes());
     webp.extend_from_slice(vp8_payload);
     let wt = detect_image_traits("fake.webp", &webp);
-    assert!(!wt.animated && !wt.icc_profile, "VP8 payload must not trigger WebP traits");
+    assert!(
+        !wt.animated && !wt.icc_profile,
+        "VP8 payload must not trigger WebP traits"
+    );
 
     // PNG with IDAT chunk containing literal "iCCP" bytes.
     let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
@@ -597,7 +606,10 @@ fn detect_traits_uses_structured_chunks_and_skips_jpeg_fill_and_standalone_marke
     png.extend_from_slice(idat);
     png.extend_from_slice(&crc32_ieee(idat).to_be_bytes());
     let pt = detect_image_traits("fake.png", &png);
-    assert!(!pt.high_bit_depth && !pt.icc_profile, "IDAT payload must not trigger iCCP");
+    assert!(
+        !pt.high_bit_depth && !pt.icc_profile,
+        "IDAT payload must not trigger iCCP"
+    );
 
     // JPEG with fill bytes (0xFF), standalone TEM (0x01), APP2 ICC_PROFILE,
     // and SOF0 CMYK (4 components).
@@ -630,10 +642,8 @@ fn imaging_handles_cyclic_tiff_multi_sof_jpeg_and_nan_webp_quality() {
 
     // JPEG with SOF3 (lossless) 12-bit CMYK followed by an 8-bit RGB SOF0 must preserve both flags.
     let jpg = vec![
-        0xFF, 0xD8,
-        0xFF, 0xC3, 0x00, 0x08, 12, 0, 1, 0, 1, 4,
-        0xFF, 0xC0, 0x00, 0x08, 8, 0, 1, 0, 1, 3,
-        0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9,
+        0xFF, 0xD8, 0xFF, 0xC3, 0x00, 0x08, 12, 0, 1, 0, 1, 4, 0xFF, 0xC0, 0x00, 0x08, 8, 0, 1, 0,
+        1, 3, 0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9,
     ];
     let jt = detect_image_traits("lossless.jpg", &jpg);
     assert!(jt.high_bit_depth && jt.cmyk);

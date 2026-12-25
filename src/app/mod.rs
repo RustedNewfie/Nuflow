@@ -304,12 +304,11 @@ impl App {
             DEFAULT_APP_ICON_BYTES,
         ));
 
-        #[cfg_attr(not(target_os = "macos"), allow(unused_mut))]
-        let mut app = Self {
-            icons: Some(AppIcons::load(&cc.egui_ctx)),
-            app_icon_texture,
-            ..Self::default()
-        };
+        // App implements Drop, so struct-update syntax cannot move out of
+        // Self::default(); assign the overridden fields instead.
+        let mut app = Self::default();
+        app.icons = Some(AppIcons::load(&cc.egui_ctx));
+        app.app_icon_texture = app_icon_texture;
         cc.egui_ctx.set_visuals(eink_visuals(app.theme));
         apply_app_icon(&cc.egui_ctx);
         #[cfg(target_os = "macos")]

@@ -5,6 +5,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.10.7] - Unreleased
 
 ### Fixed
+- **CI repair (2026-12-25):** regenerated `Cargo.lock` against current `Cargo.toml` (restores `proptest`/`rayon`, drops stale wgpu/ravif graph), applied `cargo fmt`, fixed `App::new` move-out-of-`Drop` struct-update (E0509) by assigning overridden fields, and removed unused `bail` import.
 - **Round 3 audit hardening (`R3-01`–`R3-25`):**
   - **Resources & OPF safety (`R3-01`, `R3-13`, `R3-18`, `src/resources.rs`):** added `read_chunk_full()` retrying short reads and `Interrupted` inside `content_equal()`; gated `candidate_basenames` building/scanning on `unused`, deduplicated basenames via `HashSet`, and short-circuited when all candidates are seen; replaced regex `<item ...>` scanning in `remove_opf_items()` with quote-aware `find_xml_tag_end()` (handles `title="a > b"`) and strict UTF-8 error propagation.
   - **Pipeline streaming, cancellation & encoding (`R3-02`, `R3-06`, `R3-15`, `R3-23`, `src/pipeline/mod.rs`):** added `copy_bounded_cancellable()` (64 KiB chunks, `cancel.check()?`, `max_bytes` cap) probing `is_spoolable` entries up to `SPOOL_THRESHOLD_BYTES + 1` regardless of declared size before spilling to `NamedTempFile`; added `cancel.check()?` before every pass; rejected BOM vs. `<?xml encoding="..."?>` mismatch with `ErrorCode::UnsupportedEncoding`; extracted `pub(crate) output_filename()` and made `check_declared_limits` `pub(crate)`.
