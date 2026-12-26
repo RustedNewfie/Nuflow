@@ -186,6 +186,7 @@ fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option
                         .key
                         .local_name()
                         .as_ref()
+                        .as_bytes()
                         .eq_ignore_ascii_case(attr_local)
                     {
                         return opf_attr_value(&attr);
@@ -204,10 +205,10 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
     let mut depth = 0usize;
     loop {
         match reader.read_event().ok()? {
-            Event::Start(e) if e.local_name().as_ref() == b"manifest" => {
+            Event::Start(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
                 depth += 1;
             }
-            Event::End(e) if e.local_name().as_ref() == b"manifest" => {
+            Event::End(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
                 depth = depth.saturating_sub(1);
                 if depth == 0 {
                     let end_pos = reader.buffer_position() as usize;
@@ -645,12 +646,12 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
     let mut out = Vec::new();
     while let Ok(ev) = reader.read_event() {
         match ev {
-            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref() == b"item" => {
+            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref().as_bytes() == b"item" => {
                 let mut href = None;
                 let mut id = None;
                 let mut properties = String::new();
                 for attr in e.attributes().flatten() {
-                    match attr.key.local_name().as_ref() {
+                    match attr.key.local_name().as_ref().as_bytes() {
                         b"href" => href = opf_attr_value(&attr),
                         b"id" => id = opf_attr_value(&attr),
                         b"properties" => {

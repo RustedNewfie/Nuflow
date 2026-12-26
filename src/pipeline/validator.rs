@@ -220,7 +220,7 @@ pub(crate) fn for_each_css_ref_span(css: &str, mut on_ref: impl FnMut(usize, usi
 fn attr_value_lossy(attr: &quick_xml::events::attributes::Attribute<'_>) -> String {
     attr.normalized_value(XmlVersion::Implicit1_0)
         .map(|v| v.into_owned())
-        .unwrap_or_else(|_| String::from_utf8_lossy(attr.value.as_ref()).into_owned())
+        .unwrap_or_else(|_| String::from_utf8_lossy(attr.value.as_ref().as_bytes()).into_owned())
 }
 
 fn collect_tag_refs(
@@ -229,12 +229,17 @@ fn collect_tag_refs(
     e: &BytesStart<'_>,
     refs: &mut Vec<(String, String)>,
 ) -> Result<()> {
-    let tag_local = e.local_name().as_ref().to_ascii_lowercase();
+    let tag_local = e.local_name().as_ref().as_bytes().to_ascii_lowercase();
     let mut style_attr = None;
 
     for attr_res in e.attributes() {
         let attr = attr_res.with_context(|| format!("Malformed XML attribute in {doc_name}"))?;
-        let key_local = attr.key.local_name().as_ref().to_ascii_lowercase();
+        let key_local = attr
+            .key
+            .local_name()
+            .as_ref()
+            .as_bytes()
+            .to_ascii_lowercase();
         let val = attr_value_lossy(&attr);
 
         match kind {
@@ -329,10 +334,10 @@ fn handle_open_tag(
     if !*saw_root {
         if let Some(expected) = kind.expected_root() {
             let actual = e.local_name();
-            if !actual.as_ref().eq_ignore_ascii_case(expected) {
+            if !actual.as_ref().as_bytes().eq_ignore_ascii_case(expected) {
                 bail!(
                     "Unexpected root element <{}> in {name}",
-                    String::from_utf8_lossy(actual.as_ref())
+                    String::from_utf8_lossy(actual.as_ref().as_bytes())
                 );
             }
         }
@@ -382,7 +387,7 @@ fn validate_xml_stream(
                 handle_open_tag(name, kind, &e, &mut saw_root, &stack, in_script, refs)?;
                 on_event(XmlTagEvent::Start(&e))?;
 
-                let local = e.local_name().as_ref().to_ascii_lowercase();
+                let local = e.local_name().as_ref().as_bytes().to_ascii_lowercase();
                 if local == b"script" {
                     in_script += 1;
                 } else if local == b"style" {
@@ -390,9 +395,9 @@ fn validate_xml_stream(
                 }
 
                 if strict_xml {
-                    stack.push(e.name().as_ref().to_vec());
+                    stack.push(e.name().as_ref().as_bytes().to_vec());
                 } else if !is_html_void_tag(&local) {
-                    stack.push(e.name().as_ref().to_ascii_lowercase());
+                    stack.push(e.name().as_ref().as_bytes().to_ascii_lowercase());
                 }
             }
             Event::Empty(e) => {
@@ -400,7 +405,7 @@ fn validate_xml_stream(
                 on_event(XmlTagEvent::Empty(&e))?;
             }
             Event::End(e) => {
-                let local = e.local_name().as_ref().to_ascii_lowercase();
+                let local = e.local_name().as_ref().as_bytes().to_ascii_lowercase();
                 if local == b"script" {
                     in_script = in_script.saturating_sub(1);
                 } else if local == b"style" {
@@ -411,14 +416,14 @@ fn validate_xml_stream(
                     let expected = stack
                         .pop()
                         .ok_or_else(|| anyhow::anyhow!("Unexpected closing tag in {name}"))?;
-                    if expected.as_slice() != e.name().as_ref() {
+                    if expected.as_slice() != e.name().as_ref().as_bytes() {
                         bail!(
                             "Mismatched closing tag </{}> in {name}",
-                            String::from_utf8_lossy(e.name().as_ref())
+                            String::from_utf8_lossy(e.name().as_ref().as_bytes())
                         );
                     }
                 } else {
-                    let end_low = e.name().as_ref().to_ascii_lowercase();
+                    let end_low = e.name().as_ref().as_bytes().to_ascii_lowercase();
                     if is_html_void_tag(&local) && stack.last().is_some_and(|top| top != &end_low) {
                         continue;
                     }
@@ -433,16 +438,16 @@ fn validate_xml_stream(
                         );
                     }
                 }
-                on_event(XmlTagEvent::End(e.local_name().as_ref()))?;
+                on_event(XmlTagEvent::End(e.local_name().as_ref().as_bytes()))?;
             }
             Event::Text(e) => {
                 if in_style > 0 && in_script == 0 {
-                    push_style_css_refs(name, e.as_ref(), refs);
+                    push_style_css_refs(name, e.as_ref().as_bytes(), refs);
                 }
-                on_event(XmlTagEvent::Text(e.as_ref()))?;
+                on_event(XmlTagEvent::Text(e.as_ref().as_bytes()))?;
             }
             Event::CData(e) if in_style > 0 && in_script == 0 => {
-                push_style_css_refs(name, e.as_ref(), refs);
+                push_style_css_refs(name, e.as_ref().as_bytes(), refs);
             }
             _ => {}
         }
@@ -473,10 +478,10 @@ pub(crate) fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<Strin
         &mut unused_refs,
         |ev| {
             if let XmlTagEvent::Empty(e) | XmlTagEvent::Start(e) = ev {
-                if e.local_name().as_ref() == b"rootfile" {
+                if e.local_name().as_ref().as_bytes() == b"rootfile" {
                     for a in e.attributes() {
                         let a = a?;
-                        if a.key.local_name().as_ref() == b"full-path" {
+                        if a.key.local_name().as_ref().as_bytes() == b"full-path" {
                             paths.push(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
                         }
                     }
@@ -545,7 +550,7 @@ impl<'a> OpfValidationState<'a> {
             let mut media = None;
             for a in e.attributes() {
                 let a = a?;
-                match a.key.local_name().as_ref() {
+                match a.key.local_name().as_ref().as_bytes() {
                     b"id" => id = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned()),
                     b"href" => {
                         href = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
@@ -598,7 +603,7 @@ impl<'a> OpfValidationState<'a> {
             let mut idref = None;
             for a in e.attributes() {
                 let a = a?;
-                if a.key.local_name().as_ref() == b"idref" {
+                if a.key.local_name().as_ref().as_bytes() == b"idref" {
                     idref = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned());
                 }
             }
@@ -614,7 +619,7 @@ impl<'a> OpfValidationState<'a> {
             let mut meta_content = None;
             for a in e.attributes() {
                 let a = a?;
-                match a.key.local_name().as_ref() {
+                match a.key.local_name().as_ref().as_bytes() {
                     b"name" => {
                         meta_name = Some(a.normalized_value(XmlVersion::Implicit1_0)?.into_owned())
                     }
@@ -640,7 +645,7 @@ impl<'a> OpfValidationState<'a> {
         } else if self.in_guide && local == b"reference" {
             for a in e.attributes() {
                 let a = a?;
-                if a.key.local_name().as_ref() == b"href" {
+                if a.key.local_name().as_ref().as_bytes() == b"href" {
                     let href = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
                     if !is_external_or_non_file_uri(&href) {
                         self.guide_hrefs.push(href);
@@ -722,7 +727,7 @@ fn validate_opf(
 
     validate_xml_stream(opf_path, opf_xml, XmlDocKind::Opf, &mut unused_refs, |ev| {
         match ev {
-            XmlTagEvent::Start(e) => match e.local_name().as_ref() {
+            XmlTagEvent::Start(e) => match e.local_name().as_ref().as_bytes() {
                 b"metadata" => state.metadata_depth += 1,
                 b"manifest" => state.in_manifest = true,
                 b"spine" => {
@@ -730,7 +735,7 @@ fn validate_opf(
                     state.spine_present = true;
                     for a in e.attributes() {
                         let a = a?;
-                        if a.key.local_name().as_ref() == b"toc" {
+                        if a.key.local_name().as_ref().as_bytes() == b"toc" {
                             let val = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
                             if !val.trim().is_empty() {
                                 state.spine_toc = Some(val);
@@ -746,10 +751,10 @@ fn validate_opf(
             },
             XmlTagEvent::Empty(e) => {
                 let local = e.local_name();
-                if local.as_ref() == b"spine" {
+                if local.as_ref().as_bytes() == b"spine" {
                     state.spine_present = true;
                 }
-                state.check_child_tag(local.as_ref(), e)?;
+                state.check_child_tag(local.as_ref().as_bytes(), e)?;
             }
             XmlTagEvent::Text(raw) => {
                 if let Some(dc) = state.current_dc {
@@ -931,7 +936,7 @@ fn collect_element_ids(text: &str) -> HashSet<String> {
         match reader.read_event() {
             Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
                 for attr in e.attributes().flatten() {
-                    if attr.key.local_name().as_ref() == b"id" {
+                    if attr.key.local_name().as_ref().as_bytes() == b"id" {
                         if let Ok(v) = attr.normalized_value(XmlVersion::Implicit1_0) {
                             ids.insert(v.into_owned());
                         }
@@ -976,10 +981,10 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let local = e.local_name();
-                if local.as_ref() == b"metadata" {
+                if local.as_ref().as_bytes() == b"metadata" {
                     metadata_depth += 1;
                 } else if metadata_depth > 0 {
-                    current = match local.as_ref() {
+                    current = match local.as_ref().as_bytes() {
                         b"title" => Some("dc:title"),
                         b"identifier" => Some("dc:identifier"),
                         b"language" => Some("dc:language"),
@@ -989,14 +994,17 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
             }
             Ok(Event::Text(e)) => {
                 if let Some(dc) = current {
-                    if !String::from_utf8_lossy(e.as_ref()).trim().is_empty() {
+                    if !String::from_utf8_lossy(e.as_ref().as_bytes())
+                        .trim()
+                        .is_empty()
+                    {
                         found.insert(dc);
                     }
                 }
             }
             Ok(Event::End(e)) => {
                 let local = e.local_name();
-                match local.as_ref() {
+                match local.as_ref().as_bytes() {
                     b"metadata" => {
                         metadata_depth = metadata_depth.saturating_sub(1);
                         if metadata_depth == 0 {

@@ -75,7 +75,11 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let local = e.local_name();
-                if local.as_ref().eq_ignore_ascii_case(b"EncryptedData") {
+                if local
+                    .as_ref()
+                    .as_bytes()
+                    .eq_ignore_ascii_case(b"EncryptedData")
+                {
                     if depth == 0 {
                         block_start = xml[before..]
                             .find('<')
@@ -84,9 +88,20 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         drop_block = false;
                     }
                     depth += 1;
-                } else if depth > 0 && local.as_ref().eq_ignore_ascii_case(b"CipherReference") {
+                } else if depth > 0
+                    && local
+                        .as_ref()
+                        .as_bytes()
+                        .eq_ignore_ascii_case(b"CipherReference")
+                {
                     for attr in e.attributes().flatten() {
-                        if attr.key.local_name().as_ref().eq_ignore_ascii_case(b"URI") {
+                        if attr
+                            .key
+                            .local_name()
+                            .as_ref()
+                            .as_bytes()
+                            .eq_ignore_ascii_case(b"URI")
+                        {
                             if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
                                 let uri = val.as_ref();
                                 let root_match = resources::resolve("", uri)
@@ -103,11 +118,27 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
             }
             Ok(Event::Empty(e)) => {
                 let local = e.local_name();
-                if local.as_ref().eq_ignore_ascii_case(b"EncryptedData") && depth == 0 {
+                if local
+                    .as_ref()
+                    .as_bytes()
+                    .eq_ignore_ascii_case(b"EncryptedData")
+                    && depth == 0
+                {
                     remaining += 1;
-                } else if depth > 0 && local.as_ref().eq_ignore_ascii_case(b"CipherReference") {
+                } else if depth > 0
+                    && local
+                        .as_ref()
+                        .as_bytes()
+                        .eq_ignore_ascii_case(b"CipherReference")
+                {
                     for attr in e.attributes().flatten() {
-                        if attr.key.local_name().as_ref().eq_ignore_ascii_case(b"URI") {
+                        if attr
+                            .key
+                            .local_name()
+                            .as_ref()
+                            .as_bytes()
+                            .eq_ignore_ascii_case(b"URI")
+                        {
                             if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
                                 let uri = val.as_ref();
                                 let root_match = resources::resolve("", uri)
@@ -125,6 +156,7 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
             Ok(Event::End(e)) => {
                 if e.local_name()
                     .as_ref()
+                    .as_bytes()
                     .eq_ignore_ascii_case(b"EncryptedData")
                     && depth > 0
                 {
