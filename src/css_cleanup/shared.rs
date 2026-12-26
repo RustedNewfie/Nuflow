@@ -218,9 +218,7 @@ where
             ws
         };
         let name_start = i;
-        while i < len
-            && !bytes[i].is_ascii_whitespace()
-            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'=' | b'>' | b'/')
         {
             i += 1;
         }

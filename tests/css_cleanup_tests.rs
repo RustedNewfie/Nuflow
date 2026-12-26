@@ -871,7 +871,9 @@ fn css_cleanup_round4_self_closing_style_untouched_font_family_and_cipher_uri() 
         ),
     ];
     assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
-    assert!(font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"));
+    assert!(font_entries
+        .iter()
+        .any(|e| e.0 == "META-INF/encryption.xml"));
     let css_out = String::from_utf8(
         font_entries
             .iter()
@@ -945,7 +947,9 @@ fn css_cleanup_round5_short_style_quote_aware_link_fonts_and_cdata() {
     ];
     assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
     assert!(
-        !font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"),
+        !font_entries
+            .iter()
+            .any(|e| e.0 == "META-INF/encryption.xml"),
         "encryption.xml with only a comment mentioning EncryptedData must be removed"
     );
     let css_out = String::from_utf8(
@@ -964,7 +968,11 @@ fn css_cleanup_round5_short_style_quote_aware_link_fonts_and_cdata() {
     // R5-17: non-UTF-8 encryption.xml returns Err instead of lossily mutating bytes.
     let mut bad_enc = vec![
         ("OEBPS/Fonts/Local.ttf".into(), vec![1, 2, 3], false),
-        ("META-INF/encryption.xml".into(), vec![0xFF, 0xFE, 0x00], false),
+        (
+            "META-INF/encryption.xml".into(),
+            vec![0xFF, 0xFE, 0x00],
+            false,
+        ),
     ];
     assert!(remove_embedded_fonts(&mut bad_enc).is_err());
 
@@ -999,7 +1007,10 @@ fn css_cleanup_round6_style_attr_cdata_import_comment_and_local_font() {
     let removed_layout = drop_unsupported_layout(&mut attr_entries);
     assert_eq!(removed_layout, 1);
     let attr_html = String::from_utf8(attr_entries[0].1.clone()).unwrap();
-    assert!(attr_html.contains(r#"title='x style="position:fixed"'"#), "{attr_html}");
+    assert!(
+        attr_html.contains(r#"title='x style="position:fixed"'"#),
+        "{attr_html}"
+    );
     assert!(attr_html.contains(r#"style="color: #111;""#), "{attr_html}");
 
     // R6-05 & R6-08a & R6-10: CDATA containing '<!--', quoted @import, and '<script>' inside <style>
@@ -1032,7 +1043,10 @@ fn css_cleanup_round6_style_attr_cdata_import_comment_and_local_font() {
     assert!(!unused_html.contains(".dead"), "{unused_html}");
 
     // R6-09: comment between value and !important must still drop fixed positioning.
-    let (stripped, count) = strip_unsupported_layout_css(".nav { position: fixed /* note */ !important; color: #000; }", false);
+    let (stripped, count) = strip_unsupported_layout_css(
+        ".nav { position: fixed /* note */ !important; color: #000; }",
+        false,
+    );
     assert_eq!(count, 1);
     assert!(!stripped.contains("position: fixed"), "{stripped}");
     assert!(stripped.contains("color: #000"), "{stripped}");
@@ -1058,4 +1072,3 @@ fn css_cleanup_round6_style_attr_cdata_import_comment_and_local_font() {
     assert!(!css_out.contains("Fonts/Emb.ttf"), "{css_out}");
     assert!(css_out.contains(r#"local("Georgia")"#), "{css_out}");
 }
-

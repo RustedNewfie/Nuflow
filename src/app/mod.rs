@@ -508,12 +508,6 @@ impl Drop for App {
     }
 }
 
-impl Drop for App {
-    fn drop(&mut self) {
-        self.cancel.cancel();
-    }
-}
-
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _: &mut eframe::Frame) {
         let ctx = &ui.ctx().clone();

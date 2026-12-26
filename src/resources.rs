@@ -358,9 +358,7 @@ fn replace_media_type_attr(item: &str, media_attr: &str) -> String {
             break;
         }
         let name_start = i;
-        while i < len
-            && !bytes[i].is_ascii_whitespace()
-            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'=' | b'>' | b'/')
         {
             i += 1;
         }

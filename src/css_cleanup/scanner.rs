@@ -193,6 +193,6 @@ pub(super) fn is_css_ident_start(ch: char) -> bool {
     ch.is_ascii_alphabetic() || ch == '_' || ch == '-' || ch >= '\u{80}'
 }
 
-pub(super) fn is_css_ident_char(ch: char) -> bool {
+pub(crate) fn is_css_ident_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch >= '\u{80}'
 }

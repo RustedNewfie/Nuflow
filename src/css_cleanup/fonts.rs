@@ -29,7 +29,9 @@ fn font_family_decl_re() -> &'static Regex {
 
 fn font_face_url_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)"#).unwrap())
+    RE.get_or_init(|| {
+        Regex::new(r#"(?i)\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)"#).unwrap()
+    })
 }
 
 fn important_suffix_re() -> &'static Regex {
@@ -89,9 +91,8 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                                 let uri = val.as_ref();
                                 let root_match = resources::resolve("", uri)
                                     .is_some_and(|p| removed_fonts.contains(&p));
-                                let meta_match =
-                                    resources::resolve("META-INF/encryption.xml", uri)
-                                        .is_some_and(|p| removed_fonts.contains(&p));
+                                let meta_match = resources::resolve("META-INF/encryption.xml", uri)
+                                    .is_some_and(|p| removed_fonts.contains(&p));
                                 if root_match || meta_match {
                                     drop_block = true;
                                 }
@@ -111,9 +112,8 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                                 let uri = val.as_ref();
                                 let root_match = resources::resolve("", uri)
                                     .is_some_and(|p| removed_fonts.contains(&p));
-                                let meta_match =
-                                    resources::resolve("META-INF/encryption.xml", uri)
-                                        .is_some_and(|p| removed_fonts.contains(&p));
+                                let meta_match = resources::resolve("META-INF/encryption.xml", uri)
+                                    .is_some_and(|p| removed_fonts.contains(&p));
                                 if root_match || meta_match {
                                     drop_block = true;
                                 }
