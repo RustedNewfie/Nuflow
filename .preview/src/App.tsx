@@ -34,7 +34,7 @@ export default function App() {
     try {
       await downloadRustSourceArchive();
       setDownloaded(true);
-      notify('Downloaded nuflow-epub-optimizer-v0.10.7-src.zip');
+      notify('Downloaded nuflow-epub-optimizer-v0.10.8-src.zip');
       window.setTimeout(() => setDownloaded(false), 2000);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to build source archive');
@@ -178,7 +178,7 @@ export default function App() {
       <footer className="border-t border-neutral-200 bg-white">
         <div className="max-w-7xl mx-auto px-6 py-4 flex flex-wrap items-center justify-between gap-4 text-xs text-neutral-600">
           <div className="flex flex-wrap items-center gap-2">
-            <span>Nuflow - EPUB Optimizer v0.10.7</span>
+            <span>Nuflow - EPUB Optimizer v0.10.8</span>
             <span aria-hidden="true">·</span>
             <a
               href="https://RustedNewfie.github.io"
