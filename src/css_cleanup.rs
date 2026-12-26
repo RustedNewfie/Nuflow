@@ -12,8 +12,8 @@ pub use layout::{drop_unsupported_layout, strip_unsupported_layout_css};
 pub(crate) use scanner::{
     is_css_ident_char, skip_css_comment, skip_quoted_string, strip_css_comments,
 };
+pub use shared::is_css_file;
 pub(crate) use shared::{
     decode_xml_entities_basic, is_dynamic_script_ext, skip_markup_ignored, transform_style_blocks,
 };
-pub use shared::is_css_file;
 pub use unused::remove_unused_css;

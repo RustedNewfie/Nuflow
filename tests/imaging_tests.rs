@@ -793,4 +793,3 @@ fn imaging_round6_apng_actl_and_corrupt_gif_frame() {
     gif.extend_from_slice(&[0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00]); // truncated second image descriptor
     assert!(!detect_image_traits("corrupt.gif", &gif).animated);
 }
-

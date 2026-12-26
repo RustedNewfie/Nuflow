@@ -49,7 +49,6 @@ fn strip_comments_and_cdata(markup: &str) -> String {
     out
 }
 
-
 fn xml_stylesheet_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?is)<\?xml-stylesheet\b[^?]*\?>"#).unwrap())

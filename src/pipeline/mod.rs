@@ -259,7 +259,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
     settings: Settings,
     output_dir: &Path,
     cancel: &CancelToken,
-    mut dir_keys: Option<&mut HashSet<String>>,
+    dir_keys: Option<&mut HashSet<String>>,
 ) -> Result<(PathBuf, Stats)> {
     settings.validate()?;
     cancel.check()?;
@@ -610,7 +610,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
             format!("Saving EPUB without overwriting: {}", e.error),
         ))
     })?;
-    if let Some(keys) = dir_keys.as_deref_mut() {
+    if let Some(keys) = dir_keys {
         keys.insert(output_key);
     }
     Ok((output, stats))

@@ -89,14 +89,13 @@ fn process_one(
             let new_bytes = out.metadata().ok().map(|m| m.len());
             Ok((p.to_path_buf(), new_bytes, stats))
         }
-        BatchMode::Convert(dir) => {
-            pipeline::process_cancellable_with_dir_keys(p, settings, dir, cancel, dir_keys).map(
-                |(out, stats)| {
-                    let new_bytes = out.metadata().ok().map(|m| m.len());
-                    (out, new_bytes, stats)
-                },
-            )
-        }
+        BatchMode::Convert(dir) => pipeline::process_cancellable_with_dir_keys(
+            p, settings, dir, cancel, dir_keys,
+        )
+        .map(|(out, stats)| {
+            let new_bytes = out.metadata().ok().map(|m| m.len());
+            (out, new_bytes, stats)
+        }),
     }
 }
 
