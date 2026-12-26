@@ -8,6 +8,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 - README i18n badge (`i18n | 44 languages`, shields.io flat-square), matching the companion apps.
 
 ### Fixed
+- Fixed Dependabot auto-merge workflow: corrected the `dependabot/fetch-metadata` pin (the v2.2.0 SHA was mistyped and unresolvable, failing every run) and updated it to v3.1.0 (`25dd0e34…`), matching Nuframe.
 - **CI repair (2026-12-26):** regenerated `Cargo.lock` with `cargo update -w` against current `Cargo.toml` (restoring `--locked` builds; drops the stale wgpu/ravif dependency graph and restores `proptest`), applied `cargo fmt` across `src/` and `tests/` (fixing the failing `cargo fmt --check` step in CI), removed a duplicated `impl Drop for App`, widened `is_css_ident_char` to `pub(crate)` so its `css_cleanup` re-export compiles, dropped a needless `Option::as_deref_mut()` (plus the now-unused `mut`) flagged by Clippy, and corrected the LZW streams in the hand-written animated-GIF test fixture (`process_preserves_animated_gif_unchanged`), whose second frame did not decode and so was flattened instead of preserved.
 
 ### Changed
