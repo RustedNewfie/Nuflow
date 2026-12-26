@@ -59,7 +59,7 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
           <div className="flex items-center gap-2 min-w-0">
             <FolderCode className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
             <h2 className="font-eink text-sm font-bold text-[#111111] truncate">
-              Workspace Archive · v0.10.7
+              Workspace Archive · v0.10.8
             </h2>
           </div>
           <span className="text-xs font-mono text-neutral-500 tabular-nums shrink-0">

@@ -58,7 +58,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                 Nuflow - EPUB Optimizer
               </h3>
               <p className="text-xs font-mono text-neutral-600 tabular-nums">
-                Version 0.10.7 · MIT License
+                Version 0.10.8 · MIT License
               </p>
               <p className="text-xs text-neutral-700 leading-relaxed">
                 Native macOS, Windows &amp; Linux Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.

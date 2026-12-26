@@ -2,6 +2,11 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+## [0.10.8] - Unreleased
+
+### Changed
+- Bumped version from `0.10.7` to `0.10.8` across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.10.8 (660×440).
+
 ## [0.10.7] - Unreleased
 
 ### Fixed
