@@ -380,10 +380,7 @@ fn repair_missing_entities_handles_non_ascii_after_h_prefix_without_panicking() 
     let input = "<p>hxxxxxé hxxxxxxé HTTP://example.com/?a=1&lt=2 and &amp end</p>";
     let (repaired, details) = transform_html(input, settings);
     assert!(repaired.contains("hxxxxxé hxxxxxxé"), "{repaired}");
-    assert!(
-        repaired.contains("HTTP://example.com/?a=1&lt=2"),
-        "{repaired}"
-    );
+    assert!(repaired.contains("HTTP://example.com/?a=1&lt=2"), "{repaired}");
     assert!(repaired.contains("and &amp; end"), "{repaired}");
     assert_eq!(details.get("HTML: missing entity semicolon"), Some(&1));
 }

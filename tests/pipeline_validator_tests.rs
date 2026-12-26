@@ -632,10 +632,7 @@ fn validate_rejects_nul_entry_and_duplicate_directory_entries() {
         ],
     );
     let nul_err = validate(&nul_epub, OutputFormat::Jpeg).unwrap_err();
-    assert!(
-        format!("{nul_err:#}").contains("Unsafe ZIP entry"),
-        "{nul_err:#}"
-    );
+    assert!(format!("{nul_err:#}").contains("Unsafe ZIP entry"), "{nul_err:#}");
 
     // R4-10: duplicate/case-colliding directory entries must fail validation just like process().
     let dup_dir_epub = tmp.path().join("dup_dir.epub");
@@ -650,17 +647,55 @@ fn validate_rejects_nul_entry_and_duplicate_directory_entries() {
         zip.start_file("OEBPS/package.opf", opts).unwrap();
         zip.write_all(br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-        zip.write_all(
-            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
-        )
-        .unwrap();
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#).unwrap();
         zip.add_directory("OEBPS/extra/", opts).unwrap();
         zip.add_directory("OEBPS/EXTRA/", opts).unwrap();
         zip.finish().unwrap();
     }
     let dir_err = validate(&dup_dir_epub, OutputFormat::Jpeg).unwrap_err();
-    assert!(
-        format!("{dir_err:#}").contains("Duplicate ZIP entry"),
-        "{dir_err:#}"
+    assert!(format!("{dir_err:#}").contains("Duplicate ZIP entry"), "{dir_err:#}");
+}
+
+#[test]
+fn validate_round5_ignores_url_text_inside_css_strings() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("css_quoted_url.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><p>ok</p></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                br#".demo::before { content: "url(missing.png)"; }"#,
+            ),
+        ],
     );
+    assert!(validate(&epub, OutputFormat::Jpeg).is_ok());
+
+    let broken = tmp.path().join("css_real_broken_url.epub");
+    write_custom_epub(
+        &broken,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><p>ok</p></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                br#".demo { background: url('missing.png'); }"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken, OutputFormat::Jpeg).is_err());
 }

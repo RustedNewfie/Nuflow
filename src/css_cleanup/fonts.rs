@@ -7,7 +7,8 @@ use super::{
 };
 use crate::{resources, types::Entry};
 use anyhow::Result;
-use regex::{Captures, Regex};
+use quick_xml::{events::Event, Reader, XmlVersion};
+use regex::Regex;
 use std::{collections::HashSet, sync::OnceLock};
 
 pub fn is_font_file(path: &str) -> bool {
@@ -26,25 +27,135 @@ fn font_family_decl_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)\bfont-family\s*:\s*([^;}{]+)"#).unwrap())
 }
 
+fn font_face_url_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r#"(?i)\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)"#).unwrap())
+}
+
 fn important_suffix_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)\s*!\s*important\s*$").unwrap())
 }
 
-fn enc_data_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?EncryptedData\b[^>]*>.*?</(?:[\w.-]+:)?EncryptedData>"#)
-            .unwrap()
-    })
+fn is_external_or_data_font_only(clean_body: &str) -> bool {
+    let mut saw_url = false;
+    for cap in font_face_url_re().captures_iter(clean_body) {
+        let Some(raw) = cap.get(1).or_else(|| cap.get(2)).or_else(|| cap.get(3)) else {
+            continue;
+        };
+        saw_url = true;
+        let lower = raw.as_str().trim().to_ascii_lowercase();
+        let is_ext = lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("//")
+            || lower.starts_with("data:");
+        if !is_ext {
+            return false;
+        }
+    }
+    saw_url
 }
 
-fn cipher_uri_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?CipherReference\b[^>]*[\s"'/]URI\s*=\s*["']([^"']+)["']"#)
-            .unwrap()
-    })
+fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Option<String>> {
+    let mut reader = Reader::from_str(xml);
+    reader.config_mut().check_end_names = false;
+    let mut depth = 0usize;
+    let mut block_start = 0usize;
+    let mut drop_block = false;
+    let mut drop_ranges: Vec<(usize, usize)> = Vec::new();
+    let mut remaining = 0usize;
+
+    loop {
+        let before = reader.buffer_position() as usize;
+        match reader.read_event() {
+            Ok(Event::Start(e)) => {
+                let local = e.local_name();
+                if local.as_ref().eq_ignore_ascii_case(b"EncryptedData") {
+                    if depth == 0 {
+                        block_start = xml[before..]
+                            .find('<')
+                            .map(|r| before + r)
+                            .unwrap_or(before);
+                        drop_block = false;
+                    }
+                    depth += 1;
+                } else if depth > 0 && local.as_ref().eq_ignore_ascii_case(b"CipherReference") {
+                    for attr in e.attributes().flatten() {
+                        if attr.key.local_name().as_ref().eq_ignore_ascii_case(b"URI") {
+                            if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
+                                let uri = val.as_ref();
+                                let root_match = resources::resolve("", uri)
+                                    .is_some_and(|p| removed_fonts.contains(&p));
+                                let meta_match =
+                                    resources::resolve("META-INF/encryption.xml", uri)
+                                        .is_some_and(|p| removed_fonts.contains(&p));
+                                if root_match || meta_match {
+                                    drop_block = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::Empty(e)) => {
+                let local = e.local_name();
+                if local.as_ref().eq_ignore_ascii_case(b"EncryptedData") && depth == 0 {
+                    remaining += 1;
+                } else if depth > 0 && local.as_ref().eq_ignore_ascii_case(b"CipherReference") {
+                    for attr in e.attributes().flatten() {
+                        if attr.key.local_name().as_ref().eq_ignore_ascii_case(b"URI") {
+                            if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
+                                let uri = val.as_ref();
+                                let root_match = resources::resolve("", uri)
+                                    .is_some_and(|p| removed_fonts.contains(&p));
+                                let meta_match =
+                                    resources::resolve("META-INF/encryption.xml", uri)
+                                        .is_some_and(|p| removed_fonts.contains(&p));
+                                if root_match || meta_match {
+                                    drop_block = true;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            Ok(Event::End(e)) => {
+                if e.local_name()
+                    .as_ref()
+                    .eq_ignore_ascii_case(b"EncryptedData")
+                    && depth > 0
+                {
+                    depth -= 1;
+                    if depth == 0 {
+                        let end = reader.buffer_position() as usize;
+                        if drop_block {
+                            drop_ranges.push((block_start, end));
+                        } else {
+                            remaining += 1;
+                        }
+                    }
+                }
+            }
+            Ok(Event::Eof) => break,
+            Err(e) => return Err(anyhow::anyhow!("Malformed META-INF/encryption.xml: {e}")),
+            _ => {}
+        }
+    }
+
+    if remaining == 0 {
+        return Ok(None);
+    }
+    if drop_ranges.is_empty() {
+        return Ok(Some(xml.to_owned()));
+    }
+    let mut out = String::with_capacity(xml.len());
+    let mut last = 0usize;
+    for (s, e) in drop_ranges {
+        out.push_str(&xml[last..s]);
+        last = e;
+    }
+    out.push_str(&xml[last..]);
+    Ok(Some(out))
 }
 
 fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> String {
@@ -119,6 +230,10 @@ fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> 
                 if let Some(bs) = brace_start {
                     if let Some(brace_end) = find_matching_brace(css, bs) {
                         let clean_body = strip_css_comments(&css[bs + 1..brace_end]);
+                        if is_external_or_data_font_only(&clean_body) {
+                            i = brace_end + 1;
+                            continue;
+                        }
                         for cap in family_re.captures_iter(&clean_body) {
                             for fam in cap[1].split(',') {
                                 let cleaned = fam
@@ -343,29 +458,15 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
         .iter()
         .position(|(n, _, d)| !*d && n == "META-INF/encryption.xml")
     {
-        let xml = String::from_utf8_lossy(&entries[enc_idx].1).into_owned();
-        let cleaned_xml = enc_data_re()
-            .replace_all(&xml, |c: &Captures| {
-                let block = &c[0];
-                let drop = cipher_uri_re().captures(block).is_some_and(|u| {
-                    let root_match =
-                        resources::resolve("", &u[1]).is_some_and(|p| removed_fonts.contains(&p));
-                    let meta_match = resources::resolve("META-INF/encryption.xml", &u[1])
-                        .is_some_and(|p| removed_fonts.contains(&p));
-                    root_match || meta_match
-                });
-                if drop {
-                    String::new()
-                } else {
-                    block.to_owned()
-                }
-            })
-            .into_owned();
-
-        if !cleaned_xml.to_ascii_lowercase().contains("encrypteddata") {
-            entries.remove(enc_idx);
-        } else {
-            entries[enc_idx].1 = cleaned_xml.into_bytes();
+        let xml = std::str::from_utf8(&entries[enc_idx].1)
+            .map_err(|_| anyhow::anyhow!("Invalid UTF-8 in META-INF/encryption.xml"))?;
+        match clean_encryption_xml(xml, &removed_fonts)? {
+            None => {
+                entries.remove(enc_idx);
+            }
+            Some(cleaned_xml) => {
+                entries[enc_idx].1 = cleaned_xml.into_bytes();
+            }
         }
     }
 

@@ -13,6 +13,177 @@ pub(super) fn is_markup_for_css(name: &str) -> bool {
     html_cleanup::is_html_file(name) || name.to_ascii_lowercase().ends_with(".svg")
 }
 
+pub(crate) fn is_dynamic_script_ext(name: &str) -> bool {
+    matches!(
+        name.rsplit('.')
+            .next()
+            .unwrap_or("")
+            .to_ascii_lowercase()
+            .as_str(),
+        "js" | "json" | "dtbook"
+    )
+}
+
+pub(super) fn skip_markup_ignored(markup: &str, i: usize) -> Option<usize> {
+    let rest = &markup[i..];
+    let len = markup.len();
+    if rest.starts_with("<!--") {
+        return Some(
+            rest.get(4..)
+                .and_then(|s| s.find("-->"))
+                .map(|rel| i + 4 + rel + 3)
+                .unwrap_or(len),
+        );
+    }
+    if rest.starts_with("<![CDATA[") {
+        return Some(
+            rest.get(9..)
+                .and_then(|s| s.find("]]>"))
+                .map(|rel| i + 9 + rel + 3)
+                .unwrap_or(len),
+        );
+    }
+    None
+}
+
+pub(crate) fn decode_xml_entities_basic(input: &str) -> String {
+    if !input.contains('&') {
+        return input.to_owned();
+    }
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0usize;
+    let bytes = input.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'&' {
+            if let Some(rel_semi) = input[i + 1..].find(';') {
+                let entity = &input[i + 1..i + 1 + rel_semi];
+                let decoded = match entity {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    _ if entity.starts_with("#x") || entity.starts_with("#X") => {
+                        u32::from_str_radix(&entity[2..], 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                    }
+                    _ if entity.starts_with('#') => {
+                        entity[1..].parse::<u32>().ok().and_then(char::from_u32)
+                    }
+                    _ => None,
+                };
+                if let Some(ch) = decoded {
+                    out.push(ch);
+                    i += rel_semi + 2;
+                    continue;
+                }
+            }
+        }
+        let ch = input[i..].chars().next().unwrap();
+        out.push(ch);
+        i += ch.len_utf8();
+    }
+    out
+}
+
+pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usize)> {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut spans = Vec::new();
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = skip_markup_ignored(markup, i) {
+            i = next;
+            continue;
+        }
+        let rest = &markup[i..];
+        if html_cleanup::starts_with_tag_ci(rest, tag_name) {
+            if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1 + tag_name.len()) {
+                spans.push((i, tag_end + 1));
+                i = tag_end + 1;
+                continue;
+            }
+            break;
+        }
+        if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1) {
+                i = tag_end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    spans
+}
+
+/// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,
+/// and `<script>` blocks, replacing each block's inner CSS with the value returned by `f`.
+pub(super) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut i = 0usize;
+    let mut last = 0usize;
+
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = skip_markup_ignored(markup, i) {
+                i = next;
+                continue;
+            }
+            let rest = &markup[i..];
+            if html_cleanup::starts_with_tag_ci(rest, "script") {
+                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 7) {
+                    if markup[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                    } else {
+                        i = html_cleanup::find_closing_tag_ci(rest, "script")
+                            .map(|rel| i + rel)
+                            .unwrap_or(len);
+                    }
+                    continue;
+                }
+            }
+            if html_cleanup::starts_with_tag_ci(rest, "style") {
+                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 6) {
+                    if markup[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                        continue;
+                    }
+                    let inner_start = open_end + 1;
+                    if let Some((close_rel, close_end_rel)) =
+                        html_cleanup::find_closing_tag_bounds_ci(rest, "style")
+                    {
+                        let inner_end = i + close_rel;
+                        let block_end = i + close_end_rel;
+                        if inner_start <= inner_end {
+                            let inner = &markup[inner_start..inner_end];
+                            let replaced = f(inner);
+                            out.push_str(&markup[last..inner_start]);
+                            out.push_str(&replaced);
+                            last = inner_end;
+                            i = block_end;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+
+    if last == 0 {
+        return markup.to_owned();
+    }
+    out.push_str(&markup[last..]);
+    out
+}
+
 pub(super) fn style_attr_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r#"(?is)(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).unwrap())
@@ -34,24 +205,11 @@ where
             i += 1;
             continue;
         }
+        if let Some(next) = skip_markup_ignored(html, i) {
+            i = next;
+            continue;
+        }
         let rest = &html[i..];
-
-        if rest.starts_with("<!--") {
-            i = rest
-                .get(4..)
-                .and_then(|s| s.find("-->"))
-                .map(|rel| i + 4 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
-        if rest.starts_with("<![CDATA[") {
-            i = rest
-                .get(9..)
-                .and_then(|s| s.find("]]>"))
-                .map(|rel| i + 9 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
         if html_cleanup::starts_with_tag_ci(rest, "script") {
             if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 7) {
                 if html[i..=tag_end].trim_end().ends_with("/>") {
@@ -144,24 +302,11 @@ where
             i += 1;
             continue;
         }
+        if let Some(next) = skip_markup_ignored(html, i) {
+            i = next;
+            continue;
+        }
         let rest = &html[i..];
-
-        if rest.starts_with("<!--") {
-            i = rest
-                .get(4..)
-                .and_then(|s| s.find("-->"))
-                .map(|rel| i + 4 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
-        if rest.starts_with("<![CDATA[") {
-            i = rest
-                .get(9..)
-                .and_then(|s| s.find("]]>"))
-                .map(|rel| i + 9 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
         if html_cleanup::starts_with_tag_ci(rest, "script") {
             if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 7) {
                 if html[i..=tag_end].trim_end().ends_with("/>") {

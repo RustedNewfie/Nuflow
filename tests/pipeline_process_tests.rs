@@ -1009,10 +1009,7 @@ fn process_round4_missing_output_dir_bad_utf16_alias_and_duplicate_dir() {
         zip.start_file("OEBPS/package.opf", opts).unwrap();
         zip.write_all(br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#).unwrap();
         zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
-        zip.write_all(
-            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
-        )
-        .unwrap();
+        zip.write_all(br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#).unwrap();
         zip.add_directory("OEBPS/assets/", opts).unwrap();
         zip.add_directory("OEBPS/ASSETS/", opts).unwrap();
         zip.finish().unwrap();
@@ -1023,4 +1020,34 @@ fn process_round4_missing_output_dir_bad_utf16_alias_and_duplicate_dir() {
         Some(nuflow_epub_optimizer::errors::ErrorCode::UnsafeArchive),
         "{err_dup:#}"
     );
+}
+
+#[test]
+fn process_round5_rejects_utf32_le_and_be_boms() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    for (label, bom) in [
+        ("utf32_le.epub", &[0xFF, 0xFE, 0x00, 0x00, b'<', 0, 0, 0][..]),
+        ("utf32_be.epub", &[0x00, 0x00, 0xFE, 0xFF, 0, 0, 0, b'<'][..]),
+    ] {
+        let epub = tmp.path().join(label);
+        write_custom_epub(
+            &epub,
+            &[
+                (
+                    "OEBPS/package.opf",
+                    br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                ),
+                ("OEBPS/ch1.xhtml", bom),
+            ],
+        );
+        let err = process(&epub, Settings::default(), &out_dir).unwrap_err();
+        assert_eq!(
+            nuflow_epub_optimizer::errors::error_code(&err),
+            Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+            "{label}: {err:#}"
+        );
+    }
 }

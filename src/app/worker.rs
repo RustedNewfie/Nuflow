@@ -157,7 +157,7 @@ pub fn spawn_batch_worker_cancellable(
                     }
                 }
                 Ok(Err(e)) => {
-                    if error_code(&e) == Some(ErrorCode::Cancelled) || cancel.is_cancelled() {
+                    if error_code(&e) == Some(ErrorCode::Cancelled) {
                         cancelled = true;
                         break;
                     }

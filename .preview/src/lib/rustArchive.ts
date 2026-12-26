@@ -119,8 +119,20 @@ import nuflowIssRaw from '../../../installer/windows/nuflow.iss?raw';
 import nuflowDesktopRaw from '../../../installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop?raw';
 import checkVersionSyncShRaw from '../../../scripts/check-version-sync.sh?raw';
 import generateCorpusPyRaw from '../../../scripts/generate-corpus.py?raw';
+import generatePreviewLocalesPyRaw from '../../../scripts/generate-preview-locales.py?raw';
 import ciWorkflowYmlRaw from '../../../.github/workflows/ci.yml?raw';
 import releaseWorkflowYmlRaw from '../../../.github/workflows/release.yml?raw';
+import nightlyMacosYmlRaw from '../../../.github/workflows/nightly-macos.yml?raw';
+import dependabotAutoMergeYmlRaw from '../../../.github/workflows/dependabot-auto-merge.yml?raw';
+import packageJsonRaw from '../../../package.json?raw';
+import cargoLockRaw from '../../../Cargo.lock?raw';
+import packageLockJsonRaw from '../../../package-lock.json?raw';
+import fuzzCargoTomlRaw from '../../../fuzz/Cargo.toml?raw';
+import fuzzCssCleanupRsRaw from '../../../fuzz/fuzz_targets/css_cleanup.rs?raw';
+import fuzzHtmlCleanupRsRaw from '../../../fuzz/fuzz_targets/html_cleanup.rs?raw';
+import fuzzImagingDetectRsRaw from '../../../fuzz/fuzz_targets/imaging_detect.rs?raw';
+import fuzzOpfValidateRsRaw from '../../../fuzz/fuzz_targets/opf_validate.rs?raw';
+import fuzzZipEntriesRsRaw from '../../../fuzz/fuzz_targets/zip_entries.rs?raw';
 import corpusMdRaw from '../../../tests/corpus/CORPUS.md?raw';
 import licenseCorpusMdRaw from '../../../tests/corpus/LICENSE-CORPUS.md?raw';
 
@@ -386,7 +398,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '17 tests: embedded font removal (incl. trailing comment after !important), reflow CSS cleanup (incl. OPF comments), CRLF handling, comments/escaped quotes, SVG <style>, empty @supports, @import cycles, commented <style> skipping, and non-UTF-8/script fail-closed guards.',
+    summary: '18 tests: embedded font removal (incl. trailing comment after !important, external/data-URI preservation, quick-xml encryption.xml), reflow CSS cleanup (incl. OPF comments & CDATA), CRLF handling, comments/escaped quotes, SVG <style>, short <style> blocks, quote-aware <link> with entity-decoded href, empty @supports, @import cycles, commented <style> skipping, and non-UTF-8/script fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
@@ -404,25 +416,25 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/imaging_tests.rs',
     group: 'Standalone Tests',
     content: imagingTestsRsRaw,
-    summary: '15 tests: bounded decoding, EXIF orientation, WebP/JPEG/PNG fast-path encoding, NaN WebP quality rejection, 4-level grayscale, cyclic TIFF & multi-SOF JPEG detection, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
+    summary: '16 tests: bounded decoding, GIF header limits, EXIF orientation, WebP/JPEG/PNG fast-path encoding, NaN WebP quality rejection, 4-level grayscale, TIFF magic/tag-262/cycle & multi-SOF JPEG detection, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
     path: 'tests/pipeline_process_tests.rs',
     group: 'Standalone Tests',
     content: pipelineProcessTestsRsRaw,
-    summary: '18 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, BOM vs XML encoding mismatch & pre-cancel checks, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
+    summary: '19 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, BOM vs XML encoding mismatch, UTF-32 BOM rejection & pre-cancel checks, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
   },
   {
     path: 'tests/pipeline_validator_tests.rs',
     group: 'Standalone Tests',
     content: pipelineValidatorTestsRsRaw,
-    summary: '12 tests: Sigil-inspired validator checks across bounded mimetype/dir rejection/entries, UTF-8/XML/XHTML, OPF/nested metadata/spine/toc/cover/guide, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
+    summary: '13 tests: Sigil-inspired validator checks across bounded mimetype/dir rejection/entries, UTF-8/XML/XHTML, OPF/nested metadata/spine/toc/cover/guide, quote-aware CSS ref extraction, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '25 tests: OS junk detection & removal, uppercase OPF, XML entity decoding, quoted `>` in OPF items & non-UTF-8 rejection, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
+    summary: '26 tests: OS junk detection & removal, uppercase OPF, XML entity decoding in refs/covers, CSS quoted-string safety, quoted `>` in OPF items & non-UTF-8 rejection, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
   },
   {
     path: 'tests/types_tests.rs',
@@ -446,7 +458,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.8 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 176 integration + 1 inline unit = 177 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.8 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 188 integration + 1 inline unit = 189 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -470,7 +482,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 176 integration + 1 inline unit = 177 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 188 integration + 1 inline unit = 189 tests.',
   },
   {
     path: 'scripts/build-universal.sh',
@@ -515,6 +527,30 @@ export const RUST_FILES: RustFileEntry[] = [
     summary: 'Python generator script creating the 132 public-domain multilingual EPUB test fixtures across 44 languages.',
   },
   {
+    path: 'scripts/generate-preview-locales.py',
+    group: 'Manifest & Docs',
+    content: generatePreviewLocalesPyRaw,
+    summary: 'Generates and drift-checks .preview/src/lib/locales.generated.json from src/i18n/*.rs (44 languages).',
+  },
+  {
+    path: 'package.json',
+    group: 'Manifest & Docs',
+    content: packageJsonRaw,
+    summary: 'Web preview package manifest and npm scripts.',
+  },
+  {
+    path: 'Cargo.lock',
+    group: 'Manifest & Docs',
+    content: cargoLockRaw,
+    summary: 'Pinned Cargo dependency lockfile for reproducible --locked builds.',
+  },
+  {
+    path: 'package-lock.json',
+    group: 'Manifest & Docs',
+    content: packageLockJsonRaw,
+    summary: 'Pinned npm dependency lockfile for reproducible npm ci preview builds.',
+  },
+  {
     path: '.github/workflows/ci.yml',
     group: 'Manifest & Docs',
     content: ciWorkflowYmlRaw,
@@ -525,6 +561,54 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Manifest & Docs',
     content: releaseWorkflowYmlRaw,
     summary: 'On-demand GitHub Release workflow packaging 3 macOS DMGs + Windows Setup .exe + portable ZIP + 2 Linux AppImages + unified SHA256SUMS.txt.',
+  },
+  {
+    path: '.github/workflows/nightly-macos.yml',
+    group: 'Manifest & Docs',
+    content: nightlyMacosYmlRaw,
+    summary: 'Scheduled nightly macOS DMG build storing artifacts for release promotion.',
+  },
+  {
+    path: '.github/workflows/dependabot-auto-merge.yml',
+    group: 'Manifest & Docs',
+    content: dependabotAutoMergeYmlRaw,
+    summary: 'Auto-merges patch-level Dependabot PRs after CI passes.',
+  },
+  {
+    path: 'fuzz/Cargo.toml',
+    group: 'Manifest & Docs',
+    content: fuzzCargoTomlRaw,
+    summary: 'Nightly cargo-fuzz crate manifest for the 5 parser/pipeline fuzz targets.',
+  },
+  {
+    path: 'fuzz/fuzz_targets/css_cleanup.rs',
+    group: 'Manifest & Docs',
+    content: fuzzCssCleanupRsRaw,
+    summary: 'Fuzz target exercising CSS layout/unused-CSS cleanup.',
+  },
+  {
+    path: 'fuzz/fuzz_targets/html_cleanup.rs',
+    group: 'Manifest & Docs',
+    content: fuzzHtmlCleanupRsRaw,
+    summary: 'Fuzz target exercising HTML cleanup and entity repair.',
+  },
+  {
+    path: 'fuzz/fuzz_targets/imaging_detect.rs',
+    group: 'Manifest & Docs',
+    content: fuzzImagingDetectRsRaw,
+    summary: 'Fuzz target exercising image trait/EXIF/TIFF header scanners.',
+  },
+  {
+    path: 'fuzz/fuzz_targets/opf_validate.rs',
+    group: 'Manifest & Docs',
+    content: fuzzOpfValidateRsRaw,
+    summary: 'Fuzz target exercising OPF resolution and pipeline::validate().',
+  },
+  {
+    path: 'fuzz/fuzz_targets/zip_entries.rs',
+    group: 'Manifest & Docs',
+    content: fuzzZipEntriesRsRaw,
+    summary: 'Fuzz target exercising ZIP entry ingestion with RAII temp cleanup.',
   },
   {
     path: 'tests/corpus/CORPUS.md',

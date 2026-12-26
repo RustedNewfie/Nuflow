@@ -3,7 +3,10 @@ use super::{
         find_matching_brace, is_css_ident_char, is_css_ident_start, skip_css_comment,
         skip_quoted_string, split_leading_ws_and_comments, split_selector_list, strip_css_comments,
     },
-    shared::{is_css_file, is_markup_for_css},
+    shared::{
+        decode_xml_entities_basic, find_tag_spans_ci, is_css_file, is_dynamic_script_ext,
+        is_markup_for_css, skip_markup_ignored, transform_style_blocks,
+    },
 };
 use crate::{html_cleanup, resources, types::Entry};
 use anyhow::Result;
@@ -42,84 +45,6 @@ fn strip_comments_and_cdata(markup: &str) -> String {
     }
 }
 
-/// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,
-/// and `<script>` blocks, replacing each block's inner CSS with the value returned by `f`.
-fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
-    let bytes = markup.as_bytes();
-    let len = bytes.len();
-    let mut out = String::with_capacity(len);
-    let mut i = 0usize;
-    let mut last = 0usize;
-
-    while i < len {
-        if bytes[i] == b'<' {
-            if bytes[i..].starts_with(b"<!--") {
-                let end = markup[i + 4..]
-                    .find("-->")
-                    .map(|rel| i + 4 + rel + 3)
-                    .unwrap_or(len);
-                i = end;
-                continue;
-            }
-            if bytes[i..].starts_with(b"<![CDATA[") {
-                let end = markup[i + 9..]
-                    .find("]]>")
-                    .map(|rel| i + 9 + rel + 3)
-                    .unwrap_or(len);
-                i = end;
-                continue;
-            }
-            if html_cleanup::starts_with_tag_ci(&markup[i..], "script") {
-                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
-                    if markup[i..=open_end].trim_end().ends_with("/>") {
-                        i = open_end + 1;
-                        continue;
-                    }
-                    let close_end =
-                        html_cleanup::find_closing_tag_ci(&markup[open_end + 1..], "script")
-                            .map(|rel| open_end + 1 + rel)
-                            .unwrap_or(len);
-                    i = close_end;
-                    continue;
-                }
-            }
-            if html_cleanup::starts_with_tag_ci(&markup[i..], "style") {
-                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 1) {
-                    if markup[i..=open_end].trim_end().ends_with("/>") {
-                        i = open_end + 1;
-                        continue;
-                    }
-                    let inner_start = open_end + 1;
-                    if let Some((close_rel, close_end_rel)) =
-                        html_cleanup::find_closing_tag_bounds_ci(&markup[inner_start..], "style")
-                    {
-                        let inner_end = inner_start + close_rel;
-                        let block_end = inner_start + close_end_rel;
-                        let inner = &markup[inner_start..inner_end];
-                        let replaced = f(inner);
-                        out.push_str(&markup[last..inner_start]);
-                        out.push_str(&replaced);
-                        last = inner_end;
-                        i = block_end;
-                        continue;
-                    }
-                }
-            }
-        }
-        i += 1;
-    }
-
-    if last == 0 {
-        return markup.to_owned();
-    }
-    out.push_str(&markup[last..]);
-    out
-}
-
-fn link_tag_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)<link\b[^>]*>"#).unwrap())
-}
 
 fn xml_stylesheet_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
@@ -171,25 +96,19 @@ fn markup_has_script_tag(markup: &str) -> bool {
             i += 1;
             continue;
         }
+        if let Some(next) = skip_markup_ignored(markup, i) {
+            i = next;
+            continue;
+        }
         let rest = &markup[i..];
-        if rest.starts_with("<!--") {
-            i = rest
-                .get(4..)
-                .and_then(|s| s.find("-->"))
-                .map(|rel| i + 4 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
-        if rest.starts_with("<![CDATA[") {
-            i = rest
-                .get(9..)
-                .and_then(|s| s.find("]]>"))
-                .map(|rel| i + 9 + rel + 3)
-                .unwrap_or(len);
-            continue;
-        }
         if html_cleanup::starts_with_tag_ci(rest, "script") {
             return true;
+        }
+        if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1) {
+                i = tag_end + 1;
+                continue;
+            }
         }
         i += 1;
     }
@@ -201,14 +120,7 @@ fn has_dynamic_script(entries: &[Entry]) -> bool {
         if *dir {
             continue;
         }
-        if matches!(
-            name.rsplit('.')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .as_str(),
-            "js" | "json" | "dtbook"
-        ) {
+        if is_dynamic_script_ext(name) {
             return true;
         }
         if is_markup_for_css(name) {
@@ -574,7 +486,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         // Pass 1: discover stylesheets referenced by markup (<link>, <?xml-stylesheet?>, @import)
         let mut referenced = HashSet::new();
         let mut queue = Vec::new();
-        let link_re = link_tag_re();
         let xml_ss_re = xml_stylesheet_re();
         let rel_re = rel_attr_re();
         let href_re = href_attr_re();
@@ -589,8 +500,8 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
             };
             let stripped = strip_comments_and_cdata(text);
 
-            for m in link_re.find_iter(&stripped) {
-                let tag = m.as_str();
+            for (start, end) in find_tag_spans_ci(&stripped, "link") {
+                let tag = &stripped[start..end];
                 let is_ss = rel_re
                     .captures(tag)
                     .and_then(|c| capture_first_group(&c, &[1, 2]))
@@ -605,9 +516,10 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                     .captures(tag)
                     .and_then(|c| capture_first_group(&c, &[1, 2]))
                 {
+                    let decoded = decode_xml_entities_basic(raw);
                     record_css_ref(
                         name,
-                        raw,
+                        &decoded,
                         &all_css,
                         &mut referenced,
                         &mut queue,
@@ -623,9 +535,10 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                     .captures(m.as_str())
                     .and_then(|c| capture_first_group(&c, &[1, 2]))
                 {
+                    let decoded = decode_xml_entities_basic(raw);
                     record_css_ref(
                         name,
-                        raw,
+                        &decoded,
                         &all_css,
                         &mut referenced,
                         &mut queue,
@@ -717,6 +630,26 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     }
 
     Ok(stats)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::transform_style_blocks;
+
+    #[test]
+    fn transform_style_blocks_skips_self_closing_script_and_style() {
+        let html = r#"<html><head><script src="a.js"/><style/><style>.used{color:red}</style></head></html>"#;
+        let mut seen = Vec::new();
+        let out = transform_style_blocks(html, |css| {
+            seen.push(css.to_owned());
+            ".kept{color:red}".to_owned()
+        });
+        assert_eq!(seen, vec![".used{color:red}"]);
+        assert_eq!(
+            out,
+            r#"<html><head><script src="a.js"/><style/><style>.kept{color:red}</style></head></html>"#
+        );
+    }
 }
 
 #[cfg(test)]

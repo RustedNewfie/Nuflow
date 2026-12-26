@@ -1315,10 +1315,7 @@ fn worker_cancels_on_receiver_drop_and_app_caps_log_lines() {
     while !cancel.is_cancelled() && std::time::Instant::now() < deadline {
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
-    assert!(
-        cancel.is_cancelled(),
-        "worker should cancel once receiver drops"
-    );
+    assert!(cancel.is_cancelled(), "worker should cancel once receiver drops");
 
     // R4-14: log buffer keeps the newest 2000 lines when flooded via worker events.
     let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);

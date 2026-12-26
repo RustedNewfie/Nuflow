@@ -1,5 +1,6 @@
 mod validator;
 
+pub(crate) use validator::for_each_css_ref_span;
 pub use validator::validate;
 
 use crate::{
@@ -323,8 +324,21 @@ pub fn process_cancellable(
     let mut total_bytes = 0u64;
     let mut declared_total = 0u64;
     for i in 0..archive.len() {
-        let mut f = archive.by_index(i)?;
-        let name = f.name()?.into_owned();
+        let mut f = archive.by_index(i).map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::UnsafeArchive,
+                format!("Reading ZIP entry {i}: {e}"),
+            ))
+        })?;
+        let name = f
+            .name()
+            .map_err(|e| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::UnsafeArchive,
+                    format!("Reading ZIP entry name {i}: {e}"),
+                ))
+            })?
+            .into_owned();
         if name.len() > MAX_ENTRY_NAME_BYTES
             || is_unsafe_zip_entry_path(&name)
             || !names.insert(name.clone())
@@ -654,6 +668,12 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
     let unsupported = |detail: String| {
         anyhow::Error::new(NuflowError::new(ErrorCode::UnsupportedEncoding, detail))
     };
+    if bytes.starts_with(&[0xFF, 0xFE, 0x00, 0x00]) || bytes.starts_with(&[0x00, 0x00, 0xFE, 0xFF])
+    {
+        return Err(unsupported(format!(
+            "Unsupported UTF-32 encoding in {name}"
+        )));
+    }
     let is_utf16 = bytes.starts_with(&[0xFF, 0xFE]) || bytes.starts_with(&[0xFE, 0xFF]);
     let text = if is_utf16 {
         let little = bytes[0] == 0xFF;

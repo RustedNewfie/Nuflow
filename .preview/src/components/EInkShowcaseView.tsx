@@ -35,7 +35,7 @@ interface LogEntry {
   prefix: string;
   size: string;
   suffix: string;
-  kind: 'ok' | 'summary' | 'warn';
+  kind: 'ok' | 'summary' | 'warn' | 'error';
 }
 
 interface EInkShowcaseViewProps {
@@ -317,7 +317,7 @@ export function EInkShowcaseView({
     setProgress(0);
     setConsoleLogs((prev) => [
       ...prev,
-      { prefix: 'Batch cancelled by user.', size: '', suffix: '', kind: 'warn' },
+      { prefix: 'Batch cancelled by user.', size: '', suffix: '', kind: 'error' },
     ]);
     onNotify('Batch cancelled.');
   };
@@ -980,13 +980,17 @@ export function EInkShowcaseView({
                 <p
                   key={`${idx}-${entry.prefix}`}
                   className={
-                    entry.kind === 'warn'
+                    entry.kind === 'error'
                       ? isLight
-                        ? 'text-[#D97706]'
-                        : 'text-[#FBBF24]'
-                      : isLight
-                        ? 'text-[#15803D]'
-                        : 'text-[#4ADE80]'
+                        ? 'text-[#B91C1C]'
+                        : 'text-[#F87171]'
+                      : entry.kind === 'warn'
+                        ? isLight
+                          ? 'text-[#D97706]'
+                          : 'text-[#FBBF24]'
+                        : isLight
+                          ? 'text-[#15803D]'
+                          : 'text-[#4ADE80]'
                   }
                 >
                   {entry.prefix}
@@ -997,15 +1001,16 @@ export function EInkShowcaseView({
             </div>
           )}
         </div>
+      </div>
 
-        {/* Settings Modal inside E-Ink Frame */}
-        {showSettingsModal && (
-          <div
-            className="fixed inset-0 bg-black/55 flex items-center justify-center p-4 z-50 overflow-y-auto"
-            onClick={(e) => {
-              if (e.target === e.currentTarget) setShowSettingsModal(false);
-            }}
-          >
+      {/* Settings Modal rendered outside the CSS zoom container so fixed positioning stays accurate */}
+      {showSettingsModal && (
+        <div
+          className="fixed inset-0 bg-black/55 flex items-center justify-center p-4 z-50 overflow-y-auto font-eink"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowSettingsModal(false);
+          }}
+        >
             <div
               role="dialog"
               aria-modal="true"
@@ -1171,7 +1176,9 @@ export function EInkShowcaseView({
                     setMainHeight('1280');
                     setTheme('light');
                     setAppendFormatSuffix(true);
-                    onNotify('Defaults restored (800 × 1280 px, Paper Light; language preserved).');
+                    onNotify(
+                      'Defaults restored (800 × 1280 px, Paper Light; desktop resets saved language to OS auto-detect, preview keeps active language).',
+                    );
                   }}
                   className="px-3 py-1.5 text-xs font-medium border border-current cursor-pointer ui-press"
                 >
@@ -1204,7 +1211,6 @@ export function EInkShowcaseView({
             </div>
           </div>
         )}
-      </div>
     </div>
   );
 }

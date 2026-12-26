@@ -871,9 +871,7 @@ fn css_cleanup_round4_self_closing_style_untouched_font_family_and_cipher_uri() 
         ),
     ];
     assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
-    assert!(font_entries
-        .iter()
-        .any(|e| e.0 == "META-INF/encryption.xml"));
+    assert!(font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"));
     let css_out = String::from_utf8(
         font_entries
             .iter()
@@ -884,4 +882,107 @@ fn css_cleanup_round4_self_closing_style_untouched_font_family_and_cipher_uri() 
     )
     .unwrap();
     assert!(css_out.contains(orig_font_family), "{css_out}");
+}
+
+#[test]
+fn css_cleanup_round5_short_style_quote_aware_link_fonts_and_cdata() {
+    // R5-03 & R5-22a: short <style> block (<6 bytes) must find its own closing tag,
+    // and quoted "<script>" inside an attribute must not trigger script fail-closed skip.
+    let mut style_entries = vec![(
+        "OEBPS/ch1.xhtml".into(),
+        br#"<html><head><style>a{}</style><style>.used { color: #000; } .dead { color: #999; }</style></head><body><p class="used" title="&lt;script&gt;">ok</p><p title="<script>">ok2</p></body></html>"#
+            .to_vec(),
+        false,
+    )];
+    let css_stats = remove_unused_css(&mut style_entries).unwrap();
+    assert_eq!(css_stats.rules_removed, 1);
+    let html_out = String::from_utf8(style_entries[0].1.clone()).unwrap();
+    assert!(html_out.contains("<style>a{}</style>"), "{html_out}");
+    assert!(html_out.contains(".used"), "{html_out}");
+    assert!(!html_out.contains(".dead"), "{html_out}");
+
+    // R5-13: quote-aware <link> parsing and XML entity decoding keep styles/a&b.css referenced.
+    let mut link_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" data-note="a > b" href="styles/a&amp;b.css"/></head><body><p class="keep">ok</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/a&b.css".into(),
+            br#".keep { color: #111; } .drop { color: #888; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let link_stats = remove_unused_css(&mut link_entries).unwrap();
+    assert_eq!(link_stats.rules_removed, 1);
+    let linked_css = String::from_utf8(link_entries[1].1.clone()).unwrap();
+    assert!(linked_css.contains(".keep"), "{linked_css}");
+    assert!(!linked_css.contains(".drop"), "{linked_css}");
+
+    // R5-17: external/data @font-face rules stay intact; comment-only encryption.xml is removed.
+    let mut font_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Local.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "META-INF/encryption.xml".into(),
+            br#"<encryption><!-- EncryptedData --><EncryptedData><CipherData><CipherReference URI="../OEBPS/Fonts/Local.ttf"/></CipherData></EncryptedData></encryption>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/Local.ttf".into(), vec![1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            br#"@font-face { font-family: "Local"; src: url("Fonts/Local.ttf"); } @font-face { font-family: "Remote"; src: url("https://example.com/r.woff2"); } @font-face { font-family: "Inline"; src: url("data:font/woff2;base64,AAAA"); }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
+    assert!(
+        !font_entries.iter().any(|e| e.0 == "META-INF/encryption.xml"),
+        "encryption.xml with only a comment mentioning EncryptedData must be removed"
+    );
+    let css_out = String::from_utf8(
+        font_entries
+            .iter()
+            .find(|e| e.0 == "OEBPS/main.css")
+            .unwrap()
+            .1
+            .clone(),
+    )
+    .unwrap();
+    assert!(!css_out.contains("Fonts/Local.ttf"), "{css_out}");
+    assert!(css_out.contains("https://example.com/r.woff2"), "{css_out}");
+    assert!(css_out.contains("data:font/woff2;base64,AAAA"), "{css_out}");
+
+    // R5-17: non-UTF-8 encryption.xml returns Err instead of lossily mutating bytes.
+    let mut bad_enc = vec![
+        ("OEBPS/Fonts/Local.ttf".into(), vec![1, 2, 3], false),
+        ("META-INF/encryption.xml".into(), vec![0xFF, 0xFE, 0x00], false),
+    ];
+    assert!(remove_embedded_fonts(&mut bad_enc).is_err());
+
+    // R5-22b: CDATA sections containing rendition:layout must not be rewritten.
+    let mut layout_entries = vec![(
+        "OEBPS/package.opf".into(),
+        br#"<package><metadata><![CDATA[<meta property="rendition:layout">pre-paginated</meta>]]><meta property="rendition:layout">pre-paginated</meta></metadata></package>"#
+            .to_vec(),
+        false,
+    )];
+    assert_eq!(drop_unsupported_layout(&mut layout_entries), 1);
+    let opf_out = String::from_utf8(layout_entries[0].1.clone()).unwrap();
+    assert!(
+        opf_out.contains(r#"<![CDATA[<meta property="rendition:layout">pre-paginated</meta>]]>"#),
+        "{opf_out}"
+    );
+    assert!(
+        opf_out.contains(r#"<meta property="rendition:layout">reflowable</meta>"#),
+        "{opf_out}"
+    );
 }

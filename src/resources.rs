@@ -22,8 +22,9 @@ fn decode_percent(s: &str) -> Option<String> {
             if i + 2 >= b.len() {
                 return None;
             }
-            let hex = std::str::from_utf8(&b[i + 1..i + 3]).ok()?;
-            out.push(u8::from_str_radix(hex, 16).ok()?);
+            let hi = crate::html_cleanup::hex_nibble(b[i + 1])?;
+            let lo = crate::html_cleanup::hex_nibble(b[i + 2])?;
+            out.push((hi << 4) | lo);
             i += 3;
         } else {
             out.push(b[i]);
@@ -142,10 +143,6 @@ fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
         ranges.extend(cdata_regex().find_iter(text).map(|m| (m.start(), m.end())));
     }
     ranges
-}
-
-fn in_comment(pos: usize, ranges: &[(usize, usize)]) -> bool {
-    ranges.iter().any(|&(start, end)| pos >= start && pos < end)
 }
 
 fn opf_attr_value(attr: &Attribute<'_>) -> Option<String> {
@@ -325,29 +322,9 @@ fn type_attr_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])type\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
-fn meta_cover_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?meta\b[^>]*[\s"'/]name\s*=\s*["']cover["'][^>]*>"#)
-            .unwrap()
-    })
-}
-
-fn content_attr_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])content\s*=\s*["']([^"']+)["']"#).unwrap())
-}
-
-fn spine_toc_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)<(?:[\w.-]+:)?spine\b[^>]*[\s"'/]toc\s*=\s*["']([^"']+)["'][^>]*>"#)
-            .unwrap()
-    })
-}
-
 fn rewrite_uri(base: &str, uri: &str, map: &HashMap<String, String>) -> String {
-    let Some(key) = resolve(base, uri) else {
+    let decoded = crate::css_cleanup::decode_xml_entities_basic(uri);
+    let Some(key) = resolve(base, &decoded) else {
         return uri.into();
     };
     let Some(target) = map.get(&key) else {
@@ -355,6 +332,28 @@ fn rewrite_uri(base: &str, uri: &str, map: &HashMap<String, String>) -> String {
     };
     let tail = uri.find(['?', '#']).map(|i| &uri[i..]).unwrap_or("");
     format!("{}{}", relative(base, target), tail)
+}
+
+fn rewrite_css_segment(base: &str, seg: &str, map: &HashMap<String, String>) -> String {
+    let mut out = String::new();
+    let mut last = 0usize;
+    crate::pipeline::for_each_css_ref_span(seg, |start, end| {
+        let orig = &seg[start..end];
+        let rewritten = rewrite_uri(base, orig, map);
+        if rewritten != orig {
+            if out.is_empty() {
+                out.reserve(seg.len());
+            }
+            out.push_str(&seg[last..start]);
+            out.push_str(&rewritten);
+            last = end;
+        }
+    });
+    if last == 0 {
+        return seg.to_owned();
+    }
+    out.push_str(&seg[last..]);
+    out
 }
 
 fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> String {
@@ -413,32 +412,46 @@ pub fn rewrite(base: &str, text: &str, map: &HashMap<String, String>) -> String 
         return text.to_owned();
     }
     if crate::css_cleanup::is_css_file(base) {
-        return rewrite_outside_css_comments(text, |seg| rewrite_segment(base, seg, map));
+        return rewrite_outside_css_comments(text, |seg| rewrite_css_segment(base, seg, map));
     }
     rewrite_outside_comments(text, |seg| rewrite_segment(base, seg, map))
 }
 
 fn collect_refs(base: &str, text: &str) -> HashSet<String> {
     let mut found = HashSet::new();
+    if crate::css_cleanup::is_css_file(base) {
+        let clean = crate::css_cleanup::strip_css_comments(text);
+        crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
+            let decoded = crate::css_cleanup::decode_xml_entities_basic(&clean[start..end]);
+            if let Some(path) = resolve(base, &decoded) {
+                found.insert(path);
+            }
+        });
+        return found;
+    }
     for c in uri_regex().captures_iter(text) {
-        if let Some(path) = resolve(base, &c[1]) {
+        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[1]);
+        if let Some(path) = resolve(base, &decoded) {
             found.insert(path);
         }
     }
     for c in unquoted_url_regex().captures_iter(text) {
-        if let Some(path) = resolve(base, &c[2]) {
+        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[2]);
+        if let Some(path) = resolve(base, &decoded) {
             found.insert(path);
         }
     }
     for c in css_import_regex().captures_iter(text) {
-        if let Some(path) = resolve(base, &c[3]) {
+        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[3]);
+        if let Some(path) = resolve(base, &decoded) {
             found.insert(path);
         }
     }
     for c in srcset_regex().captures_iter(text) {
         for item in c[3].split(',') {
             if let Some(url) = item.split_whitespace().next() {
-                if let Some(path) = resolve(base, url) {
+                let decoded = crate::css_cleanup::decode_xml_entities_basic(url);
+                if let Some(path) = resolve(base, &decoded) {
                     found.insert(path);
                 }
             }
@@ -662,9 +675,6 @@ pub(crate) fn optimize_spooled(
         bail!("Missing OPF manifest");
     }
 
-    let meta_cover_re = meta_cover_regex();
-    let content_re = content_attr_regex();
-
     let mut declared = HashSet::new();
     let mut protected = HashSet::new();
     let mut uncertain = false;
@@ -687,8 +697,15 @@ pub(crate) fn optimize_spooled(
         }
         protected.extend(collect_guide_covers(name, xml));
 
-        for m in meta_cover_re.find_iter(xml) {
-            if let Some(cid) = content_re.captures(m.as_str()).map(|c| c[1].to_owned()) {
+        let comments = comment_ranges(xml);
+        for (start, end) in find_opf_tag_spans(xml, &comments, b"meta") {
+            let tag = &xml[start..end];
+            if !extract_decoded_attr_from_tag(tag, b"name")
+                .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
+            {
+                continue;
+            }
+            if let Some(cid) = extract_decoded_attr_from_tag(tag, b"content") {
                 if let Some(path) = id_to_path.get(&cid) {
                     protected.insert(path.clone());
                 } else {
@@ -707,14 +724,8 @@ pub(crate) fn optimize_spooled(
         if *dir {
             continue;
         }
-        if matches!(
-            name.rsplit('.')
-                .next()
-                .unwrap_or("")
-                .to_ascii_lowercase()
-                .as_str(),
-            "js" | "json" | "dtbook"
-        ) || (is_text(name) && std::str::from_utf8(bytes).is_err())
+        if crate::css_cleanup::is_dynamic_script_ext(name)
+            || (is_text(name) && std::str::from_utf8(bytes).is_err())
         {
             uncertain = true;
             break;
@@ -849,17 +860,21 @@ fn find_xml_tag_end(text: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
+fn find_opf_tag_spans(
+    text: &str,
+    comments: &[(usize, usize)],
+    target_local: &[u8],
+) -> Vec<(usize, usize)> {
     let bytes = text.as_bytes();
     let mut spans = Vec::new();
     let mut pos = 0usize;
     while let Some(rel) = text[pos..].find('<') {
         let start = pos + rel;
-        let mut after_lt = start + 1;
-        if in_comment(start, comments) {
-            pos = after_lt;
+        if let Some((_, c_end)) = comments.iter().find(|&&(s, e)| start >= s && start < e) {
+            pos = *c_end;
             continue;
         }
+        let mut after_lt = start + 1;
         let mut scan = after_lt;
         while scan < bytes.len()
             && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
@@ -869,16 +884,16 @@ fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, u
         if bytes.get(scan) == Some(&b':') && scan > after_lt {
             after_lt = scan + 1;
         }
-        let Some(tag_head) = bytes[after_lt..].get(..4) else {
+        let Some(tag_head) = bytes[after_lt..].get(..target_local.len()) else {
             pos = start + 1;
             continue;
         };
-        let after_item = after_lt + 4;
+        let after_tag = after_lt + target_local.len();
         let boundary_ok = bytes
-            .get(after_item)
+            .get(after_tag)
             .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>');
-        if tag_head.eq_ignore_ascii_case(b"item") && boundary_ok {
-            if let Some(end) = find_xml_tag_end(text, after_item) {
+        if tag_head.eq_ignore_ascii_case(target_local) && boundary_ok {
+            if let Some(end) = find_xml_tag_end(text, after_tag) {
                 spans.push((start, end));
                 pos = end;
                 continue;
@@ -888,6 +903,10 @@ fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, u
         pos = start + 1;
     }
     spans
+}
+
+fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    find_opf_tag_spans(text, comments, b"item")
 }
 
 /// Remove `<item>` manifest entries from all `.opf` files whose resolved `href` is in `removed_paths`.
@@ -968,27 +987,20 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
 
         // Collect referenced cover/toc IDs so duplicate href cleanup never discards an active ID.
         let mut preferred_ids = HashSet::new();
-        for m in meta_cover_regex().find_iter(&xml) {
-            if in_comment(m.start(), &comments) {
+        for (start, end) in find_opf_tag_spans(&xml, &comments, b"meta") {
+            let tag = &xml[start..end];
+            if !extract_decoded_attr_from_tag(tag, b"name")
+                .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
+            {
                 continue;
             }
-            if let Some(id_val) =
-                extract_decoded_attr_from_tag(m.as_str(), b"content").or_else(|| {
-                    content_attr_regex()
-                        .captures(m.as_str())
-                        .map(|c| c[1].to_owned())
-                })
-            {
+            if let Some(id_val) = extract_decoded_attr_from_tag(tag, b"content") {
                 preferred_ids.insert(id_val);
             }
         }
-        for c in spine_toc_regex().captures_iter(&xml) {
-            if let Some(m) = c.get(0) {
-                if in_comment(m.start(), &comments) {
-                    continue;
-                }
-                let toc_id = extract_decoded_attr_from_tag(m.as_str(), b"toc")
-                    .unwrap_or_else(|| c[1].to_owned());
+        for (start, end) in find_opf_tag_spans(&xml, &comments, b"spine") {
+            let tag = &xml[start..end];
+            if let Some(toc_id) = extract_decoded_attr_from_tag(tag, b"toc") {
                 preferred_ids.insert(toc_id);
             }
         }

@@ -847,17 +847,8 @@ fn remove_opf_items_handles_quoted_gt_and_rejects_non_utf8() {
 #[test]
 fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt() {
     // R4-04: reject percent-encoded NUL, backslash, scheme colon, and leading slash.
-    for bad in [
-        "img%00.png",
-        "foo%5Cbar.png",
-        "javascript%3Aalert(1)",
-        "%2Fetc%2Fpasswd",
-    ] {
-        assert_eq!(
-            resolve("OPS/ch1.xhtml", bad),
-            None,
-            "expected None for {bad}"
-        );
+    for bad in ["img%00.png", "foo%5Cbar.png", "javascript%3Aalert(1)", "%2Fetc%2Fpasswd"] {
+        assert_eq!(resolve("OPS/ch1.xhtml", bad), None, "expected None for {bad}");
     }
 
     // R4-06: rewrite() must skip CSS /* ... */ comments while updating active rules.
@@ -869,10 +860,7 @@ fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt
         "{rewritten}"
     );
     assert!(rewritten.contains("url('img/a.webp')"), "{rewritten}");
-    assert!(
-        rewritten.contains(r#"content: "/* keep */""#),
-        "{rewritten}"
-    );
+    assert!(rewritten.contains(r#"content: "/* keep */""#), "{rewritten}");
 
     // R4-07: reconcile_manifest preserves quoted '>' in item attributes and matches entity-encoded cover IDs.
     let mut entries = vec![
@@ -888,9 +876,47 @@ fn resources_round4_resolve_decoded_rewrite_css_comments_and_reconcile_quoted_gt
     let opf = String::from_utf8(entries[0].1.clone()).unwrap();
     assert!(!opf.contains(r#"id="dup""#), "{opf}");
     assert!(
-        opf.contains(
-            r#"<item id="a&amp;b" title="x > y" href="img/cover.webp" media-type="image/webp"/>"#
-        ),
+        opf.contains(r#"<item id="a&amp;b" title="x > y" href="img/cover.webp" media-type="image/webp"/>"#),
         "{opf}"
     );
+}
+
+#[test]
+fn resources_round5_entities_css_strings_and_cover_meta() {
+    // R5-04a: XML entity-encoded filename in XHTML attribute resolves and rewrites.
+    let map = HashMap::from([("OPS/img/a&b.png".into(), "OPS/img/a&b.webp".into())]);
+    let xhtml = r#"<img src="img/a&amp;b.png"/>"#;
+    assert_eq!(
+        rewrite("OPS/ch.xhtml", xhtml, &map),
+        r#"<img src="img/a%26b.webp"/>"#
+    );
+
+    // R5-04b: CSS content: string containing url(...) must not be rewritten.
+    let css_map = HashMap::from([("OPS/img/a.jpg".into(), "OPS/img/a.webp".into())]);
+    let css = r#".note::before { content: "url('img/a.jpg')"; } .real { background: url('img/a.jpg'); }"#;
+    let out = rewrite("OPS/style.css", css, &css_map);
+    assert!(out.contains(r#"content: "url('img/a.jpg')""#), "{out}");
+    assert!(out.contains("url('img/a.webp')"), "{out}");
+
+    // R5-06: entity-encoded EPUB2 cover ID protects the cover image instead of triggering uncertain mode.
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><meta name="cover" content="cov&amp;1" data-note="x > y"/></metadata><manifest><item id="cov&amp;1" href="img/c.jpg" media-type="image/jpeg"/><item id="dup" href="img/d.jpg" media-type="image/jpeg"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/img/c.jpg".into(), vec![9, 9, 9], false),
+        ("OPS/img/d.jpg".into(), vec![9, 9, 9], false),
+    ];
+    let (dups, unused) = optimize(
+        &mut entries,
+        OutputFormat::Jpeg,
+        true,
+        false,
+    )
+    .unwrap();
+    assert_eq!((dups, unused), (1, 0));
+    assert!(entries.iter().any(|e| e.0 == "OPS/img/c.jpg"));
+    assert!(!entries.iter().any(|e| e.0 == "OPS/img/d.jpg"));
 }

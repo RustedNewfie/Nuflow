@@ -21,12 +21,64 @@ fn viewport_width_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s,])width\s*=\s*\d+"#).unwrap())
 }
 
-fn rendition_layout_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)(<meta\b[^>]*[\s"'/]property\s*=\s*["']rendition:layout["'][^>]*>)\s*pre-paginated\s*(</meta>)"#)
-            .unwrap()
-    })
+fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
+    let bytes = opf.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last = 0usize;
+    let mut i = 0usize;
+    let mut count = 0usize;
+    let prop_re = {
+        static RE: OnceLock<Regex> = OnceLock::new();
+        RE.get_or_init(|| {
+            Regex::new(r#"(?is)(?:^|[\s"'/])property\s*=\s*["']rendition:layout["']"#).unwrap()
+        })
+    };
+
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = super::shared::skip_markup_ignored(opf, i) {
+            i = next;
+            continue;
+        }
+        let rest = &opf[i..];
+        if crate::html_cleanup::starts_with_tag_ci(rest, "meta") {
+            if let Some(open_end) = crate::html_cleanup::find_tag_end(opf, i + 5) {
+                let open_tag = &opf[i..=open_end];
+                if !open_tag.trim_end().ends_with("/>") && prop_re.is_match(open_tag) {
+                    let inner_start = open_end + 1;
+                    if let Some(close_rel) = opf[inner_start..].find('<') {
+                        let inner_end = inner_start + close_rel;
+                        let inner = &opf[inner_start..inner_end];
+                        let tail = &opf[inner_end..];
+                        if inner.trim().eq_ignore_ascii_case("pre-paginated")
+                            && tail.len() >= 7
+                            && tail[..7].eq_ignore_ascii_case("</meta>")
+                        {
+                            out.push_str(&opf[last..inner_start]);
+                            out.push_str("reflowable");
+                            last = inner_end;
+                            i = inner_end + 7;
+                            count += 1;
+                            continue;
+                        }
+                    }
+                }
+                i = open_end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+
+    if count == 0 {
+        return (opf.to_owned(), 0);
+    }
+    out.push_str(&opf[last..]);
+    (out, count)
 }
 
 fn split_declarations(decls: &str) -> Vec<&str> {
@@ -329,7 +381,6 @@ fn is_fixed_viewport_meta(tag: &str) -> bool {
 
 pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
     let mut removed_count = 0usize;
-    let rendition_re = rendition_layout_re();
 
     for (name, bytes, dir) in entries.iter_mut() {
         if *dir {
@@ -369,28 +420,7 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
             }
         } else if resources::is_opf_file(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
-                let mut out = String::with_capacity(text.len());
-                let mut pos = 0usize;
-                let mut local_n = 0usize;
-                while pos < text.len() {
-                    if let Some(rel) = text[pos..].find("<!--") {
-                        let c_start = pos + rel;
-                        let seg = &text[pos..c_start];
-                        local_n += rendition_re.find_iter(seg).count();
-                        out.push_str(&rendition_re.replace_all(seg, "${1}reflowable${2}"));
-                        let c_end = text[c_start + 4..]
-                            .find("-->")
-                            .map(|r| c_start + 4 + r + 3)
-                            .unwrap_or(text.len());
-                        out.push_str(&text[c_start..c_end]);
-                        pos = c_end;
-                    } else {
-                        let seg = &text[pos..];
-                        local_n += rendition_re.find_iter(seg).count();
-                        out.push_str(&rendition_re.replace_all(seg, "${1}reflowable${2}"));
-                        break;
-                    }
-                }
+                let (out, local_n) = rewrite_rendition_layout(text);
                 if local_n > 0 {
                     removed_count += local_n;
                     *bytes = out.into_bytes();

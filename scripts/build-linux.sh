@@ -79,6 +79,7 @@ chmod 0755 "${appdir}/AppRun"
 appimagetool_bin="${APPIMAGETOOL:-}"
 if [[ -z "$appimagetool_bin" ]]; then
   if command -v appimagetool >/dev/null 2>&1; then
+    # Local dev convenience: trust preinstalled appimagetool in PATH (CI has none and verifies the pinned download below).
     appimagetool_bin="$(command -v appimagetool)"
   else
     command -v curl >/dev/null || { echo "Missing curl to download appimagetool" >&2; exit 1; }

@@ -1,16 +1,14 @@
-use crate::{css_cleanup, resources, types::OutputFormat};
+use crate::{css_cleanup, html_cleanup, resources, types::OutputFormat};
 use anyhow::{bail, Context, Result};
 use quick_xml::{
     events::{BytesStart, Event},
     Reader, XmlVersion,
 };
-use regex::Regex;
 use std::{
     collections::{BTreeMap, HashSet},
     fs::File,
     io::Read,
     path::Path,
-    sync::OnceLock,
 };
 use zip::{CompressionMethod, ZipArchive};
 
@@ -117,34 +115,102 @@ fn is_external_or_non_file_uri(uri: &str) -> bool {
     false
 }
 
-fn css_url_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)\burl\(\s*(?:"([^"]*)"|'([^']*)'|([^)\s"']+))\s*\)"#).unwrap()
-    })
-}
-
-fn css_import_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)@import\s+(?:"([^"]*)"|'([^']*)')"#).unwrap())
-}
-
 fn extract_css_refs(css: &str) -> Vec<String> {
     let clean = css_cleanup::strip_css_comments(css);
-    let url_re = css_url_regex();
-    let import_re = css_import_regex();
     let mut out = Vec::new();
-    for cap in url_re.captures_iter(&clean) {
-        if let Some(m) = cap.get(1).or_else(|| cap.get(2)).or_else(|| cap.get(3)) {
-            out.push(m.as_str().to_owned());
-        }
-    }
-    for cap in import_re.captures_iter(&clean) {
-        if let Some(m) = cap.get(1).or_else(|| cap.get(2)) {
-            out.push(m.as_str().to_owned());
-        }
-    }
+    for_each_css_ref_span(&clean, |start, end| {
+        out.push(clean[start..end].to_owned());
+    });
     out
+}
+
+/// Calls `on_ref(start, end)` for every `url(...)` and `@import "..."` / `@import '...'`
+/// target span outside CSS comments (caller strips comments first) and outside quoted
+/// CSS string literals such as `content: "url(missing.png)"`.
+pub(crate) fn for_each_css_ref_span(css: &str, mut on_ref: impl FnMut(usize, usize)) {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = css[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
+        }
+        if b == b'"' || b == b'\'' {
+            i = css_cleanup::skip_quoted_string(css, i).unwrap_or(len);
+            continue;
+        }
+        if (b == b'u' || b == b'U')
+            && i + 4 <= len
+            && bytes[i..i + 4].eq_ignore_ascii_case(b"url(")
+            && (i == 0 || !css_cleanup::is_css_ident_char(bytes[i - 1]))
+        {
+            let mut p = i + 4;
+            while p < len && bytes[p].is_ascii_whitespace() {
+                p += 1;
+            }
+            if p < len && (bytes[p] == b'"' || bytes[p] == b'\'') {
+                let quote = bytes[p];
+                let start = p + 1;
+                if let Some(end_after_quote) = css_cleanup::skip_quoted_string(css, p) {
+                    let end = if end_after_quote > start && bytes[end_after_quote - 1] == quote {
+                        end_after_quote - 1
+                    } else {
+                        end_after_quote
+                    };
+                    if start < end {
+                        on_ref(start, end);
+                    }
+                    i = end_after_quote;
+                    continue;
+                }
+                break;
+            }
+            let start = p;
+            while p < len && !bytes[p].is_ascii_whitespace() && bytes[p] != b')' {
+                p += 1;
+            }
+            if start < p {
+                on_ref(start, p);
+            }
+            i = p;
+            continue;
+        }
+        if b == b'@'
+            && i + 7 <= len
+            && bytes[i..i + 7].eq_ignore_ascii_case(b"@import")
+            && bytes.get(i + 7).is_some_and(|c| c.is_ascii_whitespace())
+        {
+            let mut p = i + 7;
+            while p < len && bytes[p].is_ascii_whitespace() {
+                p += 1;
+            }
+            if p < len && (bytes[p] == b'"' || bytes[p] == b'\'') {
+                let quote = bytes[p];
+                let start = p + 1;
+                if let Some(end_after_quote) = css_cleanup::skip_quoted_string(css, p) {
+                    let end = if end_after_quote > start && bytes[end_after_quote - 1] == quote {
+                        end_after_quote - 1
+                    } else {
+                        end_after_quote
+                    };
+                    if start < end {
+                        on_ref(start, end);
+                    }
+                    i = end_after_quote;
+                    continue;
+                }
+                break;
+            }
+            i = p;
+            continue;
+        }
+        i += 1;
+    }
 }
 
 fn attr_value_lossy(attr: &quick_xml::events::attributes::Attribute<'_>) -> String {
@@ -179,7 +245,9 @@ fn collect_tag_refs(
                             | b"video"
                             | b"track"
                             | b"embed"
-                            | b"iframe",
+                            | b"iframe"
+                            | b"frame"
+                            | b"input",
                         b"src"
                     ) | (b"video", b"poster")
                         | (b"link" | b"a" | b"area" | b"image" | b"use", b"href")
@@ -187,7 +255,7 @@ fn collect_tag_refs(
                 );
                 if take_attr {
                     refs.push((doc_name.to_owned(), val));
-                } else if key_local == b"srcset" {
+                } else if key_local == b"srcset" || key_local == b"imagesrcset" {
                     for part in val.split(',') {
                         if let Some(url) = part.split_whitespace().next() {
                             refs.push((doc_name.to_owned(), url.to_owned()));
@@ -873,22 +941,16 @@ fn collect_element_ids(text: &str) -> HashSet<String> {
     ids
 }
 
-fn hex_nibble(b: u8) -> Option<u8> {
-    match b {
-        b'0'..=b'9' => Some(b - b'0'),
-        b'a'..=b'f' => Some(b - b'a' + 10),
-        b'A'..=b'F' => Some(b - b'A' + 10),
-        _ => None,
-    }
-}
-
 fn percent_decode_fragment(fragment: &str) -> String {
     let bytes = fragment.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
     while i < bytes.len() {
         if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
+            if let (Some(hi), Some(lo)) = (
+                html_cleanup::hex_nibble(bytes[i + 1]),
+                html_cleanup::hex_nibble(bytes[i + 2]),
+            ) {
                 out.push((hi << 4) | lo);
                 i += 3;
                 continue;

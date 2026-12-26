@@ -2,8 +2,8 @@
 use eframe::egui;
 #[cfg(target_os = "macos")]
 use std::sync::{
-    mpsc::{self, Receiver},
-    Arc,
+    mpsc::{self, Receiver, Sender},
+    Arc, Mutex, OnceLock,
 };
 
 #[cfg(target_os = "macos")]
@@ -90,12 +90,22 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
 
     menu.init_for_nsapp();
 
+    static MENU_TARGET: OnceLock<Mutex<(Sender<muda::MenuEvent>, egui::Context)>> = OnceLock::new();
     let (tx, rx) = mpsc::channel();
     let egui_ctx = ctx.clone();
-    let _ = MenuEvent::set_event_handler(Some(Arc::new(move |event| {
-        let _ = tx.send(event);
-        egui_ctx.request_repaint();
-    })));
+    if let Some(slot) = MENU_TARGET.get() {
+        if let Ok(mut guard) = slot.lock() {
+            *guard = (tx, egui_ctx);
+        }
+    } else {
+        let slot = MENU_TARGET.get_or_init(|| Mutex::new((tx, egui_ctx)));
+        let _ = MenuEvent::set_event_handler(Some(Arc::new(move |event| {
+            if let Ok(guard) = slot.lock() {
+                let _ = guard.0.send(event);
+                guard.1.request_repaint();
+            }
+        })));
+    }
 
     Some(NativeMenu {
         _menu: menu,

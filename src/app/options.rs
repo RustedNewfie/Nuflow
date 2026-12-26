@@ -230,13 +230,14 @@ impl App {
                             .iter()
                             .enumerate()
                             {
+                                let tip = format!("{label}\n{}", tr.tooltip_clean_text);
                                 if let Some(flag) = self.categories.get_mut(i) {
                                     ui.checkbox(flag, *label)
                                 } else {
                                     ui.label(*label)
                                 }
-                                .on_hover_text(tr.tooltip_clean_text)
-                                .on_disabled_hover_text(tr.tooltip_clean_text);
+                                .on_hover_text(&tip)
+                                .on_disabled_hover_text(&tip);
                             }
                         });
                     });

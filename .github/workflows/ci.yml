@@ -156,6 +156,9 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Check version sync
+        run: bash scripts/check-version-sync.sh
+
       - name: Check preview locale drift (NF-08)
         run: python3 scripts/generate-preview-locales.py --check
 

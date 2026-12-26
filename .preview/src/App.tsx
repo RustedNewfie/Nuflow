@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Download, Check, Loader2 } from 'lucide-react';
 import { AboutModal } from './components/AboutModal';
 import { EInkShowcaseView } from './components/EInkShowcaseView';
@@ -18,6 +18,14 @@ export default function App() {
   const [downloaded, setDownloaded] = useState(false);
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const downloadedTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (downloadedTimerRef.current !== null) window.clearTimeout(downloadedTimerRef.current);
+    };
+  }, []);
 
   const notify = useCallback((text: string) => {
     if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
@@ -35,7 +43,11 @@ export default function App() {
       await downloadRustSourceArchive();
       setDownloaded(true);
       notify('Downloaded nuflow-epub-optimizer-v0.10.8-src.zip');
-      window.setTimeout(() => setDownloaded(false), 2000);
+      if (downloadedTimerRef.current !== null) window.clearTimeout(downloadedTimerRef.current);
+      downloadedTimerRef.current = window.setTimeout(() => {
+        setDownloaded(false);
+        downloadedTimerRef.current = null;
+      }, 2000);
     } catch (err) {
       notify(err instanceof Error ? err.message : 'Failed to build source archive');
     } finally {

@@ -726,3 +726,35 @@ fn imaging_round4_non_jpeg_decode_overflow_offsets_nan_jpeg_and_webp_rgb() {
     assert_eq!(entries[0].0, "a.png");
     assert_eq!(entries[2].0, "c.png");
 }
+
+#[test]
+fn imaging_round5_gif_limits_tiff_magic_and_tag262_count() {
+    // R5-02: crafted GIF with logical screen > MAX_IMAGE_WIDTH must not panic or allocate unbounded frames.
+    let mut huge_gif = b"GIF89a".to_vec();
+    huge_gif.extend_from_slice(&u16::MAX.to_le_bytes()); // width = 65535
+    huge_gif.extend_from_slice(&u16::MAX.to_le_bytes()); // height = 65535
+    huge_gif.extend_from_slice(&[0x00, 0x00, 0x00, 0x3B]);
+    assert!(!detect_image_traits("bomb.gif", &huge_gif).animated);
+
+    // R5-08: TIFF header with byte order "II" but wrong magic (not 42) must be ignored.
+    let mut bad_magic = b"II\x2B\x00".to_vec();
+    bad_magic.extend_from_slice(&8u32.to_le_bytes());
+    bad_magic.extend_from_slice(&1u16.to_le_bytes());
+    bad_magic.extend_from_slice(&262u16.to_le_bytes());
+    bad_magic.extend_from_slice(&3u16.to_le_bytes());
+    bad_magic.extend_from_slice(&1u32.to_le_bytes());
+    bad_magic.extend_from_slice(&5u16.to_le_bytes());
+    bad_magic.extend_from_slice(&[0u8; 2]);
+    assert!(!detect_image_traits("fake.tif", &bad_magic).cmyk);
+
+    // R5-08: tag 262 (PhotometricInterpretation) with field_count > 2 holds an offset, not inline CMYK value 5.
+    let mut multi_262 = b"II*\0".to_vec();
+    multi_262.extend_from_slice(&8u32.to_le_bytes());
+    multi_262.extend_from_slice(&1u16.to_le_bytes());
+    multi_262.extend_from_slice(&262u16.to_le_bytes());
+    multi_262.extend_from_slice(&3u16.to_le_bytes());
+    multi_262.extend_from_slice(&3u32.to_le_bytes());
+    multi_262.extend_from_slice(&5u32.to_le_bytes());
+    multi_262.extend_from_slice(&[0u8; 4]);
+    assert!(!detect_image_traits("badcount.tif", &multi_262).cmyk);
+}

@@ -33,7 +33,10 @@ fn embed_windows_resources() -> Result<(), String> {
     let major = env::var("CARGO_PKG_VERSION_MAJOR").unwrap_or_else(|_| "0".into());
     let minor = env::var("CARGO_PKG_VERSION_MINOR").unwrap_or_else(|_| "0".into());
     let patch = env::var("CARGO_PKG_VERSION_PATCH").unwrap_or_else(|_| "0".into());
-    let icon_rc = icon_path.to_string_lossy().replace('\\', "/");
+    let icon_rc = icon_path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .replace('"', "\"\"");
 
     let rc_content = format!(
         r#"1 ICON "{icon_rc}"
@@ -149,7 +152,16 @@ fn find_rc_exe(target_arch: &str) -> Option<PathBuf> {
             .filter_map(|e| e.ok().map(|e| e.path()))
             .filter(|p| p.is_dir())
             .collect();
-        versions.sort();
+        versions.sort_by_key(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|s| {
+                    s.split('.')
+                        .map(|part| part.parse::<u32>().unwrap_or(0))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        });
         versions.reverse();
         for ver_dir in versions {
             let candidate = ver_dir.join(sdk_arch).join("rc.exe");

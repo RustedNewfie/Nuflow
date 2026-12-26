@@ -543,24 +543,21 @@ pub(crate) fn convert_entries_spooled(
         }
         planned_names.insert(target.clone());
         lower_names.insert(target_lower);
+        let bytes_per_pixel = if traits.high_bit_depth { 8u64 } else { 4u64 };
         let est_decoded_bytes = ImageReader::new(Cursor::new(data))
             .with_guessed_format()
             .ok()
             .and_then(|mut reader| {
-                let mut limits = Limits::default();
-                limits.max_image_width = Some(MAX_IMAGE_WIDTH);
-                limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
-                limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
-                reader.limits(limits);
+                reader.limits(image_limits());
                 reader.into_dimensions().ok()
             })
             .map(|(w, h)| {
                 (w as u64)
                     .saturating_mul(h as u64)
-                    .saturating_mul(4)
+                    .saturating_mul(bytes_per_pixel)
                     .clamp(1, MAX_IMAGE_ALLOC_BYTES)
             })
-            .unwrap_or_else(|| (data.len() as u64).saturating_mul(4).max(1));
+            .unwrap_or_else(|| (data.len() as u64).saturating_mul(bytes_per_pixel).max(1));
         jobs.push(Job {
             idx,
             name: name.clone(),
@@ -788,10 +785,27 @@ impl ImageTraits {
     }
 }
 
+fn image_limits() -> Limits {
+    let mut limits = Limits::default();
+    limits.max_image_width = Some(MAX_IMAGE_WIDTH);
+    limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
+    limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
+    limits
+}
+
 fn detect_gif(bytes: &[u8]) -> ImageTraits {
-    use image::AnimationDecoder;
+    use image::{AnimationDecoder, ImageDecoder};
+    let mut reader = ImageReader::new(Cursor::new(bytes));
+    reader.set_format(ImageFormat::Gif);
+    reader.limits(image_limits());
+    if reader.into_dimensions().is_err() {
+        return ImageTraits::default();
+    }
     let animated = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
-        .map(|d| d.into_frames().take(2).count() > 1)
+        .and_then(|mut d| {
+            d.set_limits(image_limits())?;
+            Ok(d.into_frames().take(2).count() > 1)
+        })
         .unwrap_or(false);
     ImageTraits {
         animated,
@@ -891,6 +905,9 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
         Some(b"MM") => false,
         _ => return traits,
     };
+    if read_u16_endian(bytes, 2, little) != Some(42) {
+        return traits;
+    }
     let mut ifd = read_u32_endian(bytes, 4, little).unwrap_or(0) as usize;
     let mut visited = HashSet::new();
     let mut pages = 0usize;
@@ -955,7 +972,7 @@ fn detect_tiff(bytes: &[u8]) -> ImageTraits {
                         }
                     }
                 }
-                262 if field_type == 3 && field_count >= 1 => {
+                262 if field_type == 3 && field_count == 1 => {
                     if read_u16_endian(bytes, off + 8, little) == Some(5) {
                         traits.cmyk = true; // Photometric = CMYK
                     }
