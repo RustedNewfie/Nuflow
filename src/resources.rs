@@ -185,7 +185,8 @@ fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option
                     if attr
                         .key
                         .local_name()
-                        .as_ref().as_bytes()
+                        .as_ref()
+                        .as_bytes()
                         .eq_ignore_ascii_case(attr_local)
                     {
                         return opf_attr_value(&attr);

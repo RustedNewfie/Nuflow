@@ -234,7 +234,12 @@ fn collect_tag_refs(
 
     for attr_res in e.attributes() {
         let attr = attr_res.with_context(|| format!("Malformed XML attribute in {doc_name}"))?;
-        let key_local = attr.key.local_name().as_ref().as_bytes().to_ascii_lowercase();
+        let key_local = attr
+            .key
+            .local_name()
+            .as_ref()
+            .as_bytes()
+            .to_ascii_lowercase();
         let val = attr_value_lossy(&attr);
 
         match kind {
@@ -989,7 +994,10 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
             }
             Ok(Event::Text(e)) => {
                 if let Some(dc) = current {
-                    if !String::from_utf8_lossy(e.as_ref().as_bytes()).trim().is_empty() {
+                    if !String::from_utf8_lossy(e.as_ref().as_bytes())
+                        .trim()
+                        .is_empty()
+                    {
                         found.insert(dc);
                     }
                 }
