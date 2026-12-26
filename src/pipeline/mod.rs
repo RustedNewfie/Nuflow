@@ -251,6 +251,16 @@ pub fn process_cancellable(
     output_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<(PathBuf, Stats)> {
+    process_cancellable_with_dir_keys(path, settings, output_dir, cancel, None)
+}
+
+pub(crate) fn process_cancellable_with_dir_keys(
+    path: &Path,
+    settings: Settings,
+    output_dir: &Path,
+    cancel: &CancelToken,
+    mut dir_keys: Option<&mut HashSet<String>>,
+) -> Result<(PathBuf, Stats)> {
     settings.validate()?;
     cancel.check()?;
     if !output_dir.is_dir() {
@@ -272,13 +282,16 @@ pub fn process_cancellable(
     // the output directory: on case-insensitive filesystems (default macOS and
     // Windows volumes) it would be the same file, discovered only at persist.
     let output_key = collision_key(&output_name);
-    let case_variant_exists = std::fs::read_dir(output_dir)
-        .map(|entries| {
-            entries
-                .flatten()
-                .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key)
-        })
-        .unwrap_or(false);
+    let case_variant_exists = match dir_keys.as_deref() {
+        Some(keys) => keys.contains(&output_key),
+        None => std::fs::read_dir(output_dir)
+            .map(|entries| {
+                entries
+                    .flatten()
+                    .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key)
+            })
+            .unwrap_or(false),
+    };
     if output == path
         || canon_output == canon_input
         || canon_output_target.as_ref() == Some(&canon_input)
@@ -597,6 +610,9 @@ pub fn process_cancellable(
             format!("Saving EPUB without overwriting: {}", e.error),
         ))
     })?;
+    if let Some(keys) = dir_keys.as_deref_mut() {
+        keys.insert(output_key);
+    }
     Ok((output, stats))
 }
 

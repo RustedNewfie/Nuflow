@@ -986,3 +986,76 @@ fn css_cleanup_round5_short_style_quote_aware_link_fonts_and_cdata() {
         "{opf_out}"
     );
 }
+
+#[test]
+fn css_cleanup_round6_style_attr_cdata_import_comment_and_local_font() {
+    // R6-03: quote-aware style attr parsing must not rewrite style="..." inside another attribute value.
+    let mut attr_entries = vec![(
+        "OEBPS/ch1.xhtml".into(),
+        br#"<html><body><p title='x style="position:fixed"' style="position: fixed; color: #111;">ok</p></body></html>"#
+            .to_vec(),
+        false,
+    )];
+    let removed_layout = drop_unsupported_layout(&mut attr_entries);
+    assert_eq!(removed_layout, 1);
+    let attr_html = String::from_utf8(attr_entries[0].1.clone()).unwrap();
+    assert!(attr_html.contains(r#"title='x style="position:fixed"'"#), "{attr_html}");
+    assert!(attr_html.contains(r#"style="color: #111;""#), "{attr_html}");
+
+    // R6-05 & R6-08a & R6-10: CDATA containing '<!--', quoted @import, and '<script>' inside <style>
+    // must not suppress unused CSS pruning.
+    let mut unused_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><style>.a::before { content: "<script>"; } .dead { color: red; }</style><![CDATA[ <!-- ]]><link rel="stylesheet" href="live.css"/></head><body><p class="a">hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/live.css".into(),
+            br#".a::before { content: '@import "https://example.com/missing.css";'; color: #000; }"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/orphan.css".into(),
+            br#".orphan { color: blue; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let unused_stats = remove_unused_css(&mut unused_entries).unwrap();
+    assert_eq!(unused_stats.stylesheets_removed, 1);
+    assert_eq!(unused_stats.rules_removed, 1);
+    assert!(unused_entries.iter().any(|e| e.0 == "OEBPS/live.css"));
+    assert!(!unused_entries.iter().any(|e| e.0 == "OEBPS/orphan.css"));
+    let unused_html = String::from_utf8(unused_entries[0].1.clone()).unwrap();
+    assert!(!unused_html.contains(".dead"), "{unused_html}");
+
+    // R6-09: comment between value and !important must still drop fixed positioning.
+    let (stripped, count) = strip_unsupported_layout_css(".nav { position: fixed /* note */ !important; color: #000; }", false);
+    assert_eq!(count, 1);
+    assert!(!stripped.contains("position: fixed"), "{stripped}");
+    assert!(stripped.contains("color: #000"), "{stripped}");
+
+    // R6-15: local()-only @font-face must be preserved when embedded fonts are removed.
+    let mut font_entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Emb.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/Emb.ttf".into(), vec![1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            br#"@font-face { font-family: "Emb"; src: url("Fonts/Emb.ttf"); } @font-face { font-family: "Sys"; src: local("Georgia"); }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut font_entries).unwrap(), 1);
+    let css_out = String::from_utf8(font_entries[1].1.clone()).unwrap();
+    assert!(!css_out.contains("Fonts/Emb.ttf"), "{css_out}");
+    assert!(css_out.contains(r#"local("Georgia")"#), "{css_out}");
+}
+

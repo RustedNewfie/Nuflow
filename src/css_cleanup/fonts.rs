@@ -53,7 +53,10 @@ fn is_external_or_data_font_only(clean_body: &str) -> bool {
             return false;
         }
     }
-    saw_url
+    if saw_url {
+        return true;
+    }
+    clean_body.to_ascii_lowercase().contains("local(")
 }
 
 fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Option<String>> {

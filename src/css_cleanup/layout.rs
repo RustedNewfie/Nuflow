@@ -1,5 +1,5 @@
 use super::{
-    scanner::{find_matching_brace, skip_css_comment, skip_quoted_string},
+    scanner::{find_matching_brace, skip_css_comment, skip_quoted_string, strip_css_comments},
     shared::{apply_to_html_style_blocks_and_attrs, is_css_file, replace_html_tags_outside_raw},
 };
 use crate::{html_cleanup, resources, types::Entry};
@@ -128,26 +128,28 @@ fn split_declarations(decls: &str) -> Vec<&str> {
     out
 }
 
+fn normalize_decl_value(val: &str) -> String {
+    let stripped = strip_css_comments(val);
+    stripped
+        .split('!')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase()
+}
+
 fn is_fixed_position_decl(prop: &str, val: &str) -> bool {
     if prop != "position" {
         return false;
     }
-    let clean_val = val
-        .split('!')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    matches!(clean_val.as_str(), "fixed" | "absolute" | "sticky")
+    matches!(
+        normalize_decl_value(val).as_str(),
+        "fixed" | "absolute" | "sticky"
+    )
 }
 
 fn is_unsupported_layout_decl(prop: &str, val: &str, has_fixed_position: bool) -> bool {
-    let clean_val = val
-        .split('!')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
+    let clean_val = normalize_decl_value(val);
 
     if is_fixed_position_decl(prop, val) {
         return true;

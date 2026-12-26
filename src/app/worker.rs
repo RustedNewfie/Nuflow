@@ -10,6 +10,7 @@ use crate::{
 use anyhow::Result;
 use std::{
     any::Any,
+    collections::HashSet,
     path::{Path, PathBuf},
     sync::mpsc::{self, Receiver, SyncSender},
     thread,
@@ -79,6 +80,7 @@ fn process_one(
     settings: Settings,
     mode: &BatchMode,
     cancel: &CancelToken,
+    dir_keys: Option<&mut HashSet<String>>,
 ) -> Result<(PathBuf, Option<u64>, Stats)> {
     match mode {
         BatchMode::Preview => {
@@ -88,10 +90,12 @@ fn process_one(
             Ok((p.to_path_buf(), new_bytes, stats))
         }
         BatchMode::Convert(dir) => {
-            pipeline::process_cancellable(p, settings, dir, cancel).map(|(out, stats)| {
-                let new_bytes = out.metadata().ok().map(|m| m.len());
-                (out, new_bytes, stats)
-            })
+            pipeline::process_cancellable_with_dir_keys(p, settings, dir, cancel, dir_keys).map(
+                |(out, stats)| {
+                    let new_bytes = out.metadata().ok().map(|m| m.len());
+                    (out, new_bytes, stats)
+                },
+            )
         }
     }
 }
@@ -124,6 +128,15 @@ pub fn spawn_batch_worker_cancellable(
         let mut total_new_bytes = 0u64;
         let mut cancelled = false;
         let mut disconnected = false;
+        let mut convert_dir_keys: Option<HashSet<String>> = match &mode {
+            BatchMode::Convert(dir) => std::fs::read_dir(dir).ok().map(|entries| {
+                entries
+                    .flatten()
+                    .map(|e| crate::types::collision_key(&e.file_name().to_string_lossy()))
+                    .collect()
+            }),
+            BatchMode::Preview => None,
+        };
 
         for (index, p) in files.into_iter().enumerate() {
             if cancel.is_cancelled() {
@@ -133,7 +146,7 @@ pub fn spawn_batch_worker_cancellable(
             let orig_bytes = p.metadata().ok().map(|m| m.len());
             // Per-file catch_unwind (NF-05): one panic must not abort the batch.
             let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                process_one(&p, settings, &mode, &cancel)
+                process_one(&p, settings, &mode, &cancel, convert_dir_keys.as_mut())
             }));
             match outcome {
                 Ok(Ok((display_path, new_bytes, stats))) => {

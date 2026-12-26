@@ -22,27 +22,31 @@ pub struct UnusedCssStats {
     pub stylesheets_removed: usize,
 }
 
-fn html_comment_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?s)<!--.*?-->"#).unwrap())
-}
-
-fn cdata_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?s)<!\[CDATA\[.*?\]\]>"#).unwrap())
-}
-
 fn strip_comments_and_cdata(markup: &str) -> String {
-    let without_comments = if markup.contains("<!--") {
-        html_comment_re().replace_all(markup, "")
-    } else {
-        std::borrow::Cow::Borrowed(markup)
-    };
-    if without_comments.contains("<![CDATA[") {
-        cdata_re().replace_all(&without_comments, "").into_owned()
-    } else {
-        without_comments.into_owned()
+    if !markup.contains("<!--") && !markup.contains("<![CDATA[") {
+        return markup.to_owned();
     }
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = skip_markup_ignored(markup, i) {
+                out.push_str(&markup[last..i]);
+                i = next;
+                last = next;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    if last == 0 {
+        return markup.to_owned();
+    }
+    out.push_str(&markup[last..]);
+    out
 }
 
 
@@ -63,14 +67,49 @@ fn href_attr_re() -> &'static Regex {
     })
 }
 
-fn css_import_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(
-            r#"(?i)@import\s+(?:url\(\s*(?:"([^"]+)"|'([^']+)'|([^)\s"']+))\s*\)|"([^"]+)"|'([^']+)')"#,
-        )
-        .unwrap()
-    })
+fn css_import_url_target(css: &str, start: usize) -> Option<(usize, usize, usize)> {
+    let bytes = css.as_bytes();
+    let len = bytes.len();
+    let mut p = start;
+    while p < len && bytes[p].is_ascii_whitespace() {
+        p += 1;
+    }
+    if p < len && (bytes[p] == b'"' || bytes[p] == b'\'') {
+        let quote = bytes[p];
+        let val_start = p + 1;
+        let end_after = skip_quoted_string(css, p)?;
+        let val_end = if end_after > val_start && bytes[end_after - 1] == quote {
+            end_after - 1
+        } else {
+            end_after
+        };
+        return Some((val_start, val_end, end_after));
+    }
+    if p + 4 <= len && bytes[p..p + 4].eq_ignore_ascii_case(b"url(") {
+        let mut q = p + 4;
+        while q < len && bytes[q].is_ascii_whitespace() {
+            q += 1;
+        }
+        if q < len && (bytes[q] == b'"' || bytes[q] == b'\'') {
+            let quote = bytes[q];
+            let val_start = q + 1;
+            let end_after = skip_quoted_string(css, q)?;
+            let val_end = if end_after > val_start && bytes[end_after - 1] == quote {
+                end_after - 1
+            } else {
+                end_after
+            };
+            return Some((val_start, val_end, end_after));
+        }
+        let val_start = q;
+        while q < len && !bytes[q].is_ascii_whitespace() && bytes[q] != b')' {
+            q += 1;
+        }
+        if val_start < q {
+            return Some((val_start, q, q));
+        }
+    }
+    None
 }
 
 fn class_attr_re() -> &'static Regex {
@@ -103,6 +142,18 @@ fn markup_has_script_tag(markup: &str) -> bool {
         let rest = &markup[i..];
         if html_cleanup::starts_with_tag_ci(rest, "script") {
             return true;
+        }
+        if html_cleanup::starts_with_tag_ci(rest, "style") {
+            if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 6) {
+                if markup[i..=open_end].trim_end().ends_with("/>") {
+                    i = open_end + 1;
+                } else {
+                    i = html_cleanup::find_closing_tag_ci(rest, "style")
+                        .map(|rel| i + rel)
+                        .unwrap_or(len);
+                }
+                continue;
+            }
         }
         if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
             if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1) {
@@ -182,10 +233,37 @@ fn collect_css_imports(
     can_remove_files: &mut bool,
 ) {
     let clean = strip_css_comments(css);
-    for cap in css_import_re().captures_iter(&clean) {
-        if let Some(raw) = capture_first_group(&cap, &[1, 2, 3, 4, 5]) {
-            record_css_ref(base, raw, all_css, referenced, queue, can_remove_files);
+    let bytes = clean.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        let b = bytes[i];
+        if b >= 0x80 {
+            let Some(ch) = clean[i..].chars().next() else {
+                break;
+            };
+            i += ch.len_utf8();
+            continue;
         }
+        if b == b'"' || b == b'\'' {
+            i = skip_quoted_string(&clean, i).unwrap_or(len);
+            continue;
+        }
+        if b == b'@'
+            && i + 7 <= len
+            && bytes[i..i + 7].eq_ignore_ascii_case(b"@import")
+            && bytes.get(i + 7).is_some_and(|c| c.is_ascii_whitespace())
+        {
+            if let Some((vs, ve, next)) = css_import_url_target(&clean, i + 7) {
+                let raw = &clean[vs..ve];
+                if !raw.is_empty() {
+                    record_css_ref(base, raw, all_css, referenced, queue, can_remove_files);
+                }
+                i = next;
+                continue;
+            }
+        }
+        i += 1;
     }
 }
 
@@ -630,26 +708,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
     }
 
     Ok(stats)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::transform_style_blocks;
-
-    #[test]
-    fn transform_style_blocks_skips_self_closing_script_and_style() {
-        let html = r#"<html><head><script src="a.js"/><style/><style>.used{color:red}</style></head></html>"#;
-        let mut seen = Vec::new();
-        let out = transform_style_blocks(html, |css| {
-            seen.push(css.to_owned());
-            ".kept{color:red}".to_owned()
-        });
-        assert_eq!(seen, vec![".used{color:red}"]);
-        assert_eq!(
-            out,
-            r#"<html><head><script src="a.js"/><style/><style>.kept{color:red}</style></head></html>"#
-        );
-    }
 }
 
 #[cfg(test)]

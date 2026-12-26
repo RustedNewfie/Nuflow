@@ -113,34 +113,58 @@ pub fn is_text(name: &str) -> bool {
     )
 }
 
-fn html_comment_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?s)<!--(?:.*?-->|.*)").unwrap())
-}
-
 fn strip_comments(text: &str) -> String {
-    if !text.contains("<!--") {
+    if !text.contains("<!--") && !text.contains("<![CDATA[") {
         return text.to_owned();
     }
-    html_comment_regex().replace_all(text, " ").into_owned()
-}
-
-fn cdata_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"(?s)<!\[CDATA\[(?:.*?\]\]>|.*)").unwrap())
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'<' {
+            if text[i..].starts_with("<!--") {
+                if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+                    out.push_str(&text[last..i]);
+                    out.push(' ');
+                    i = next;
+                    last = next;
+                    continue;
+                }
+            } else if text[i..].starts_with("<![CDATA[") {
+                if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+                    i = next;
+                    continue;
+                }
+            }
+        }
+        i += 1;
+    }
+    if last == 0 {
+        return text.to_owned();
+    }
+    out.push_str(&text[last..]);
+    out
 }
 
 fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
-    if text.contains("<!--") {
-        ranges.extend(
-            html_comment_regex()
-                .find_iter(text)
-                .map(|m| (m.start(), m.end())),
-        );
+    if !text.contains("<!--") && !text.contains("<![CDATA[") {
+        return ranges;
     }
-    if text.contains("<![CDATA[") {
-        ranges.extend(cdata_regex().find_iter(text).map(|m| (m.start(), m.end())));
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+                ranges.push((i, next));
+                i = next;
+                continue;
+            }
+        }
+        i += 1;
     }
     ranges
 }
@@ -197,17 +221,29 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
 }
 
 fn rewrite_outside_comments(text: &str, mut f: impl FnMut(&str) -> String) -> String {
-    if !text.contains("<!--") {
+    if !text.contains("<!--") && !text.contains("<![CDATA[") {
         return f(text);
     }
-    let mut out = String::with_capacity(text.len());
-    let mut last = 0;
-    for m in html_comment_regex().find_iter(text) {
-        out.push_str(&f(&text[last..m.start()]));
-        out.push_str(m.as_str());
-        last = m.end();
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+                if last < i {
+                    out.push_str(&f(&text[last..i]));
+                }
+                out.push_str(&text[i..next]);
+                i = next;
+                last = next;
+                continue;
+            }
+        }
+        i += 1;
     }
-    if last < text.len() {
+    if last < len {
         out.push_str(&f(&text[last..]));
     }
     out
@@ -307,24 +343,89 @@ fn id_attr_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])id\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
-fn media_attr_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(^|[\s"'/])media-type\s*=\s*["'][^"']*["']"#).unwrap())
+fn replace_media_type_attr(item: &str, media_attr: &str) -> String {
+    let bytes = item.as_bytes();
+    let len = bytes.len();
+    let mut i = 1usize;
+    while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+        i += 1;
+    }
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] == b'>' || bytes[i] == b'/' {
+            break;
+        }
+        let name_start = i;
+        while i < len
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        {
+            i += 1;
+        }
+        let name_end = i;
+        let is_media_type = item[name_start..name_end].eq_ignore_ascii_case("media-type");
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        let after_val = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            let mut p = i + 1;
+            while p < len && bytes[p] != q {
+                p += 1;
+            }
+            if p >= len {
+                break;
+            }
+            p + 1
+        } else {
+            let mut p = i;
+            while p < len && !bytes[p].is_ascii_whitespace() && bytes[p] != b'>' {
+                p += 1;
+            }
+            p
+        };
+        if is_media_type {
+            let mut out = String::with_capacity(len);
+            out.push_str(&item[..name_start]);
+            out.push_str(media_attr);
+            out.push_str(&item[after_val..]);
+            return out;
+        }
+        i = after_val;
+    }
+    if let Some(prefix) = item.strip_suffix("/>") {
+        format!("{prefix} {media_attr}/>")
+    } else if let Some(prefix) = item.strip_suffix('>') {
+        format!("{prefix} {media_attr}>")
+    } else {
+        item.to_owned()
+    }
 }
 
-fn guide_ref_tag_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)<(?:[\w.-]+:)?reference\b[^>]*>"#).unwrap())
-}
-
-fn type_attr_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])type\s*=\s*["']([^"']+)["']"#).unwrap())
-}
-
-fn rewrite_uri(base: &str, uri: &str, map: &HashMap<String, String>) -> String {
-    let decoded = crate::css_cleanup::decode_xml_entities_basic(uri);
-    let Some(key) = resolve(base, &decoded) else {
+fn rewrite_uri(
+    base: &str,
+    uri: &str,
+    map: &HashMap<String, String>,
+    decode_entities: bool,
+) -> String {
+    let key_src = if decode_entities {
+        std::borrow::Cow::Owned(crate::css_cleanup::decode_xml_entities_basic(uri))
+    } else {
+        std::borrow::Cow::Borrowed(uri)
+    };
+    let Some(key) = resolve(base, &key_src) else {
         return uri.into();
     };
     let Some(target) = map.get(&key) else {
@@ -339,7 +440,7 @@ fn rewrite_css_segment(base: &str, seg: &str, map: &HashMap<String, String>) -> 
     let mut last = 0usize;
     crate::pipeline::for_each_css_ref_span(seg, |start, end| {
         let orig = &seg[start..end];
-        let rewritten = rewrite_uri(base, orig, map);
+        let rewritten = rewrite_uri(base, orig, map, false);
         if rewritten != orig {
             if out.is_empty() {
                 out.reserve(seg.len());
@@ -363,14 +464,14 @@ fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> Str
                 "{}{}{}{}",
                 &c[1],
                 &c[2],
-                rewrite_uri(base, &c[3], map),
+                rewrite_uri(base, &c[3], map, true),
                 &c[4]
             )
         })
         .into_owned();
     let updated_unquoted = unquoted_url_regex()
         .replace_all(&updated_attrs, |c: &Captures| {
-            format!("{}{}{}", &c[1], rewrite_uri(base, &c[2], map), &c[3])
+            format!("{}{}{}", &c[1], rewrite_uri(base, &c[2], map, true), &c[3])
         })
         .into_owned();
     let updated_imports = css_import_regex()
@@ -379,7 +480,7 @@ fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> Str
                 "{}{}{}{}",
                 &c[1],
                 &c[2],
-                rewrite_uri(base, &c[3], map),
+                rewrite_uri(base, &c[3], map, true),
                 &c[4]
             )
         })
@@ -395,7 +496,7 @@ fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> Str
                     let desc = it.next().unwrap_or("");
                     format!(
                         "{}{}{}",
-                        rewrite_uri(base, url, map),
+                        rewrite_uri(base, url, map, true),
                         if desc.is_empty() { "" } else { " " },
                         desc
                     )
@@ -407,6 +508,61 @@ fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> Str
         .into_owned()
 }
 
+fn rewrite_markup_with_styles(base: &str, text: &str, map: &HashMap<String, String>) -> String {
+    if !text.contains('<') {
+        return rewrite_segment(base, text, map);
+    }
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut out = String::with_capacity(len);
+    let mut last = 0usize;
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+                if last < i {
+                    out.push_str(&rewrite_segment(base, &text[last..i], map));
+                }
+                out.push_str(&text[i..next]);
+                i = next;
+                last = next;
+                continue;
+            }
+            let rest = &text[i..];
+            if crate::html_cleanup::starts_with_tag_ci(rest, "style") {
+                if let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 6) {
+                    if text[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                        continue;
+                    }
+                    if let Some((close_rel, close_end_rel)) =
+                        crate::html_cleanup::find_closing_tag_bounds_ci(rest, "style")
+                    {
+                        let inner_start = open_end + 1;
+                        let inner_end = i + close_rel;
+                        if inner_start <= inner_end {
+                            out.push_str(&rewrite_segment(base, &text[last..inner_start], map));
+                            let inner_css = &text[inner_start..inner_end];
+                            let rewritten_css = rewrite_outside_css_comments(inner_css, |seg| {
+                                rewrite_css_segment(base, seg, map)
+                            });
+                            out.push_str(&rewritten_css);
+                            last = inner_end;
+                            i += close_end_rel;
+                            continue;
+                        }
+                    }
+                }
+            }
+        }
+        i += 1;
+    }
+    if last < len {
+        out.push_str(&rewrite_segment(base, &text[last..], map));
+    }
+    out
+}
+
 pub fn rewrite(base: &str, text: &str, map: &HashMap<String, String>) -> String {
     if map.is_empty() {
         return text.to_owned();
@@ -414,21 +570,13 @@ pub fn rewrite(base: &str, text: &str, map: &HashMap<String, String>) -> String 
     if crate::css_cleanup::is_css_file(base) {
         return rewrite_outside_css_comments(text, |seg| rewrite_css_segment(base, seg, map));
     }
+    if crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg") {
+        return rewrite_markup_with_styles(base, text, map);
+    }
     rewrite_outside_comments(text, |seg| rewrite_segment(base, seg, map))
 }
 
-fn collect_refs(base: &str, text: &str) -> HashSet<String> {
-    let mut found = HashSet::new();
-    if crate::css_cleanup::is_css_file(base) {
-        let clean = crate::css_cleanup::strip_css_comments(text);
-        crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
-            let decoded = crate::css_cleanup::decode_xml_entities_basic(&clean[start..end]);
-            if let Some(path) = resolve(base, &decoded) {
-                found.insert(path);
-            }
-        });
-        return found;
-    }
+fn collect_refs_in_markup_seg(base: &str, text: &str, found: &mut HashSet<String>) {
     for c in uri_regex().captures_iter(text) {
         let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[1]);
         if let Some(path) = resolve(base, &decoded) {
@@ -457,6 +605,33 @@ fn collect_refs(base: &str, text: &str) -> HashSet<String> {
             }
         }
     }
+}
+
+fn collect_refs(base: &str, text: &str) -> HashSet<String> {
+    let mut found = HashSet::new();
+    if crate::css_cleanup::is_css_file(base) {
+        let clean = crate::css_cleanup::strip_css_comments(text);
+        crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
+            if let Some(path) = resolve(base, &clean[start..end]) {
+                found.insert(path);
+            }
+        });
+        return found;
+    }
+    if crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg") {
+        let stripped = crate::css_cleanup::transform_style_blocks(text, |css| {
+            let clean = crate::css_cleanup::strip_css_comments(css);
+            crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
+                if let Some(path) = resolve(base, &clean[start..end]) {
+                    found.insert(path);
+                }
+            });
+            String::new()
+        });
+        collect_refs_in_markup_seg(base, &stripped, &mut found);
+        return found;
+    }
+    collect_refs_in_markup_seg(base, text, &mut found);
     found
 }
 
@@ -504,13 +679,11 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
 }
 
 fn collect_guide_covers(opf: &str, text: &str) -> HashSet<String> {
-    let ref_tag = guide_ref_tag_regex();
-    let type_attr = type_attr_regex();
+    let comments = comment_ranges(text);
     let mut covers = HashSet::new();
-    for m in ref_tag.find_iter(text) {
-        let tag = m.as_str();
+    for (start, end) in find_opf_tag_spans(text, &comments, b"reference") {
+        let tag = &text[start..end];
         let is_cover = extract_decoded_attr_from_tag(tag, b"type")
-            .or_else(|| type_attr.captures(tag).map(|c| c[1].to_owned()))
             .is_some_and(|t| t.eq_ignore_ascii_case("cover"));
         if is_cover {
             if let Some(h) =
@@ -663,21 +836,24 @@ pub(crate) fn optimize_spooled(
         }
     }
 
+    let mut uncertain = false;
     let opfs: Vec<_> = entries
         .iter()
         .filter(|(n, _, d)| !*d && is_opf_file(n))
-        .map(|(n, b, _)| {
-            let xml = String::from_utf8_lossy(b);
-            (n.clone(), strip_comments(&xml))
+        .filter_map(|(n, b, _)| match std::str::from_utf8(b) {
+            Ok(xml) => Some((n.clone(), strip_comments(xml))),
+            Err(_) => {
+                uncertain = true;
+                None
+            }
         })
         .collect();
-    if opfs.is_empty() {
+    if opfs.is_empty() && !uncertain {
         bail!("Missing OPF manifest");
     }
 
     let mut declared = HashSet::new();
     let mut protected = HashSet::new();
-    let mut uncertain = false;
 
     for (name, xml) in &opfs {
         let items = manifest_items(name, xml);
@@ -972,7 +1148,6 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
     }
 
     let href = href_attr_regex();
-    let media = media_attr_regex();
     let id = id_attr_regex();
     let target_mime = format.mime_type();
     let media_attr = format!("media-type=\"{target_mime}\"");
@@ -1066,17 +1241,7 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                     continue;
                 }
                 claimed.insert(path);
-                let updated_item = if media.is_match(item) {
-                    media
-                        .replace(item, |c: &Captures| format!("{}{media_attr}", &c[1]))
-                        .into_owned()
-                } else if let Some(prefix) = item.strip_suffix("/>") {
-                    format!("{prefix} {media_attr}/>")
-                } else if let Some(prefix) = item.strip_suffix('>') {
-                    format!("{prefix} {media_attr}>")
-                } else {
-                    item.to_owned()
-                };
+                let updated_item = replace_media_type_attr(item, &media_attr);
                 if updated_item != item {
                     out.push_str(&xml[last..start]);
                     out.push_str(&updated_item);

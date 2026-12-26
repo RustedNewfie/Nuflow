@@ -147,7 +147,11 @@ pub(crate) fn for_each_css_ref_span(css: &str, mut on_ref: impl FnMut(usize, usi
         if (b == b'u' || b == b'U')
             && i + 4 <= len
             && bytes[i..i + 4].eq_ignore_ascii_case(b"url(")
-            && (i == 0 || !css_cleanup::is_css_ident_char(bytes[i - 1]))
+            && (i == 0
+                || css[..i]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|ch| !css_cleanup::is_css_ident_char(ch)))
         {
             let mut p = i + 4;
             while p < len && bytes[p].is_ascii_whitespace() {

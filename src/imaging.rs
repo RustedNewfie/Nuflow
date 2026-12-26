@@ -583,8 +583,10 @@ pub(crate) fn convert_entries_spooled(
     // Bounded parallelism: at most 8 workers, fewer when estimated decoded
     // RGBA footprints are large so concurrent decode allocations stay bounded.
     let max_decoded = jobs.iter().map(|j| j.est_decoded_bytes).max().unwrap_or(0);
+    // Budget ~3x decoded bytes per worker to cover concurrent decode + resize/grayscale + encode buffers.
+    let peak_per_worker = max_decoded.saturating_mul(3);
     let by_memory = (512 * 1024 * 1024u64)
-        .checked_div(max_decoded)
+        .checked_div(peak_per_worker)
         .unwrap_or(8)
         .clamp(1, 8) as usize;
     let threads = std::thread::available_parallelism()
@@ -804,7 +806,15 @@ fn detect_gif(bytes: &[u8]) -> ImageTraits {
     let animated = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
         .and_then(|mut d| {
             d.set_limits(image_limits())?;
-            Ok(d.into_frames().take(2).count() > 1)
+            let mut ok_frames = 0usize;
+            for frame in d.into_frames().take(2) {
+                if frame.is_ok() {
+                    ok_frames += 1;
+                } else {
+                    return Ok(false);
+                }
+            }
+            Ok(ok_frames > 1)
         })
         .unwrap_or(false);
     ImageTraits {
@@ -875,6 +885,7 @@ fn detect_png(bytes: &[u8]) -> ImageTraits {
             b"IHDR" if chunk_len >= 9 => {
                 traits.high_bit_depth = bytes[payload_start + 8] > 8;
             }
+            b"acTL" => traits.animated = true,
             b"iCCP" => traits.icc_profile = true,
             b"IDAT" | b"IEND" => break,
             _ => {}

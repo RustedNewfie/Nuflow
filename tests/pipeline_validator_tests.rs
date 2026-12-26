@@ -699,3 +699,48 @@ fn validate_round5_ignores_url_text_inside_css_strings() {
     );
     assert!(validate(&broken, OutputFormat::Jpeg).is_err());
 }
+
+#[test]
+fn validate_round6_ignores_prefixed_url_ident() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("prefixed_url.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><p>ok</p></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                ".a { --x: myurl(missing.png); --y: éurl(missing2.png); }".as_bytes(),
+            ),
+        ],
+    );
+    assert!(validate(&epub, OutputFormat::Jpeg).is_ok());
+
+    let broken = tmp.path().join("real_url_after_utf8.epub");
+    write_custom_epub(
+        &broken,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><p>ok</p></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                ".a { --x: é; background: url(missing.png); }".as_bytes(),
+            ),
+        ],
+    );
+    assert!(validate(&broken, OutputFormat::Jpeg).is_err());
+}
+

@@ -1,6 +1,4 @@
 use crate::html_cleanup;
-use regex::{Captures, Regex};
-use std::sync::OnceLock;
 
 pub fn is_css_file(path: &str) -> bool {
     path.rsplit('.')
@@ -24,7 +22,7 @@ pub(crate) fn is_dynamic_script_ext(name: &str) -> bool {
     )
 }
 
-pub(super) fn skip_markup_ignored(markup: &str, i: usize) -> Option<usize> {
+pub(crate) fn skip_markup_ignored(markup: &str, i: usize) -> Option<usize> {
     let rest = &markup[i..];
     let len = markup.len();
     if rest.starts_with("<!--") {
@@ -80,7 +78,9 @@ pub(crate) fn decode_xml_entities_basic(input: &str) -> String {
                 }
             }
         }
-        let ch = input[i..].chars().next().unwrap();
+        let Some(ch) = input[i..].chars().next() else {
+            break;
+        };
         out.push(ch);
         i += ch.len_utf8();
     }
@@ -123,7 +123,7 @@ pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usi
 
 /// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,
 /// and `<script>` blocks, replacing each block's inner CSS with the value returned by `f`.
-pub(super) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
+pub(crate) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
     let bytes = markup.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
@@ -184,16 +184,116 @@ pub(super) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> St
     out
 }
 
-pub(super) fn style_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')"#).unwrap())
+fn transform_style_attr_in_tag<F>(tag: &str, transform: &mut F) -> Option<String>
+where
+    F: FnMut(&str, bool) -> String,
+{
+    let bytes = tag.as_bytes();
+    let len = bytes.len();
+    let mut i = 1usize;
+    // Skip element name.
+    while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
+        i += 1;
+    }
+    let mut out = String::new();
+    let mut last = 0usize;
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] == b'>' || bytes[i] == b'/' {
+            break;
+        }
+        let attr_ws_start = if last == 0 {
+            let mut ws = i;
+            while ws > 0 && bytes[ws - 1].is_ascii_whitespace() {
+                ws -= 1;
+            }
+            ws
+        } else {
+            let mut ws = i;
+            while ws > last && bytes[ws - 1].is_ascii_whitespace() {
+                ws -= 1;
+            }
+            ws
+        };
+        let name_start = i;
+        while i < len
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/')
+        {
+            i += 1;
+        }
+        let name_end = i;
+        let is_style = tag[name_start..name_end].eq_ignore_ascii_case("style");
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        let (val_start, val_end, after_val, quote) = if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            let vs = i + 1;
+            let mut p = vs;
+            while p < len && bytes[p] != q {
+                p += 1;
+            }
+            if p >= len {
+                break;
+            }
+            (vs, p, p + 1, Some(q as char))
+        } else {
+            let vs = i;
+            let mut p = vs;
+            while p < len && !bytes[p].is_ascii_whitespace() && bytes[p] != b'>' {
+                p += 1;
+            }
+            (vs, p, p, None)
+        };
+        if is_style {
+            let Some(q) = quote else {
+                i = after_val;
+                continue;
+            };
+            let body = &tag[val_start..val_end];
+            let cleaned = transform(body, true);
+            if cleaned != body {
+                if out.is_empty() {
+                    out.reserve(len);
+                }
+                if cleaned.trim().is_empty() {
+                    out.push_str(&tag[last..attr_ws_start]);
+                } else {
+                    out.push_str(&tag[last..val_start - 1]);
+                    out.push(q);
+                    out.push_str(&cleaned);
+                    out.push(q);
+                }
+                last = after_val;
+            }
+        }
+        i = after_val;
+    }
+    if last == 0 {
+        None
+    } else {
+        out.push_str(&tag[last..]);
+        Some(out)
+    }
 }
 
 pub(super) fn apply_to_html_style_blocks_and_attrs<F>(html: &str, mut transform: F) -> String
 where
     F: FnMut(&str, bool) -> String,
 {
-    let attr_re = style_attr_re();
     let bytes = html.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
@@ -250,24 +350,7 @@ where
         if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
             if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 1) {
                 let tag = &html[i..=tag_end];
-                if attr_re.is_match(tag) {
-                    let updated_tag = attr_re
-                        .replace_all(tag, |c: &Captures| {
-                            let (quote, body) = if let Some(m) = c.get(2) {
-                                ("\"", m.as_str())
-                            } else if let Some(m) = c.get(3) {
-                                ("'", m.as_str())
-                            } else {
-                                return c[0].to_owned();
-                            };
-                            let cleaned = transform(body, true);
-                            if cleaned.trim().is_empty() {
-                                String::new()
-                            } else {
-                                format!("{}{quote}{cleaned}{quote}", &c[1])
-                            }
-                        })
-                        .into_owned();
+                if let Some(updated_tag) = transform_style_attr_in_tag(tag, &mut transform) {
                     out.push_str(&html[last_copy..i]);
                     out.push_str(&updated_tag);
                     last_copy = tag_end + 1;

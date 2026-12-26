@@ -45,6 +45,22 @@ def unescape(raw: str) -> str:
     return "".join(out)
 
 
+EXTRA_KEYS = (
+    "theme_light_label",
+    "theme_dark_label",
+    "appearance_heading",
+    "settings_output_heading",
+    "chk_append_format_suffix",
+    "tooltip_append_format_suffix",
+    "label_max_size",
+    "preset_custom",
+    "log_unused_css_rules_removed",
+    "tooltip_zoom",
+)
+LANG_CONST_RE = re.compile(r'lang_const!\(([a-z_]+),\s*\{(.*?)\}\);', re.S)
+LANG_ARM_RE = re.compile(r'([A-Za-z]+(?:\s*\|\s*[A-Za-z]+)*)\s*=>\s*"((?:[^"\\]|\\.)*)"')
+
+
 def extract() -> dict:
     locales = {}
     for path in sorted(I18N_DIR.glob("*.rs")):
@@ -54,6 +70,33 @@ def extract() -> dict:
         if fields:
             locales[path.stem] = fields
     return locales
+
+
+def extract_extra(expected_codes: list[str]) -> dict:
+    extra_path = I18N_DIR / "extra.rs"
+    text = extra_path.read_text(encoding="utf-8")
+    wanted = set(EXTRA_KEYS)
+    by_code = {code: {} for code in expected_codes}
+    expected_set = set(expected_codes)
+    found_keys = set()
+    for name, body in LANG_CONST_RE.findall(text):
+        if name not in wanted:
+            continue
+        found_keys.add(name)
+        for lhs, raw_val in LANG_ARM_RE.findall(body):
+            val = unescape(raw_val)
+            for variant in lhs.split("|"):
+                code = variant.strip().lower()
+                if code in expected_set:
+                    by_code[code][name] = val
+    missing_keys = sorted(wanted - found_keys)
+    if missing_keys:
+        raise SystemExit(f"extra.rs missing expected lang_const! keys: {missing_keys}")
+    for code in expected_codes:
+        missing = sorted(wanted - set(by_code[code]))
+        if missing:
+            raise SystemExit(f"extra.rs locale {code} missing keys: {missing}")
+    return by_code
 
 
 def render(locales: dict) -> str:
@@ -66,16 +109,19 @@ def render(locales: dict) -> str:
                 f"locale {code} keys differ from en: "
                 f"missing={sorted(reference - keys)} extra={sorted(keys - reference)}"
             )
+    extra = extract_extra(codes)
     payload = {
         "_generated": "scripts/generate-preview-locales.py from src/i18n/*.rs — do not edit",
         "languages": codes,
         "locales": {code: locales[code] for code in codes},
+        "extra": {code: extra[code] for code in codes},
     }
     return json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=False) + "\n"
 
 
 def main() -> int:
-    rendered = render(extract())
+    locales = extract()
+    rendered = render(locales)
     if "--check" in sys.argv[1:]:
         current = OUT.read_text(encoding="utf-8") if OUT.exists() else ""
         if current != rendered:
@@ -85,10 +131,10 @@ def main() -> int:
                 file=sys.stderr,
             )
             return 1
-        print(f"locales.generated.json up to date ({len(extract())} languages)")
+        print(f"locales.generated.json up to date ({len(locales)} languages)")
         return 0
     OUT.write_text(rendered, encoding="utf-8")
-    print(f"wrote {OUT.relative_to(ROOT)} ({len(extract())} languages)")
+    print(f"wrote {OUT.relative_to(ROOT)} ({len(locales)} languages)")
     return 0
 
 

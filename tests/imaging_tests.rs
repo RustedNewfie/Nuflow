@@ -758,3 +758,39 @@ fn imaging_round5_gif_limits_tiff_magic_and_tag262_count() {
     multi_262.extend_from_slice(&[0u8; 4]);
     assert!(!detect_image_traits("badcount.tif", &multi_262).cmyk);
 }
+
+#[test]
+fn imaging_round6_apng_actl_and_corrupt_gif_frame() {
+    // R6-06: PNG containing an acTL chunk before IDAT must be marked animated and preserved.
+    let mut apng = b"\x89PNG\r\n\x1a\n".to_vec();
+    let mut ihdr = b"IHDR".to_vec();
+    ihdr.extend_from_slice(&2u32.to_be_bytes());
+    ihdr.extend_from_slice(&2u32.to_be_bytes());
+    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
+    apng.extend_from_slice(&13u32.to_be_bytes());
+    apng.extend_from_slice(&ihdr);
+    apng.extend_from_slice(&crc32_ieee(&ihdr).to_be_bytes());
+    let mut actl = b"acTL".to_vec();
+    actl.extend_from_slice(&2u32.to_be_bytes()); // num_frames
+    actl.extend_from_slice(&0u32.to_be_bytes()); // num_plays
+    apng.extend_from_slice(&8u32.to_be_bytes());
+    apng.extend_from_slice(&actl);
+    apng.extend_from_slice(&crc32_ieee(&actl).to_be_bytes());
+    apng.extend_from_slice(&0u32.to_be_bytes());
+    apng.extend_from_slice(b"IEND");
+    apng.extend_from_slice(&crc32_ieee(b"IEND").to_be_bytes());
+    let traits = detect_image_traits("anim.png", &apng);
+    assert!(traits.animated && traits.must_preserve());
+
+    // R6-07: single-frame valid GIF with truncated/corrupt trailing bytes must not be flagged animated.
+    let mut gif = Vec::new();
+    sample_rgba(10, 20, 30, 255)
+        .write_to(&mut std::io::Cursor::new(&mut gif), ImageFormat::Gif)
+        .unwrap();
+    if gif.last() == Some(&0x3B) {
+        gif.pop();
+    }
+    gif.extend_from_slice(&[0x2C, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00]); // truncated second image descriptor
+    assert!(!detect_image_traits("corrupt.gif", &gif).animated);
+}
+

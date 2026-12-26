@@ -155,6 +155,7 @@ export interface RustFileEntry {
 export const PREVIEW_LOCALES: {
   languages: string[];
   locales: Record<string, Record<string, string>>;
+  extra?: Record<string, Record<string, string>>;
 } = JSON.parse(localesGeneratedRaw);
 
 export const RUST_FILES: RustFileEntry[] = [
@@ -458,7 +459,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.10.8 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 188 integration + 1 inline unit = 189 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.10.8 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 192 integration + 2 inline unit = 194 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -482,7 +483,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 188 integration + 1 inline unit = 189 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 192 integration + 2 inline unit = 194 tests.',
   },
   {
     path: 'scripts/build-universal.sh',

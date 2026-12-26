@@ -110,6 +110,12 @@ export function EInkShowcaseView({
     () => PREVIEW_LOCALES.locales[lang] ?? PREVIEW_LOCALES.locales.en,
     [lang],
   );
+  const extra = useMemo(
+    () => PREVIEW_LOCALES.extra?.[lang] ?? PREVIEW_LOCALES.extra?.en ?? {},
+    [lang],
+  );
+  const themeLightCompact = (extra.theme_light_label ?? 'Paper Light').replace(/^[⚪⚫]\s*/, '');
+  const themeDarkCompact = (extra.theme_dark_label ?? 'Inverted Dark').replace(/^[⚪⚫]\s*/, '');
 
   // Sync preset selection sent from the Icon & Device Presets view
   useEffect(() => {
@@ -233,7 +239,7 @@ export function EInkShowcaseView({
         metrics.push(`${book.layoutRules} ${tr.log_layout_removed}`);
       }
       if (removeUnusedCss) {
-        metrics.push('unused CSS pruned');
+        metrics.push(extra.log_unused_css_rules_removed ?? 'unused CSS rules removed');
       }
       if (repairHtml && book.entities > 0) metrics.push(`${book.entities} ${tr.log_repair}`);
       if (cleanText && book.cleanups > 0 && activeCleanCatCount > 0) {
@@ -422,7 +428,7 @@ export function EInkShowcaseView({
           <div
             className="inline-flex border border-neutral-300 bg-neutral-50 p-0.5"
             role="group"
-            aria-label="Preview E-Ink theme"
+            aria-label={extra.appearance_heading ?? 'Appearance & Theme'}
           >
             <button
               type="button"
@@ -432,7 +438,7 @@ export function EInkShowcaseView({
               }`}
             >
               <Sun className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Paper (#FFFFFF)</span>
+              <span>{themeLightCompact}</span>
             </button>
             <button
               type="button"
@@ -442,7 +448,7 @@ export function EInkShowcaseView({
               }`}
             >
               <Moon className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Inverted (#000000)</span>
+              <span>{themeDarkCompact}</span>
             </button>
           </div>
         </div>
@@ -451,7 +457,7 @@ export function EInkShowcaseView({
           <div
             className="inline-flex items-center border border-neutral-300 bg-neutral-50"
             role="group"
-            aria-label="Interface zoom"
+            aria-label={extra.tooltip_zoom ?? 'Interface zoom'}
           >
             <button
               type="button"
@@ -732,7 +738,7 @@ export function EInkShowcaseView({
                     {preset.label}
                   </option>
                 ))}
-                <option value={USER_DEFINED_ID}>User defined</option>
+                <option value={USER_DEFINED_ID}>{extra.preset_custom ?? 'User defined'}</option>
               </select>
             </div>
             {mainPresetId !== USER_DEFINED_ID && (
@@ -744,7 +750,7 @@ export function EInkShowcaseView({
             {/* Dimension Inputs + Use Default */}
             <div className="space-y-1">
               <div className="flex flex-wrap items-center gap-1.5 text-xs font-mono">
-                <span>Max size:</span>
+                <span>{extra.label_max_size ?? 'Max size:'}</span>
                 <input
                   type="text"
                   inputMode="numeric"
@@ -1064,7 +1070,7 @@ export function EInkShowcaseView({
                         {preset.label}
                       </option>
                     ))}
-                    <option value={USER_DEFINED_ID}>User defined</option>
+                    <option value={USER_DEFINED_ID}>{extra.preset_custom ?? 'User defined'}</option>
                   </select>
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
@@ -1072,7 +1078,7 @@ export function EInkShowcaseView({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Default width"
+                    aria-label={tr.label_default_width}
                     value={defaultWidth}
                     disabled={defaultPresetId !== USER_DEFINED_ID}
                     onChange={(e) => setDefaultWidth(e.target.value)}
@@ -1082,7 +1088,7 @@ export function EInkShowcaseView({
                   <input
                     type="text"
                     inputMode="numeric"
-                    aria-label="Default height"
+                    aria-label={tr.label_default_height}
                     value={defaultHeight}
                     disabled={defaultPresetId !== USER_DEFINED_ID}
                     onChange={(e) => setDefaultHeight(e.target.value)}
@@ -1124,7 +1130,7 @@ export function EInkShowcaseView({
               </div>
 
               <div className="space-y-2 pt-2.5 border-t border-current">
-                <p className="text-xs font-bold">Appearance &amp; Theme</p>
+                <p className="text-xs font-bold">{extra.appearance_heading ?? 'Appearance & Theme'}</p>
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
@@ -1133,7 +1139,7 @@ export function EInkShowcaseView({
                       isLight ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]' : 'border-current'
                     }`}
                   >
-                    Paper Light (#FFFFFF)
+                    {extra.theme_light_label ?? 'Paper Light (#FFFFFF)'}
                   </button>
                   <button
                     type="button"
@@ -1142,21 +1148,25 @@ export function EInkShowcaseView({
                       !isLight ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]' : 'border-current'
                     }`}
                   >
-                    Inverted Dark (#000000)
+                    {extra.theme_dark_label ?? 'Inverted Dark (#000000)'}
                   </button>
                 </div>
               </div>
 
               <div className="space-y-2 pt-2.5 border-t border-current">
-                <p className="text-xs font-bold">Output Filenames</p>
-                <label className="flex items-start gap-2 text-xs cursor-pointer">
+                <p className="text-xs font-bold">{extra.settings_output_heading ?? 'Output Filenames'}</p>
+                <label
+                  title={extra.tooltip_append_format_suffix}
+                  className="flex items-start gap-2 text-xs cursor-pointer"
+                >
                   <input
                     type="checkbox"
                     checked={appendFormatSuffix}
+                    title={extra.tooltip_append_format_suffix}
                     onChange={(e) => setAppendFormatSuffix(e.target.checked)}
                     className="mt-0.5 accent-current cursor-pointer"
                   />
-                  <span>Append format suffix (_jpeg, _webp, _png)</span>
+                  <span>{extra.chk_append_format_suffix ?? 'Append format suffix (_jpeg, _webp, _png)'}</span>
                 </label>
               </div>
 

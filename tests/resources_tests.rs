@@ -920,3 +920,64 @@ fn resources_round5_entities_css_strings_and_cover_meta() {
     assert!(entries.iter().any(|e| e.0 == "OPS/img/c.jpg"));
     assert!(!entries.iter().any(|e| e.0 == "OPS/img/d.jpg"));
 }
+
+#[test]
+fn resources_round6_media_type_cdata_style_guide_and_css_entities() {
+    // R6-04: media-type="text/plain" inside another attribute value must not be rewritten.
+    let mut rec_entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="i1" data-note='media-type="text/plain"' href="img/a.webp" media-type="image/jpeg"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/img/a.webp".into(), vec![1, 2], false),
+    ];
+    reconcile_manifest(&mut rec_entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(rec_entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"data-note='media-type="text/plain"'"#), "{opf}");
+    assert!(opf.contains(r#" media-type="image/webp""#), "{opf}");
+
+    // R6-05 & R6-11: CDATA containing '<!--' before live <img> and <guide> with quoted '>'
+    // must keep both live and guide-cover images intact while pruning dead.webp.
+    let mut opt_entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch.xhtml"/><item id="i_live" href="img/live.webp"/><item id="i_cov" href="img/jacket.webp"/><item id="i_dead" href="img/dead.webp"/></manifest><guide><reference type="cover" title="a > b" href="img/jacket.webp"/></guide></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/ch.xhtml".into(),
+            br#"<html><body><![CDATA[ <!-- ]]><img src="img/live.webp"/></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OPS/img/live.webp".into(), vec![1, 2], false),
+        ("OPS/img/jacket.webp".into(), vec![3, 4], false),
+        ("OPS/img/dead.webp".into(), vec![5, 6], false),
+    ];
+    let (_, unused) = optimize(&mut opt_entries, OutputFormat::Webp, false, true).unwrap();
+    assert_eq!(unused, 1);
+    assert!(opt_entries.iter().any(|e| e.0 == "OPS/img/live.webp"));
+    assert!(opt_entries.iter().any(|e| e.0 == "OPS/img/jacket.webp"));
+    assert!(!opt_entries.iter().any(|e| e.0 == "OPS/img/dead.webp"));
+
+    // R6-08b: inline <style> content string containing url(...) must not be rewritten.
+    let map = HashMap::from([
+        ("OPS/img/a.jpg".into(), "OPS/img/a.webp".into()),
+        ("OPS/img/x&y.png".into(), "OPS/img/x&y.webp".into()),
+    ]);
+    let html_style = r#"<html><head><style>.x::before { content: "url('img/a.jpg')"; } .y { background: url('img/a.jpg'); }</style></head></html>"#;
+    let html_out = rewrite("OPS/ch.xhtml", html_style, &map);
+    assert!(html_out.contains(r#"content: "url('img/a.jpg')""#), "{html_out}");
+    assert!(html_out.contains("url('img/a.webp')"), "{html_out}");
+
+    // R6-12: CSS url("img/x&amp;y.png") must not be XML-entity-decoded.
+    let css_out = rewrite("OPS/style.css", r#".z { background: url("img/x&amp;y.png"); }"#, &map);
+    assert_eq!(css_out, r#".z { background: url("img/x&amp;y.png"); }"#);
+    assert_eq!(
+        rewrite("OPS/ch.xhtml", r#"<img src="img/x&amp;y.png"/>"#, &map),
+        r#"<img src="img/x%26y.webp"/>"#
+    );
+}
+

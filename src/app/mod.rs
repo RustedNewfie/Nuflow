@@ -690,6 +690,7 @@ impl eframe::App for App {
                                 egui::Button::new(self.lang.btn_cancel())
                                     .min_size(egui::vec2(72.0, 24.0)),
                             )
+                            .on_hover_text(self.lang.log_cancelled())
                             .clicked()
                         {
                             self.cancel.cancel();
