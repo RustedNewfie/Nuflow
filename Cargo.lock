@@ -2461,7 +2461,7 @@ dependencies = [
 
 [[package]]
 name = "nuflow-epub-optimizer"
-version = "0.10.9"
+version = "0.11.0"
 dependencies = [
  "anyhow",
  "eframe",
