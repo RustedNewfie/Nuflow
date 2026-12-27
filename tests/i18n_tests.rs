@@ -273,7 +273,10 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         let w_both = lang.format_add_skipped_warning(1, 2);
         let w_unsup = lang.format_add_skipped_warning(2, 0);
         let w_dup = lang.format_add_skipped_warning(0, 3);
-        assert!(w_both.contains('1') && w_both.contains('2'), "{lang:?}: {w_both}");
+        assert!(
+            w_both.contains('1') && w_both.contains('2'),
+            "{lang:?}: {w_both}"
+        );
         assert!(w_unsup.contains('2'), "{lang:?}: {w_unsup}");
         assert!(w_dup.contains('3'), "{lang:?}: {w_dup}");
 

@@ -5,9 +5,11 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.10.9] - Unreleased
 
 ### Added
+- Web preview accessibility pass (`5dd8a74`, `e9e6142`): centralized the displayed app version in `.preview/src/lib/version.ts` (`APP_VERSION`), added modal focus management (`.preview/src/lib/useModalFocus.ts`: initial focus, Tab/Shift+Tab trap, focus restore), `aria-current` on primary navigation, `aria-pressed`/`aria-label`/`aria-invalid`/`aria-describedby` on toggles, zoom and dimension inputs, `role="alert"`/`role="progressbar"`/`role="log"` live regions, Escape-to-close for the settings modal, surface-aware `:focus-visible` outlines, localized preview strings for the new labels (44 languages via `scripts/generate-preview-locales.py`), and byte-size formatting mirroring `src/app/console.rs::format_byte_size` (KB below 1,000,000 bytes, MB otherwise).
 - README i18n badge (`i18n | 44 languages`, shields.io flat-square), matching the companion apps.
 
 ### Fixed
+- **CI repair (2026-12-27):** restored lockfile root versions to `0.10.9` (`package-lock.json` root/`packages[""]`) and regenerated `Cargo.lock` against current `Cargo.toml` (root package back to `0.10.9`, dropping the stale wgpu/ravif dependency graph the preview accessibility pushes had reintroduced), which had broken `scripts/check-version-sync.sh` and `--locked` builds; applied `cargo fmt`, replaced deprecated `egui::Id::new` with `egui::Id::unique`, fixed Clippy `type_complexity` (new `CollisionCache` alias) and `collapsible_if` findings in `src/app/mod.rs`, and updated the `wave2_tests` guards for the new per-file progress event (`0/1` before, `1/1` after) and `WidgetInfo::labeled` dimension-input names.
 - Fixed Dependabot auto-merge workflow: corrected the `dependabot/fetch-metadata` pin (the v2.2.0 SHA was mistyped and unresolvable, failing every run) and updated it to v3.1.0 (`25dd0e34…`), matching Nuframe.
 
 ### Changed
