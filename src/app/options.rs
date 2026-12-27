@@ -76,7 +76,8 @@ impl App {
                     let max_size_editable = self.main_user_defined
                         || types::match_reader_preset(&self.width, &self.height).is_none();
                     if !max_size_editable {
-                        if let Some(preset) = types::match_reader_preset(&self.width, &self.height) {
+                        if let Some(preset) = types::match_reader_preset(&self.width, &self.height)
+                        {
                             let hint = if preset.members.is_empty() {
                                 self.lang.label_preset_locked().to_string()
                             } else {

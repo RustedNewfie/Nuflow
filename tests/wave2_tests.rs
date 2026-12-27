@@ -172,7 +172,7 @@ fn nf05_cancelled_worker_stops_and_progress_reported() {
     }
     assert!(logs.iter().any(|l| l.contains("Cancelled")), "{logs:?}");
 
-    // Normal run reports progress 1/1.
+    // Normal run reports progress 0/1 before the file, then 1/1 after it.
     let rx = spawn_batch_worker_cancellable(
         vec![src],
         Settings::default(),
@@ -188,7 +188,7 @@ fn nf05_cancelled_worker_stops_and_progress_reported() {
             WorkerEvent::Log(_) => {}
         }
     }
-    assert_eq!(progress, vec![(1, 1)]);
+    assert_eq!(progress, vec![(0, 1), (1, 1)]);
 }
 
 #[test]
@@ -329,7 +329,12 @@ fn nf11_accessibility_guards_in_source() {
     assert!(app.contains("min_size(egui::vec2(72.0, 24.0))"));
     assert!(app.contains("ctx.zoom_factor()"));
     let options = std::fs::read_to_string(root.join("src/app/options.rs")).unwrap();
-    assert!(options.matches(".labelled_by(").count() >= 2);
+    // Dimension inputs expose distinct width/height names via widget_info
+    // (WidgetInfo::labeled); the quality slider keeps labelled_by.
+    assert!(options.matches("WidgetInfo::labeled(").count() >= 2);
+    assert!(options.contains("label_max_width()"));
+    assert!(options.contains("label_max_height()"));
+    assert!(options.matches(".labelled_by(").count() >= 1);
     let dialogs = std::fs::read_to_string(root.join("src/app/dialogs.rs")).unwrap();
     assert!(dialogs.matches(".labelled_by(").count() >= 2);
 }

@@ -1415,12 +1415,7 @@ fn add_with_report_counts_added_unsupported_and_duplicates() {
     std::fs::write(&epub_b, b"epub").unwrap();
 
     let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
-    let report = app.add_with_report(vec![
-        epub_a.clone(),
-        epub_a.clone(),
-        txt_file,
-        sub,
-    ]);
+    let report = app.add_with_report(vec![epub_a.clone(), epub_a.clone(), txt_file, sub]);
     assert_eq!(
         report,
         AddReport {

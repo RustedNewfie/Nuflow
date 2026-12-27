@@ -11,7 +11,9 @@ pub use console::{
     format_compact_log_lines_localized, format_full_log, format_summary_log_line_localized,
     log_line_color, LogKind, LogLine,
 };
-pub use dialogs::{made_with_layout_job, made_with_layout_job_themed, ABOUT_HEART_COLOR, ABOUT_HEART_COLOR_DARK};
+pub use dialogs::{
+    made_with_layout_job, made_with_layout_job_themed, ABOUT_HEART_COLOR, ABOUT_HEART_COLOR_DARK,
+};
 pub use theme::{eink_visuals, load_app_icon_data, DEFAULT_APP_ICON_BYTES};
 pub use worker::{
     format_error_localized, spawn_batch_worker, spawn_batch_worker_cancellable,
@@ -40,6 +42,9 @@ use theme::{
 
 const MAX_LOG_LINES: usize = 2000;
 
+/// Cached duplicate-output collision groups keyed by queue revision, format and suffix flag.
+type CollisionCache = Option<(u64, OutputFormat, bool, Vec<(String, Vec<PathBuf>)>)>;
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct AddReport {
     pub added: usize,
@@ -51,7 +56,7 @@ pub struct App {
     pub files: Vec<PathBuf>,
     file_sizes: HashMap<PathBuf, Option<u64>>,
     queue_rev: u64,
-    collision_cache: Option<(u64, OutputFormat, bool, Vec<(String, Vec<PathBuf>)>)>,
+    collision_cache: CollisionCache,
     confirm_clear_queue: bool,
     show_collision_details: bool,
     output: Option<PathBuf>,
@@ -424,7 +429,8 @@ impl App {
             if p.is_dir() {
                 // Non-recursive by design: a dropped folder adds its immediate EPUB files.
                 if let Ok(items) = std::fs::read_dir(&p) {
-                    let mut entries: Vec<_> = items.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                    let mut entries: Vec<_> =
+                        items.filter_map(|e| e.ok().map(|e| e.path())).collect();
                     entries.sort();
                     for f in entries {
                         if !f.is_file() {
@@ -681,9 +687,7 @@ impl eframe::App for App {
                 self.open_settings();
             }
 
-            if !self.busy
-                && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O))
-            {
+            if !self.busy && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
                 if let Some(v) = rfd::FileDialog::new()
                     .add_filter("EPUB", &["epub"])
                     .pick_files()
@@ -718,325 +722,333 @@ impl eframe::App for App {
 
         egui::CentralPanel::default().show(ui, |ui| {
             ui.add_enabled_ui(!modal_open, |ui| {
-            ui.horizontal(|ui| {
-                render_app_icon(ui, self.app_icon_texture.as_ref(), 24.0, true);
-                let app_title = format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
-                ui.add(
-                    egui::Label::new(
-                        egui::RichText::new(app_title)
-                            .family(egui::FontFamily::Name("BitterBold".into()))
-                            .size(16.0),
-                    )
-                    .truncate(),
-                );
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    // NF-11: visible zoom controls (keyboard zoom also enabled).
-                    let zoom_pct = (ctx.zoom_factor() * 100.0).round() as u32;
-                    let zoom_in_resp = ui
-                        .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
-                        .on_hover_text(self.lang.tooltip_zoom());
-                    zoom_in_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::Button,
-                            true,
-                            self.lang.label_zoom_in(),
+                ui.horizontal(|ui| {
+                    render_app_icon(ui, self.app_icon_texture.as_ref(), 24.0, true);
+                    let app_title =
+                        format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(app_title)
+                                .family(egui::FontFamily::Name("BitterBold".into()))
+                                .size(16.0),
                         )
-                    });
-                    if zoom_in_resp.clicked() {
-                        ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
-                    }
-                    let is_default_zoom = zoom_pct == 100;
-                    let zoom_reset_resp = ui
-                        .add_enabled(
-                            !is_default_zoom,
-                            egui::Button::new(
-                                egui::RichText::new(format!("{zoom_pct}%"))
-                                    .family(egui::FontFamily::Monospace)
-                                    .size(11.0),
+                        .truncate(),
+                    );
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        // NF-11: visible zoom controls (keyboard zoom also enabled).
+                        let zoom_pct = (ctx.zoom_factor() * 100.0).round() as u32;
+                        let zoom_in_resp = ui
+                            .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
+                            .on_hover_text(self.lang.tooltip_zoom());
+                        zoom_in_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                self.lang.label_zoom_in(),
                             )
-                            .min_size(egui::vec2(42.0, 24.0)),
-                        )
-                        .on_hover_text(self.lang.tooltip_zoom())
-                        .on_disabled_hover_text(self.lang.tooltip_zoom());
-                    zoom_reset_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::Button,
-                            !is_default_zoom,
-                            format!("{} ({zoom_pct}%)", self.lang.label_zoom_reset()),
-                        )
-                    });
-                    if zoom_reset_resp.clicked() {
-                        ctx.set_zoom_factor(1.0);
-                    }
-                    let zoom_out_resp = ui
-                        .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
-                        .on_hover_text(self.lang.tooltip_zoom());
-                    zoom_out_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::Button,
-                            true,
-                            self.lang.label_zoom_out(),
-                        )
-                    });
-                    if zoom_out_resp.clicked() {
-                        ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
-                    }
-                    if ui
-                        .add(secondary_icon_button(
-                            self.icons.as_ref().map(|i| &i.about),
-                            tr.btn_about,
-                            ui,
-                            true,
-                        ))
-                        .on_hover_text(tr.tooltip_about)
-                        .clicked()
-                    {
-                        self.show_about = true;
-                    }
-                    if ui
-                        .add(secondary_icon_button(
-                            self.icons.as_ref().map(|i| &i.settings),
-                            tr.btn_settings,
-                            ui,
-                            true,
-                        ))
-                        .on_hover_text(tr.tooltip_settings)
-                        .clicked()
-                    {
-                        if !self.show_settings {
+                        });
+                        if zoom_in_resp.clicked() {
+                            ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
+                        }
+                        let is_default_zoom = zoom_pct == 100;
+                        let zoom_reset_resp = ui
+                            .add_enabled(
+                                !is_default_zoom,
+                                egui::Button::new(
+                                    egui::RichText::new(format!("{zoom_pct}%"))
+                                        .family(egui::FontFamily::Monospace)
+                                        .size(11.0),
+                                )
+                                .min_size(egui::vec2(42.0, 24.0)),
+                            )
+                            .on_hover_text(self.lang.tooltip_zoom())
+                            .on_disabled_hover_text(self.lang.tooltip_zoom());
+                        zoom_reset_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                !is_default_zoom,
+                                format!("{} ({zoom_pct}%)", self.lang.label_zoom_reset()),
+                            )
+                        });
+                        if zoom_reset_resp.clicked() {
+                            ctx.set_zoom_factor(1.0);
+                        }
+                        let zoom_out_resp = ui
+                            .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
+                            .on_hover_text(self.lang.tooltip_zoom());
+                        zoom_out_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                self.lang.label_zoom_out(),
+                            )
+                        });
+                        if zoom_out_resp.clicked() {
+                            ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
+                        }
+                        if ui
+                            .add(secondary_icon_button(
+                                self.icons.as_ref().map(|i| &i.about),
+                                tr.btn_about,
+                                ui,
+                                true,
+                            ))
+                            .on_hover_text(tr.tooltip_about)
+                            .clicked()
+                        {
+                            self.show_about = true;
+                        }
+                        if ui
+                            .add(secondary_icon_button(
+                                self.icons.as_ref().map(|i| &i.settings),
+                                tr.btn_settings,
+                                ui,
+                                true,
+                            ))
+                            .on_hover_text(tr.tooltip_settings)
+                            .clicked()
+                            && !self.show_settings
+                        {
                             self.open_settings();
                         }
-                    }
-                });
-            });
-            ui.add_space(4.0);
-
-            self.render_queue_card(ui, ctx);
-
-            ui.add_space(6.0);
-            let dim_result = types::validate_dimensions_localized(&self.width, &self.height, tr);
-            let limits = dim_result.as_ref().ok().copied();
-            let ready = !self.busy && !self.files.is_empty() && limits.is_some();
-            let convert_ready = ready && self.output.is_some();
-            let preview_settings = self.build_settings(limits);
-            let collisions = if !self.busy && !self.files.is_empty() {
-                self.cached_output_collisions(&preview_settings)
-            } else {
-                Vec::new()
-            };
-
-            self.render_options_columns(ui, &dim_result);
-
-            ui.horizontal_wrapped(|ui| {
-                let (out_label, out_tooltip) = match &self.output {
-                    Some(p) => {
-                        let full = p.display().to_string();
-                        let display = truncate_output_label(&full, 44);
-                        (display, format!("{}\n{full}", tr.tooltip_select_output))
-                    }
-                    None => (
-                        tr.label_no_output_folder.to_string(),
-                        tr.tooltip_select_output.to_string(),
-                    ),
-                };
-                let folder_btn = secondary_icon_button(
-                    self.icons.as_ref().map(|i| &i.folder),
-                    &out_label,
-                    ui,
-                    !self.busy,
-                );
-                if ui
-                    .add_enabled(!self.busy, folder_btn)
-                    .on_hover_text(&out_tooltip)
-                    .on_disabled_hover_text(&out_tooltip)
-                    .clicked()
-                {
-                    if let Some(p) = rfd::FileDialog::new().pick_folder() {
-                        self.output = Some(p);
-                    }
-                }
-
-                if !collisions.is_empty() {
-                    let tip = collisions
-                        .iter()
-                        .map(|(out_name, paths)| {
-                            self.lang
-                                .format_duplicate_output_warning(out_name, paths.len())
-                        })
-                        .collect::<Vec<_>>()
-                        .join("\n");
-                    let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
-                    let badge_resp = ui
-                        .add(
-                            egui::Button::new(
-                                egui::RichText::new(format!("⚠ {}", collisions.len()))
-                                    .color(warn_color),
-                            )
-                            .min_size(egui::vec2(38.0, 24.0)),
-                        )
-                        .on_hover_text(format!(
-                            "{}\n{tip}",
-                            self.lang.label_collisions_convert_note()
-                        ));
-                    badge_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(
-                            egui::Role::Button,
-                            true,
-                            format!(
-                                "{} ({})",
-                                self.lang.label_collisions_convert_note(),
-                                collisions.len()
-                            ),
-                        )
                     });
-                    if badge_resp.clicked() {
-                        self.show_collision_details = !self.show_collision_details;
-                    }
+                });
+                ui.add_space(4.0);
+
+                self.render_queue_card(ui, ctx);
+
+                ui.add_space(6.0);
+                let dim_result =
+                    types::validate_dimensions_localized(&self.width, &self.height, tr);
+                let limits = dim_result.as_ref().ok().copied();
+                let ready = !self.busy && !self.files.is_empty() && limits.is_some();
+                let convert_ready = ready && self.output.is_some();
+                let preview_settings = self.build_settings(limits);
+                let collisions = if !self.busy && !self.files.is_empty() {
+                    self.cached_output_collisions(&preview_settings)
                 } else {
-                    self.show_collision_details = false;
-                }
+                    Vec::new()
+                };
 
-                let preview_btn = secondary_icon_button(
-                    self.icons.as_ref().map(|i| &i.preview),
-                    tr.btn_preview,
-                    ui,
-                    ready,
-                );
-                if ui
-                    .add_enabled(ready, preview_btn)
-                    .on_hover_text(tr.tooltip_preview)
-                    .on_disabled_hover_text(tr.tooltip_preview)
-                    .clicked()
-                {
-                    let repaint_ctx = ctx.clone();
-                    let cb: RepaintCallback = Arc::new(move || repaint_ctx.request_repaint());
-                    self.start_batch_with_repaint(preview_settings, BatchMode::Preview, Some(cb));
-                }
+                self.render_options_columns(ui, &dim_result);
 
-                let convert_btn = primary_icon_button(
-                    self.icons.as_ref().map(|i| &i.compress),
-                    tr.btn_convert,
-                    ui,
-                    convert_ready,
-                );
-                if ui
-                    .add_enabled(convert_ready, convert_btn)
-                    .on_hover_text(tr.tooltip_convert)
-                    .on_disabled_hover_text(tr.tooltip_convert)
-                    .clicked()
-                {
-                    if let Some(dir) = self.output.clone() {
+                ui.horizontal_wrapped(|ui| {
+                    let (out_label, out_tooltip) = match &self.output {
+                        Some(p) => {
+                            let full = p.display().to_string();
+                            let display = truncate_output_label(&full, 44);
+                            (display, format!("{}\n{full}", tr.tooltip_select_output))
+                        }
+                        None => (
+                            tr.label_no_output_folder.to_string(),
+                            tr.tooltip_select_output.to_string(),
+                        ),
+                    };
+                    let folder_btn = secondary_icon_button(
+                        self.icons.as_ref().map(|i| &i.folder),
+                        &out_label,
+                        ui,
+                        !self.busy,
+                    );
+                    if ui
+                        .add_enabled(!self.busy, folder_btn)
+                        .on_hover_text(&out_tooltip)
+                        .on_disabled_hover_text(&out_tooltip)
+                        .clicked()
+                    {
+                        if let Some(p) = rfd::FileDialog::new().pick_folder() {
+                            self.output = Some(p);
+                        }
+                    }
+
+                    if !collisions.is_empty() {
+                        let tip = collisions
+                            .iter()
+                            .map(|(out_name, paths)| {
+                                self.lang
+                                    .format_duplicate_output_warning(out_name, paths.len())
+                            })
+                            .collect::<Vec<_>>()
+                            .join("\n");
+                        let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
+                        let badge_resp = ui
+                            .add(
+                                egui::Button::new(
+                                    egui::RichText::new(format!("⚠ {}", collisions.len()))
+                                        .color(warn_color),
+                                )
+                                .min_size(egui::vec2(38.0, 24.0)),
+                            )
+                            .on_hover_text(format!(
+                                "{}\n{tip}",
+                                self.lang.label_collisions_convert_note()
+                            ));
+                        badge_resp.widget_info(|| {
+                            egui::WidgetInfo::labeled(
+                                egui::Role::Button,
+                                true,
+                                format!(
+                                    "{} ({})",
+                                    self.lang.label_collisions_convert_note(),
+                                    collisions.len()
+                                ),
+                            )
+                        });
+                        if badge_resp.clicked() {
+                            self.show_collision_details = !self.show_collision_details;
+                        }
+                    } else {
+                        self.show_collision_details = false;
+                    }
+
+                    let preview_btn = secondary_icon_button(
+                        self.icons.as_ref().map(|i| &i.preview),
+                        tr.btn_preview,
+                        ui,
+                        ready,
+                    );
+                    if ui
+                        .add_enabled(ready, preview_btn)
+                        .on_hover_text(tr.tooltip_preview)
+                        .on_disabled_hover_text(tr.tooltip_preview)
+                        .clicked()
+                    {
                         let repaint_ctx = ctx.clone();
                         let cb: RepaintCallback = Arc::new(move || repaint_ctx.request_repaint());
                         self.start_batch_with_repaint(
                             preview_settings,
-                            BatchMode::Convert(dir),
+                            BatchMode::Preview,
                             Some(cb),
                         );
                     }
-                }
-            });
 
-            if self.show_collision_details && !collisions.is_empty() {
-                ui.add_space(4.0);
-                let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
-                egui::Frame::NONE
-                    .fill(ui.visuals().panel_fill)
-                    .stroke(egui::Stroke::new(1.0_f32, warn_color))
-                    .inner_margin(egui::Margin::symmetric(8, 6))
-                    .show(ui, |ui| {
-                        ui.colored_label(warn_color, self.lang.label_collisions_convert_note());
-                        for (out_name, paths) in &collisions {
-                            ui.small(
-                                self.lang
-                                    .format_duplicate_output_warning(out_name, paths.len()),
+                    let convert_btn = primary_icon_button(
+                        self.icons.as_ref().map(|i| &i.compress),
+                        tr.btn_convert,
+                        ui,
+                        convert_ready,
+                    );
+                    if ui
+                        .add_enabled(convert_ready, convert_btn)
+                        .on_hover_text(tr.tooltip_convert)
+                        .on_disabled_hover_text(tr.tooltip_convert)
+                        .clicked()
+                    {
+                        if let Some(dir) = self.output.clone() {
+                            let repaint_ctx = ctx.clone();
+                            let cb: RepaintCallback =
+                                Arc::new(move || repaint_ctx.request_repaint());
+                            self.start_batch_with_repaint(
+                                preview_settings,
+                                BatchMode::Convert(dir),
+                                Some(cb),
                             );
                         }
-                    });
-            }
-
-            if self.busy {
-                ui.add_space(4.0);
-                ui.horizontal_wrapped(|ui| {
-                    ui.spinner();
-                    let (label, fraction) = match self.progress {
-                        Some((done, total)) => {
-                            let frac = if total > 0 {
-                                (done as f32 / total as f32).clamp(0.0, 1.0)
-                            } else {
-                                0.0
-                            };
-                            let text = match &self.current_file {
-                                Some(file) => format!("{} {done}/{total} · {file}", tr.label_processing),
-                                None => format!("{} {done}/{total}", tr.label_processing),
-                            };
-                            (text, frac)
-                        }
-                        None => (tr.label_processing.to_string(), 0.0),
-                    };
-                    ui.add(egui::Label::new(label).truncate());
-                    ui.add(
-                        egui::ProgressBar::new(fraction)
-                            .desired_width(140.0)
-                            .corner_radius(egui::CornerRadius::ZERO),
-                    );
-                    let cancel_label = if self.cancelling {
-                        self.lang.label_cancelling()
-                    } else {
-                        self.lang.btn_cancel()
-                    };
-                    let cancel_resp = ui
-                        .add_enabled(
-                            !self.cancelling,
-                            egui::Button::new(cancel_label).min_size(egui::vec2(72.0, 24.0)),
-                        )
-                        .on_hover_text(self.lang.tooltip_cancel())
-                        .on_disabled_hover_text(self.lang.label_cancelling());
-                    if cancel_resp.clicked() {
-                        self.request_cancel();
-                    }
-                    if self.cancelling {
-                        ui.small(self.lang.tooltip_cancel());
                     }
                 });
-            }
 
-            self.sync_log_cache();
-
-            ui.add_space(6.0);
-            eink_card_frame(ui).show(ui, |ui| {
-                ui.set_min_width(ui.available_width());
-
-                let is_dark = self.theme.is_dark();
-                let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);
-                let full_log = self.log_text_cache.as_str();
-                let log_lines = &self.log;
-
-                egui::ScrollArea::vertical()
-                    .id_salt("console_log_scroll")
-                    .stick_to_bottom(true)
-                    .show(ui, |ui| {
-                        let mut log_slice: &str = full_log;
-                        let mut layouter =
-                            |ui: &egui::Ui, _text: &dyn egui::TextBuffer, wrap_width: f32| {
-                                let job = build_log_layout_job(
-                                    log_lines,
-                                    font_id.clone(),
-                                    wrap_width,
-                                    is_dark,
+                if self.show_collision_details && !collisions.is_empty() {
+                    ui.add_space(4.0);
+                    let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
+                    egui::Frame::NONE
+                        .fill(ui.visuals().panel_fill)
+                        .stroke(egui::Stroke::new(1.0_f32, warn_color))
+                        .inner_margin(egui::Margin::symmetric(8, 6))
+                        .show(ui, |ui| {
+                            ui.colored_label(warn_color, self.lang.label_collisions_convert_note());
+                            for (out_name, paths) in &collisions {
+                                ui.small(
+                                    self.lang
+                                        .format_duplicate_output_warning(out_name, paths.len()),
                                 );
-                                ui.fonts_mut(|f| f.layout_job(job))
-                            };
+                            }
+                        });
+                }
+
+                if self.busy {
+                    ui.add_space(4.0);
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spinner();
+                        let (label, fraction) = match self.progress {
+                            Some((done, total)) => {
+                                let frac = if total > 0 {
+                                    (done as f32 / total as f32).clamp(0.0, 1.0)
+                                } else {
+                                    0.0
+                                };
+                                let text = match &self.current_file {
+                                    Some(file) => {
+                                        format!("{} {done}/{total} · {file}", tr.label_processing)
+                                    }
+                                    None => format!("{} {done}/{total}", tr.label_processing),
+                                };
+                                (text, frac)
+                            }
+                            None => (tr.label_processing.to_string(), 0.0),
+                        };
+                        ui.add(egui::Label::new(label).truncate());
                         ui.add(
-                            egui::TextEdit::multiline(&mut log_slice)
-                                .id(egui::Id::unique("console_log_text"))
-                                .frame(egui::Frame::NONE)
-                                .desired_width(f32::INFINITY)
-                                .desired_rows(5)
-                                .layouter(&mut layouter),
+                            egui::ProgressBar::new(fraction)
+                                .desired_width(140.0)
+                                .corner_radius(egui::CornerRadius::ZERO),
                         );
+                        let cancel_label = if self.cancelling {
+                            self.lang.label_cancelling()
+                        } else {
+                            self.lang.btn_cancel()
+                        };
+                        let cancel_resp = ui
+                            .add_enabled(
+                                !self.cancelling,
+                                egui::Button::new(cancel_label).min_size(egui::vec2(72.0, 24.0)),
+                            )
+                            .on_hover_text(self.lang.tooltip_cancel())
+                            .on_disabled_hover_text(self.lang.label_cancelling());
+                        if cancel_resp.clicked() {
+                            self.request_cancel();
+                        }
+                        if self.cancelling {
+                            ui.small(self.lang.tooltip_cancel());
+                        }
                     });
-            });
+                }
+
+                self.sync_log_cache();
+
+                ui.add_space(6.0);
+                eink_card_frame(ui).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+
+                    let is_dark = self.theme.is_dark();
+                    let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);
+                    let full_log = self.log_text_cache.as_str();
+                    let log_lines = &self.log;
+
+                    egui::ScrollArea::vertical()
+                        .id_salt("console_log_scroll")
+                        .stick_to_bottom(true)
+                        .show(ui, |ui| {
+                            let mut log_slice: &str = full_log;
+                            let mut layouter =
+                                |ui: &egui::Ui, _text: &dyn egui::TextBuffer, wrap_width: f32| {
+                                    let job = build_log_layout_job(
+                                        log_lines,
+                                        font_id.clone(),
+                                        wrap_width,
+                                        is_dark,
+                                    );
+                                    ui.fonts_mut(|f| f.layout_job(job))
+                                };
+                            ui.add(
+                                egui::TextEdit::multiline(&mut log_slice)
+                                    .id(egui::Id::unique("console_log_text"))
+                                    .frame(egui::Frame::NONE)
+                                    .desired_width(f32::INFINITY)
+                                    .desired_rows(5)
+                                    .layouter(&mut layouter),
+                            );
+                        });
+                });
             });
         });
 

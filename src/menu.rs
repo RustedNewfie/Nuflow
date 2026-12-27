@@ -52,16 +52,43 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
 
     for (name, res) in [
         ("about", app_submenu.append(&about_item)),
-        ("sep_about", app_submenu.append(&PredefinedMenuItem::separator())),
+        (
+            "sep_about",
+            app_submenu.append(&PredefinedMenuItem::separator()),
+        ),
         ("settings", app_submenu.append(&settings_item)),
-        ("sep_settings", app_submenu.append(&PredefinedMenuItem::separator())),
-        ("services", app_submenu.append(&PredefinedMenuItem::services(None))),
-        ("sep_services", app_submenu.append(&PredefinedMenuItem::separator())),
-        ("hide", app_submenu.append(&PredefinedMenuItem::hide(Some(tr.menu_hide)))),
-        ("hide_others", app_submenu.append(&PredefinedMenuItem::hide_others(None))),
-        ("show_all", app_submenu.append(&PredefinedMenuItem::show_all(None))),
-        ("sep_quit", app_submenu.append(&PredefinedMenuItem::separator())),
-        ("quit", app_submenu.append(&PredefinedMenuItem::quit(Some(tr.menu_quit)))),
+        (
+            "sep_settings",
+            app_submenu.append(&PredefinedMenuItem::separator()),
+        ),
+        (
+            "services",
+            app_submenu.append(&PredefinedMenuItem::services(None)),
+        ),
+        (
+            "sep_services",
+            app_submenu.append(&PredefinedMenuItem::separator()),
+        ),
+        (
+            "hide",
+            app_submenu.append(&PredefinedMenuItem::hide(Some(tr.menu_hide))),
+        ),
+        (
+            "hide_others",
+            app_submenu.append(&PredefinedMenuItem::hide_others(None)),
+        ),
+        (
+            "show_all",
+            app_submenu.append(&PredefinedMenuItem::show_all(None)),
+        ),
+        (
+            "sep_quit",
+            app_submenu.append(&PredefinedMenuItem::separator()),
+        ),
+        (
+            "quit",
+            app_submenu.append(&PredefinedMenuItem::quit(Some(tr.menu_quit))),
+        ),
     ] {
         if let Err(err) = res {
             eprintln!("macOS menu: failed to append '{name}': {err}");
