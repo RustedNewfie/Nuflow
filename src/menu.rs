@@ -46,7 +46,7 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
     let app_submenu = Submenu::new("Nuflow - EPUB Optimizer", true);
     let about_item = MenuItem::new(tr.menu_about, true, None);
     let about_id = about_item.id().clone();
-    let settings_accel = Accelerator::new(Some(Modifiers::SUPER), Code::Comma);
+    let settings_accel = Accelerator::new(Modifiers::META, Code::Comma);
     let settings_item = MenuItem::new(tr.menu_settings, true, Some(settings_accel));
     let settings_id = settings_item.id().clone();
 
