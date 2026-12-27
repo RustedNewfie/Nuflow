@@ -7,14 +7,15 @@ mod theme;
 mod worker;
 
 pub use console::{
-    build_log_layout_job, display_file_name, format_compact_log_lines_localized, format_full_log,
-    format_summary_log_line_localized, log_line_color, LogKind, LogLine,
+    build_log_layout_job, display_file_name, format_byte_size, format_byte_size_pair,
+    format_compact_log_lines_localized, format_full_log, format_summary_log_line_localized,
+    log_line_color, LogKind, LogLine,
 };
-pub use dialogs::{made_with_layout_job, ABOUT_HEART_COLOR};
+pub use dialogs::{made_with_layout_job, made_with_layout_job_themed, ABOUT_HEART_COLOR, ABOUT_HEART_COLOR_DARK};
 pub use theme::{eink_visuals, load_app_icon_data, DEFAULT_APP_ICON_BYTES};
 pub use worker::{
-    format_error_localized, spawn_batch_worker, spawn_batch_worker_cancellable, BatchMode,
-    WorkerEvent,
+    format_error_localized, spawn_batch_worker, spawn_batch_worker_cancellable,
+    spawn_batch_worker_with_repaint, BatchMode, RepaintCallback, WorkerEvent,
 };
 
 #[cfg(target_os = "macos")]
@@ -25,9 +26,12 @@ use crate::{
 };
 use eframe::egui;
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, HashMap},
     path::PathBuf,
-    sync::mpsc::{Receiver, TryRecvError},
+    sync::{
+        mpsc::{Receiver, TryRecvError},
+        Arc,
+    },
 };
 use theme::{
     apply_app_icon, eink_card_frame, load_icon_texture, primary_icon_button, render_app_icon,
@@ -36,14 +40,23 @@ use theme::{
 
 const MAX_LOG_LINES: usize = 2000;
 
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
+pub struct AddReport {
+    pub added: usize,
+    pub skipped_unsupported: usize,
+    pub skipped_duplicate: usize,
+}
+
 pub struct App {
     pub files: Vec<PathBuf>,
+    file_sizes: HashMap<PathBuf, Option<u64>>,
     output: Option<PathBuf>,
     log: Vec<LogLine>,
     log_text_cache: String,
     log_dirty: bool,
     rx: Option<Receiver<WorkerEvent>>,
     busy: bool,
+    cancelling: bool,
     format: OutputFormat,
     quality: f32,
     lossless: bool,
@@ -62,11 +75,13 @@ pub struct App {
     strip_alt: bool,
     cancel: types::CancelToken,
     progress: Option<(usize, usize)>,
+    current_file: Option<String>,
     duplicates: bool,
     unused: bool,
     grayscale: bool,
     show_about: bool,
     show_settings: bool,
+    confirm_reset_defaults: bool,
     pub settings_width: String,
     pub settings_height: String,
     pub settings_user_defined: bool,
@@ -100,12 +115,14 @@ impl App {
         .is_none();
         Self {
             files: vec![],
+            file_sizes: HashMap::new(),
             output: None,
             log: vec![],
             log_text_cache: String::new(),
             log_dirty: false,
             rx: None,
             busy: false,
+            cancelling: false,
             format: OutputFormat::Jpeg,
             quality: 80.,
             lossless: false,
@@ -124,11 +141,13 @@ impl App {
             strip_alt: false,
             cancel: types::CancelToken::new(),
             progress: None,
+            current_file: None,
             duplicates: false,
             unused: false,
             grayscale: false,
             show_about: false,
             show_settings: false,
+            confirm_reset_defaults: false,
             settings_width: prefs.default_width.to_string(),
             settings_height: prefs.default_height.to_string(),
             settings_user_defined: is_user_defined,
@@ -166,7 +185,9 @@ impl App {
 
     pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
         self.busy = true;
+        self.cancelling = false;
         self.progress = None;
+        self.current_file = None;
         self.rx = Some(rx);
     }
 
@@ -174,8 +195,40 @@ impl App {
         self.busy
     }
 
+    pub fn is_cancelling(&self) -> bool {
+        self.cancelling
+    }
+
     pub fn progress(&self) -> Option<(usize, usize)> {
         self.progress
+    }
+
+    pub fn current_file(&self) -> Option<&str> {
+        self.current_file.as_deref()
+    }
+
+    pub fn has_unsaved_settings(&self) -> bool {
+        self.settings_width != self.default_width.to_string()
+            || self.settings_height != self.default_height.to_string()
+            || self.settings_lang != self.lang
+            || self.settings_theme != self.theme
+            || self.settings_append_format_suffix != self.append_format_suffix
+    }
+
+    pub fn can_save_settings(&self) -> bool {
+        types::validate_dimensions_localized(
+            &self.settings_width,
+            &self.settings_height,
+            self.lang.tr(),
+        )
+        .is_ok()
+    }
+
+    pub fn request_cancel(&mut self) {
+        if self.busy && !self.cancelling {
+            self.cancelling = true;
+            self.cancel.cancel();
+        }
     }
 
     pub fn log_lines(&self) -> &[LogLine] {
@@ -190,8 +243,9 @@ impl App {
             loop {
                 match rx.try_recv() {
                     Ok(WorkerEvent::Log(line)) => new_logs.push(line),
-                    Ok(WorkerEvent::Progress { done, total, .. }) => {
+                    Ok(WorkerEvent::Progress { done, total, file }) => {
                         self.progress = Some((done, total));
+                        self.current_file = (!file.is_empty()).then_some(file);
                     }
                     Ok(WorkerEvent::Done) => {
                         finished = true;
@@ -210,7 +264,9 @@ impl App {
         }
         if finished {
             self.busy = false;
+            self.cancelling = false;
             self.progress = None;
+            self.current_file = None;
             self.rx = None;
         } else if disconnected_early {
             let tr = self.lang.tr();
@@ -220,7 +276,9 @@ impl App {
                 bold_range: None,
             });
             self.busy = false;
+            self.cancelling = false;
             self.progress = None;
+            self.current_file = None;
             self.rx = None;
         }
     }
@@ -319,32 +377,70 @@ impl App {
     }
 
     pub fn add(&mut self, paths: Vec<PathBuf>) {
+        let _ = self.add_with_report(paths);
+    }
+
+    pub fn add_with_report(&mut self, paths: Vec<PathBuf>) -> AddReport {
+        let mut report = AddReport::default();
         for p in paths {
             if p.is_dir() {
                 // Non-recursive by design: a dropped folder adds its immediate EPUB files.
                 if let Ok(items) = std::fs::read_dir(&p) {
-                    let mut files: Vec<_> = items
-                        .filter_map(|e| e.ok().map(|e| e.path()))
-                        .filter(|p| {
-                            p.is_file()
-                                && p.extension()
-                                    .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
-                        })
-                        .collect();
-                    files.sort();
-                    for f in files {
-                        if !self.files.contains(&f) {
+                    let mut entries: Vec<_> = items.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                    entries.sort();
+                    for f in entries {
+                        if !f.is_file() {
+                            continue;
+                        }
+                        if !f
+                            .extension()
+                            .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+                        {
+                            report.skipped_unsupported += 1;
+                            continue;
+                        }
+                        if self.files.contains(&f) {
+                            report.skipped_duplicate += 1;
+                        } else {
+                            let size = std::fs::metadata(&f).ok().map(|m| m.len());
+                            self.file_sizes.insert(f.clone(), size);
                             self.files.push(f);
+                            report.added += 1;
                         }
                     }
                 }
             } else if p.is_file()
                 && p.extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
-                && !self.files.contains(&p)
             {
-                self.files.push(p);
+                if self.files.contains(&p) {
+                    report.skipped_duplicate += 1;
+                } else {
+                    let size = std::fs::metadata(&p).ok().map(|m| m.len());
+                    self.file_sizes.insert(p.clone(), size);
+                    self.files.push(p);
+                    report.added += 1;
+                }
+            } else {
+                report.skipped_unsupported += 1;
             }
+        }
+        report
+    }
+
+    pub(super) fn log_add_report(&mut self, report: AddReport) {
+        if report.skipped_unsupported > 0 || report.skipped_duplicate > 0 {
+            self.push_log(LogLine {
+                kind: LogKind::Warning,
+                text: format!(
+                    "⚠ {}",
+                    self.lang.format_add_skipped_warning(
+                        report.skipped_unsupported,
+                        report.skipped_duplicate,
+                    )
+                ),
+                bold_range: None,
+            });
         }
     }
 
@@ -390,13 +486,20 @@ impl App {
         }
     }
 
-    fn start_batch(&mut self, settings: Settings, mode: BatchMode) {
+    fn start_batch_with_repaint(
+        &mut self,
+        settings: Settings,
+        mode: BatchMode,
+        on_event: Option<RepaintCallback>,
+    ) {
         self.busy = true;
+        self.cancelling = false;
+        self.current_file = None;
         self.clear_log();
         if matches!(mode, BatchMode::Convert(_)) {
             for (out_name, paths) in self.detect_output_collisions(&settings) {
                 self.push_log(LogLine {
-                    kind: LogKind::Info,
+                    kind: LogKind::Warning,
                     text: format!(
                         "⚠ {}",
                         self.lang
@@ -408,12 +511,13 @@ impl App {
         }
         self.cancel = types::CancelToken::new();
         self.progress = Some((0, self.files.len()));
-        self.rx = Some(spawn_batch_worker_cancellable(
+        self.rx = Some(spawn_batch_worker_with_repaint(
             self.files.clone(),
             settings,
             self.lang,
             mode,
             self.cancel.clone(),
+            on_event,
         ));
     }
 
@@ -426,6 +530,7 @@ impl App {
         self.settings_theme = self.theme;
         self.settings_append_format_suffix = self.append_format_suffix;
         self.settings_status = None;
+        self.confirm_reset_defaults = false;
         self.show_settings = true;
     }
 
@@ -534,7 +639,8 @@ impl eframe::App for App {
                 }
             });
             if !dropped.is_empty() {
-                self.add(dropped);
+                let report = self.add_with_report(dropped);
+                self.log_add_report(report);
             }
         }
 
@@ -546,25 +652,56 @@ impl eframe::App for App {
             ui.horizontal(|ui| {
                 render_app_icon(ui, self.app_icon_texture.as_ref(), 24.0, true);
                 let app_title = format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
-                ui.add(egui::Label::new(
-                    egui::RichText::new(app_title)
-                        .family(egui::FontFamily::Name("BitterBold".into()))
-                        .size(16.0),
-                ));
+                ui.add(
+                    egui::Label::new(
+                        egui::RichText::new(app_title)
+                            .family(egui::FontFamily::Name("BitterBold".into()))
+                            .size(16.0),
+                    )
+                    .truncate(),
+                );
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     // NF-11: visible zoom controls (keyboard zoom also enabled).
-                    if ui
+                    let zoom_pct = (ctx.zoom_factor() * 100.0).round() as u32;
+                    let zoom_in_resp = ui
                         .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
-                        .on_hover_text(self.lang.tooltip_zoom())
-                        .clicked()
-                    {
+                        .on_hover_text(self.lang.tooltip_zoom());
+                    zoom_in_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Zoom in")
+                    });
+                    if zoom_in_resp.clicked() {
                         ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
                     }
-                    if ui
-                        .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
+                    let is_default_zoom = zoom_pct == 100;
+                    let zoom_reset_resp = ui
+                        .add_enabled(
+                            !is_default_zoom,
+                            egui::Button::new(
+                                egui::RichText::new(format!("{zoom_pct}%"))
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(11.0),
+                            )
+                            .min_size(egui::vec2(42.0, 24.0)),
+                        )
                         .on_hover_text(self.lang.tooltip_zoom())
-                        .clicked()
-                    {
+                        .on_disabled_hover_text(self.lang.tooltip_zoom());
+                    zoom_reset_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            !is_default_zoom,
+                            format!("Reset zoom ({zoom_pct}%)"),
+                        )
+                    });
+                    if zoom_reset_resp.clicked() {
+                        ctx.set_zoom_factor(1.0);
+                    }
+                    let zoom_out_resp = ui
+                        .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
+                        .on_hover_text(self.lang.tooltip_zoom());
+                    zoom_out_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Zoom out")
+                    });
+                    if zoom_out_resp.clicked() {
                         ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
                     }
                     if ui
@@ -602,10 +739,16 @@ impl eframe::App for App {
             let limits = dim_result.as_ref().ok().copied();
             let ready = !self.busy && !self.files.is_empty() && limits.is_some();
             let convert_ready = ready && self.output.is_some();
+            let preview_settings = self.build_settings(limits);
+            let collisions = if !self.busy && !self.files.is_empty() {
+                self.detect_output_collisions(&preview_settings)
+            } else {
+                Vec::new()
+            };
 
             self.render_options_columns(ui, &dim_result);
 
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 let (out_label, out_tooltip) = match &self.output {
                     Some(p) => {
                         let full = p.display().to_string();
@@ -634,64 +777,105 @@ impl eframe::App for App {
                     }
                 }
 
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    let convert_btn = primary_icon_button(
-                        self.icons.as_ref().map(|i| &i.compress),
-                        tr.btn_convert,
-                        ui,
-                        convert_ready,
-                    );
-                    if ui
-                        .add_enabled(convert_ready, convert_btn)
-                        .on_hover_text(tr.tooltip_convert)
-                        .on_disabled_hover_text(tr.tooltip_convert)
-                        .clicked()
-                    {
-                        if let Some(dir) = self.output.clone() {
-                            let settings = self.build_settings(limits);
-                            self.start_batch(settings, BatchMode::Convert(dir));
-                        }
-                    }
+                if !collisions.is_empty() {
+                    let tip = collisions
+                        .iter()
+                        .map(|(out_name, paths)| {
+                            self.lang
+                                .format_duplicate_output_warning(out_name, paths.len())
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n");
+                    ui.colored_label(
+                        log_line_color(LogKind::Warning, self.theme.is_dark()),
+                        format!("⚠ {}", collisions.len()),
+                    )
+                    .on_hover_text(tip);
+                }
 
-                    let preview_btn = secondary_icon_button(
-                        self.icons.as_ref().map(|i| &i.preview),
-                        tr.btn_preview,
-                        ui,
-                        ready,
-                    );
-                    if ui
-                        .add_enabled(ready, preview_btn)
-                        .on_hover_text(tr.tooltip_preview)
-                        .on_disabled_hover_text(tr.tooltip_preview)
-                        .clicked()
-                    {
-                        let settings = self.build_settings(limits);
-                        self.start_batch(settings, BatchMode::Preview);
-                    }
+                let preview_btn = secondary_icon_button(
+                    self.icons.as_ref().map(|i| &i.preview),
+                    tr.btn_preview,
+                    ui,
+                    ready,
+                );
+                if ui
+                    .add_enabled(ready, preview_btn)
+                    .on_hover_text(tr.tooltip_preview)
+                    .on_disabled_hover_text(tr.tooltip_preview)
+                    .clicked()
+                {
+                    let repaint_ctx = ctx.clone();
+                    let cb: RepaintCallback = Arc::new(move || repaint_ctx.request_repaint());
+                    self.start_batch_with_repaint(preview_settings, BatchMode::Preview, Some(cb));
+                }
 
-                    if self.busy {
-                        ui.spinner();
-                        match self.progress {
-                            Some((done, total)) => {
-                                ui.label(format!("{} {done}/{total}", tr.label_processing));
-                            }
-                            None => {
-                                ui.label(tr.label_processing);
-                            }
+                let convert_btn = primary_icon_button(
+                    self.icons.as_ref().map(|i| &i.compress),
+                    tr.btn_convert,
+                    ui,
+                    convert_ready,
+                );
+                if ui
+                    .add_enabled(convert_ready, convert_btn)
+                    .on_hover_text(tr.tooltip_convert)
+                    .on_disabled_hover_text(tr.tooltip_convert)
+                    .clicked()
+                {
+                    if let Some(dir) = self.output.clone() {
+                        let repaint_ctx = ctx.clone();
+                        let cb: RepaintCallback = Arc::new(move || repaint_ctx.request_repaint());
+                        self.start_batch_with_repaint(
+                            preview_settings,
+                            BatchMode::Convert(dir),
+                            Some(cb),
+                        );
+                    }
+                }
+            });
+
+            if self.busy {
+                ui.add_space(4.0);
+                ui.horizontal_wrapped(|ui| {
+                    ui.spinner();
+                    let (label, fraction) = match self.progress {
+                        Some((done, total)) => {
+                            let frac = if total > 0 {
+                                (done as f32 / total as f32).clamp(0.0, 1.0)
+                            } else {
+                                0.0
+                            };
+                            let text = match &self.current_file {
+                                Some(file) => format!("{} {done}/{total} · {file}", tr.label_processing),
+                                None => format!("{} {done}/{total}", tr.label_processing),
+                            };
+                            (text, frac)
                         }
-                        if ui
-                            .add(
-                                egui::Button::new(self.lang.btn_cancel())
-                                    .min_size(egui::vec2(72.0, 24.0)),
-                            )
-                            .on_hover_text(self.lang.log_cancelled())
-                            .clicked()
-                        {
-                            self.cancel.cancel();
-                        }
+                        None => (tr.label_processing.to_string(), 0.0),
+                    };
+                    ui.add(egui::Label::new(label).truncate());
+                    ui.add(
+                        egui::ProgressBar::new(fraction)
+                            .desired_width(140.0)
+                            .corner_radius(egui::CornerRadius::ZERO),
+                    );
+                    let cancel_label = if self.cancelling {
+                        self.lang.label_cancelling()
+                    } else {
+                        self.lang.btn_cancel()
+                    };
+                    let cancel_resp = ui
+                        .add_enabled(
+                            !self.cancelling,
+                            egui::Button::new(cancel_label).min_size(egui::vec2(72.0, 24.0)),
+                        )
+                        .on_hover_text(self.lang.tooltip_cancel())
+                        .on_disabled_hover_text(self.lang.label_cancelling());
+                    if cancel_resp.clicked() {
+                        self.request_cancel();
                     }
                 });
-            });
+            }
 
             self.sync_log_cache();
 
@@ -735,7 +919,7 @@ impl eframe::App for App {
         self.render_settings_window(ctx);
 
         if self.busy {
-            ctx.request_repaint_after(std::time::Duration::from_millis(100));
+            ctx.request_repaint_after(std::time::Duration::from_millis(500));
         }
     }
 }

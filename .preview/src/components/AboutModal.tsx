@@ -1,6 +1,8 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { X, ExternalLink, Mail } from 'lucide-react';
 import appIcon from '../../../assets/icon.png';
+import { useModalFocus } from '../lib/useModalFocus';
+import { APP_VERSION } from '../lib/version';
 
 interface AboutModalProps {
   open: boolean;
@@ -8,6 +10,9 @@ interface AboutModalProps {
 }
 
 export function AboutModal({ open, onClose }: AboutModalProps) {
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(open, dialogRef);
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -27,10 +32,12 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
       }}
     >
       <div
+        ref={dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-modal-title"
-        className="bg-white border-2 border-[#111111] max-w-md w-full overflow-hidden animate-modal-in"
+        className="bg-white border-2 border-[#111111] max-w-md w-full overflow-hidden animate-modal-in focus:outline-none"
       >
         <div className="px-5 py-3.5 border-b border-neutral-200 flex items-center justify-between">
           <h2 id="about-modal-title" className="font-eink text-base font-bold text-[#111111]">
@@ -58,7 +65,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                 Nuflow - EPUB Optimizer
               </h3>
               <p className="text-xs font-mono text-neutral-600 tabular-nums">
-                Version 0.10.9 · MIT License
+                Version {APP_VERSION} · MIT License
               </p>
               <p className="text-xs text-neutral-700 leading-relaxed">
                 Native macOS, Windows &amp; Linux Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.

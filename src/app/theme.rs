@@ -277,7 +277,11 @@ pub(super) fn format_toggle_button(
         .stroke(stroke)
         .corner_radius(egui::CornerRadius::ZERO)
         .min_size(egui::vec2(50.0, 24.0));
-    if ui.add(btn).on_hover_text(tooltip).clicked() {
+    let resp = ui.add(btn).on_hover_text(tooltip);
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), is_selected, label)
+    });
+    if resp.clicked() {
         *current = target;
     }
 }
@@ -299,7 +303,8 @@ pub(super) fn reader_preset_combo(
     combo_width: f32,
 ) -> PresetChange {
     let tooltip = lang.tooltip_reader_preset();
-    ui.label(egui::RichText::new(lang.label_reader_preset()).size(12.0))
+    let preset_label = ui
+        .label(egui::RichText::new(lang.label_reader_preset()).size(12.0))
         .on_hover_text(tooltip);
     let current = types::match_reader_preset(width_field, height_field);
     let is_user_defined = *user_defined || current.is_none();
@@ -311,9 +316,10 @@ pub(super) fn reader_preset_combo(
         Some(preset) if !*user_defined => format!("{}\n\n{}", tooltip, preset.hover_text(lang)),
         _ => tooltip.to_string(),
     };
+    let clamped_width = combo_width.min(ui.available_width().max(120.0));
     let mut change = PresetChange::None;
     egui::ComboBox::from_id_salt(id_salt)
-        .width(combo_width)
+        .width(clamped_width)
         .height(320.0)
         .selected_text(selected_text)
         .show_ui(ui, |ui| {
@@ -342,6 +348,7 @@ pub(super) fn reader_preset_combo(
             }
         })
         .response
+        .labelled_by(preset_label.id)
         .on_hover_text(combo_tooltip);
     change
 }

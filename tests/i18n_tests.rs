@@ -248,6 +248,18 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
             !lang.tooltip_append_format_suffix().trim().is_empty(),
             "{lang:?}"
         );
+        assert!(!lang.tooltip_cancel().trim().is_empty(), "{lang:?}");
+        assert_ne!(
+            lang.tooltip_cancel(),
+            lang.log_cancelled(),
+            "{lang:?} tooltip_cancel must not reuse log_cancelled (UX-07)"
+        );
+        assert!(!lang.label_cancelling().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_unsaved_changes().trim().is_empty(), "{lang:?}");
+        assert!(!lang.btn_confirm_reset().trim().is_empty(), "{lang:?}");
+        assert!(!lang.msg_drop_busy().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_max_width().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_max_height().trim().is_empty(), "{lang:?}");
 
         let (sp, sb) = lang.format_batch_summary(2, 3, 1.25, 42.5);
         assert!(sp.contains('2') && sp.contains('3'), "{lang:?}: {sp}");

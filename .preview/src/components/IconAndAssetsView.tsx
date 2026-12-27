@@ -73,6 +73,7 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
           >
             <button
               type="button"
+              aria-pressed={isLight}
               onClick={() => setSurface('light')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium cursor-pointer ui-press ${
                 isLight ? 'bg-[#111111] text-white' : 'text-neutral-700 hover:text-black'
@@ -83,6 +84,7 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
             </button>
             <button
               type="button"
+              aria-pressed={!isLight}
               onClick={() => setSurface('dark')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium cursor-pointer ui-press ${
                 !isLight ? 'bg-[#111111] text-white' : 'text-neutral-700 hover:text-black'
@@ -122,16 +124,16 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
             <h3 className="text-xs font-semibold text-[#111111]">
               Bundled UI Iconography (ISC)
             </h3>
-            <span className="text-xs font-mono text-neutral-500 tabular-nums">
+            <span className="text-xs font-mono text-neutral-600 tabular-nums">
               {BUNDLED_ICONS.length} PNGs · 64×64
             </span>
           </div>
-          <div className="grid grid-cols-5 sm:grid-cols-7 gap-2">
+          <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
             {BUNDLED_ICONS.map((icon) => (
               <div
                 key={icon.name}
                 title={`assets/icons/${icon.name}.png`}
-                className={`border aspect-square flex flex-col items-center justify-center p-2 transition-colors ${
+                className={`border flex flex-col items-center justify-center gap-1.5 px-1.5 py-2.5 transition-colors ${
                   isLight
                     ? 'bg-white border-neutral-200 text-neutral-700'
                     : 'bg-[#0A0A0A] border-neutral-800 text-neutral-200'
@@ -139,9 +141,12 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
               >
                 <img
                   src={icon.src}
-                  alt={icon.name}
+                  alt=""
                   className={`w-5 h-5 object-contain ${isLight ? '' : 'invert'}`}
                 />
+                <span className="text-[10px] font-mono leading-none truncate max-w-full">
+                  {icon.name.replace(/_/g, ' ')}
+                </span>
               </div>
             ))}
           </div>
@@ -151,15 +156,15 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
           <h3 className="font-semibold text-[#111111]">Typography Stack</h3>
           <div className="flex items-baseline justify-between py-1 border-b border-neutral-100">
             <span className="font-eink font-bold text-sm text-[#111111]">Bitter Pro</span>
-            <span className="font-mono text-neutral-500">Display &amp; E-Ink headings · OFL 1.1</span>
+            <span className="font-mono text-neutral-600">Display &amp; E-Ink headings · OFL 1.1</span>
           </div>
           <div className="flex items-baseline justify-between py-1 border-b border-neutral-100">
             <span className="font-medium text-sm text-[#111111]">DejaVu Sans</span>
-            <span className="font-mono text-neutral-500">44-language glyph fallback</span>
+            <span className="font-mono text-neutral-600">44-language glyph fallback</span>
           </div>
           <div className="flex items-baseline justify-between py-1">
             <span className="font-mono text-xs text-[#111111]">1234.56 MB</span>
-            <span className="font-mono text-neutral-500">Tabular numerals in metrics</span>
+            <span className="font-mono text-neutral-600">Tabular numerals in metrics</span>
           </div>
         </div>
       </section>
@@ -176,7 +181,7 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
           </div>
           <div className="relative w-full sm:w-64">
             <Search
-              className="w-3.5 h-3.5 text-neutral-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+              className="w-3.5 h-3.5 text-neutral-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
               aria-hidden="true"
             />
             <input
@@ -185,14 +190,14 @@ export function IconAndAssetsView({ onApplyPreset }: IconAndAssetsViewProps) {
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Filter device or resolution…"
               aria-label="Filter E-Ink hardware presets"
-              className="w-full pl-8 pr-8 py-1.5 text-xs border border-neutral-300 bg-white text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:outline-none"
+              className="w-full pl-8 pr-9 py-1.5 text-xs border border-neutral-300 bg-white text-[#111111] placeholder:text-neutral-500 focus:border-[#111111] focus:outline-none"
             />
             {query && (
               <button
                 type="button"
                 onClick={() => setQuery('')}
                 aria-label="Clear preset filter"
-                className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer"
+                className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-neutral-600 hover:text-black cursor-pointer"
               >
                 <X className="w-3.5 h-3.5" aria-hidden="true" />
               </button>

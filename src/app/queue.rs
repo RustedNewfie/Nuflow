@@ -1,4 +1,5 @@
 use super::{
+    console::{format_byte_size, log_line_color, LogKind},
     theme::{draw_icon, primary_icon_button, secondary_icon_button},
     App,
 };
@@ -8,13 +9,14 @@ impl App {
     pub(super) fn render_queue_card(&mut self, ui: &mut egui::Ui, ctx: &egui::Context) {
         let tr = self.lang.tr();
         let is_dragging_files = ctx.input(|i| !i.raw.hovered_files.is_empty());
+        let show_drop_active = is_dragging_files && !self.busy;
         let queue_ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
-        let queue_bg = if is_dragging_files {
+        let queue_bg = if show_drop_active {
             ui.visuals().widgets.hovered.bg_fill
         } else {
             ui.visuals().panel_fill
         };
-        let queue_stroke = if is_dragging_files { 2.0_f32 } else { 1.0_f32 };
+        let queue_stroke = if show_drop_active { 2.0_f32 } else { 1.0_f32 };
         let mut remove_idx = None;
         let mut clear_clicked = false;
         egui::Frame::NONE
@@ -28,8 +30,14 @@ impl App {
                     draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 15.0);
                     ui.label(tr.subtitle);
                 });
+                if is_dragging_files && self.busy {
+                    ui.colored_label(
+                        log_line_color(LogKind::Warning, self.theme.is_dark()),
+                        self.lang.msg_drop_busy(),
+                    );
+                }
                 ui.add_space(6.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
                     if ui
                         .add_enabled(
                             !self.busy,
@@ -48,7 +56,8 @@ impl App {
                             .add_filter("EPUB", &["epub"])
                             .pick_files()
                         {
-                            self.add(v);
+                            let report = self.add_with_report(v);
+                            self.log_add_report(report);
                         }
                     }
                     let clear_enabled = !self.busy && !self.files.is_empty();
@@ -104,6 +113,12 @@ impl App {
                                         .file_name()
                                         .map(|s| s.to_string_lossy().into_owned())
                                         .unwrap_or_else(|| "book.epub".into());
+                                    let size_label = self
+                                        .file_sizes
+                                        .get(p)
+                                        .copied()
+                                        .flatten()
+                                        .map(|b| format!("({})", format_byte_size(b)));
                                     ui.with_layout(
                                         egui::Layout::right_to_left(egui::Align::Center),
                                         |ui| {
@@ -134,6 +149,13 @@ impl App {
                                             if remove_resp.clicked() {
                                                 remove_idx = Some(idx);
                                             }
+                                            if let Some(sz) = size_label {
+                                                ui.label(
+                                                    egui::RichText::new(sz)
+                                                        .family(egui::FontFamily::Monospace)
+                                                        .size(11.0),
+                                                );
+                                            }
                                             ui.with_layout(
                                                 egui::Layout::left_to_right(egui::Align::Center),
                                                 |ui| {
@@ -161,9 +183,11 @@ impl App {
             });
         if clear_clicked {
             self.files.clear();
+            self.file_sizes.clear();
             self.clear_log();
         } else if let Some(idx) = remove_idx {
-            self.files.remove(idx);
+            let removed = self.files.remove(idx);
+            self.file_sizes.remove(&removed);
         }
     }
 }

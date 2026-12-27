@@ -12,12 +12,27 @@ use std::{
     any::Any,
     collections::HashSet,
     path::{Path, PathBuf},
-    sync::mpsc::{self, Receiver, SyncSender},
+    sync::{
+        mpsc::{self, Receiver, SyncSender},
+        Arc,
+    },
     thread,
 };
 
-fn send_event(tx: &SyncSender<WorkerEvent>, event: WorkerEvent) -> bool {
-    tx.send(event).is_ok()
+pub type RepaintCallback = Arc<dyn Fn() + Send + Sync>;
+
+fn send_event(
+    tx: &SyncSender<WorkerEvent>,
+    event: WorkerEvent,
+    on_event: Option<&RepaintCallback>,
+) -> bool {
+    let ok = tx.send(event).is_ok();
+    if ok {
+        if let Some(cb) = on_event {
+            cb();
+        }
+    }
+    ok
 }
 
 pub enum WorkerEvent {
@@ -38,6 +53,7 @@ pub enum BatchMode {
 
 struct DoneGuard {
     tx: SyncSender<WorkerEvent>,
+    on_event: Option<RepaintCallback>,
 }
 
 impl Drop for DoneGuard {
@@ -45,7 +61,13 @@ impl Drop for DoneGuard {
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
         loop {
             match self.tx.try_send(WorkerEvent::Done) {
-                Ok(()) | Err(mpsc::TrySendError::Disconnected(_)) => return,
+                Ok(()) => {
+                    if let Some(cb) = &self.on_event {
+                        cb();
+                    }
+                    return;
+                }
+                Err(mpsc::TrySendError::Disconnected(_)) => return,
                 Err(mpsc::TrySendError::Full(_)) => {
                     if std::time::Instant::now() >= deadline {
                         return;
@@ -115,13 +137,27 @@ pub fn spawn_batch_worker_cancellable(
     mode: BatchMode,
     cancel: CancelToken,
 ) -> Receiver<WorkerEvent> {
+    spawn_batch_worker_with_repaint(files, settings, lang, mode, cancel, None)
+}
+
+pub fn spawn_batch_worker_with_repaint(
+    files: Vec<PathBuf>,
+    settings: Settings,
+    lang: i18n::Language,
+    mode: BatchMode,
+    cancel: CancelToken,
+    on_event: Option<RepaintCallback>,
+) -> Receiver<WorkerEvent> {
     let tr = lang.tr();
     // Bounded channel (NF-05): a stalled UI cannot accumulate unbounded events.
     let (tx, rx) = mpsc::sync_channel(64);
     let total = files.len();
 
     thread::spawn(move || {
-        let _done_guard = DoneGuard { tx: tx.clone() };
+        let _done_guard = DoneGuard {
+            tx: tx.clone(),
+            on_event: on_event.clone(),
+        };
         let mut success_count = 0usize;
         let mut total_orig_bytes = 0u64;
         let mut total_new_bytes = 0u64;
@@ -140,6 +176,20 @@ pub fn spawn_batch_worker_cancellable(
         for (index, p) in files.into_iter().enumerate() {
             if cancel.is_cancelled() {
                 cancelled = true;
+                break;
+            }
+            let current_name = display_file_name(&p);
+            if !send_event(
+                &tx,
+                WorkerEvent::Progress {
+                    done: index,
+                    total,
+                    file: current_name.clone(),
+                },
+                on_event.as_ref(),
+            ) {
+                disconnected = true;
+                cancel.cancel();
                 break;
             }
             let orig_bytes = p.metadata().ok().map(|m| m.len());
@@ -162,7 +212,7 @@ pub fn spawn_batch_worker_cancellable(
                         settings.format,
                         lang,
                     ) {
-                        if !send_event(&tx, WorkerEvent::Log(line)) {
+                        if !send_event(&tx, WorkerEvent::Log(line), on_event.as_ref()) {
                             disconnected = true;
                             break;
                         }
@@ -183,11 +233,12 @@ pub fn spawn_batch_worker_cancellable(
                             kind: LogKind::Error,
                             text: format!(
                                 "✗ {fail_label} {}: {}",
-                                display_file_name(&p),
+                                current_name,
                                 format_error_localized(&e, lang)
                             ),
                             bold_range: None,
                         }),
+                        on_event.as_ref(),
                     ) {
                         disconnected = true;
                     }
@@ -201,11 +252,12 @@ pub fn spawn_batch_worker_cancellable(
                             text: format!(
                                 "✗ {} {}: {} (internal error: {reason})",
                                 tr.log_failed,
-                                display_file_name(&p),
+                                current_name,
                                 lang.error_label(ErrorCode::Internal)
                             ),
                             bold_range: None,
                         }),
+                        on_event.as_ref(),
                     ) {
                         disconnected = true;
                     }
@@ -217,8 +269,9 @@ pub fn spawn_batch_worker_cancellable(
                     WorkerEvent::Progress {
                         done: index + 1,
                         total,
-                        file: display_file_name(&p),
+                        file: current_name,
                     },
+                    on_event.as_ref(),
                 )
             {
                 disconnected = true;
@@ -235,6 +288,7 @@ pub fn spawn_batch_worker_cancellable(
                     text: format!("✗ {}", lang.log_cancelled()),
                     bold_range: None,
                 }),
+                on_event.as_ref(),
             );
         }
         if !disconnected && total > 0 {
@@ -245,7 +299,7 @@ pub fn spawn_batch_worker_cancellable(
                 total_new_bytes,
                 lang,
             );
-            let _ = send_event(&tx, WorkerEvent::Log(summary_line));
+            let _ = send_event(&tx, WorkerEvent::Log(summary_line), on_event.as_ref());
         }
     });
 

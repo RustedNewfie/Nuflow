@@ -78,28 +78,26 @@ impl App {
 
                     ui.add_space(2.0);
                     ui.horizontal(|ui| {
-                        let max_size_label = ui
-                            .label(
-                                egui::RichText::new(self.lang.label_max_size())
-                                    .family(egui::FontFamily::Monospace)
-                                    .size(12.0),
-                            )
-                            .on_hover_text(tr.tooltip_dimensions);
+                        ui.label(
+                            egui::RichText::new(self.lang.label_max_size())
+                                .family(egui::FontFamily::Monospace)
+                                .size(12.0),
+                        )
+                        .on_hover_text(tr.tooltip_dimensions);
                         let w_resp = ui
                             .add_enabled(
                                 max_size_editable,
                                 egui::TextEdit::singleline(&mut self.width)
-                                    .desired_width(46.0)
+                                    .desired_width(48.0)
                                     .font(egui::TextStyle::Monospace),
                             )
                             .on_hover_text(tr.tooltip_dimensions)
-                            .on_disabled_hover_text(self.lang.tooltip_reader_preset())
-                            .labelled_by(max_size_label.id);
+                            .on_disabled_hover_text(self.lang.tooltip_reader_preset());
                         w_resp.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::Role::TextInput,
                                 max_size_editable,
-                                tr.label_default_width,
+                                self.lang.label_max_width(),
                             )
                         });
                         ui.label(
@@ -111,32 +109,36 @@ impl App {
                             .add_enabled(
                                 max_size_editable,
                                 egui::TextEdit::singleline(&mut self.height)
-                                    .desired_width(46.0)
+                                    .desired_width(48.0)
                                     .font(egui::TextStyle::Monospace),
                             )
                             .on_hover_text(tr.tooltip_dimensions)
-                            .on_disabled_hover_text(self.lang.tooltip_reader_preset())
-                            .labelled_by(max_size_label.id);
+                            .on_disabled_hover_text(self.lang.tooltip_reader_preset());
                         h_resp.widget_info(|| {
                             egui::WidgetInfo::labeled(
                                 egui::Role::TextInput,
                                 max_size_editable,
-                                tr.label_default_height,
+                                self.lang.label_max_height(),
                             )
                         });
                         if preset_change == PresetChange::UserDefined {
                             w_resp.request_focus();
                         }
                         ui.label(
-                            egui::RichText::new(format!(
-                                "{} · {}",
-                                tr.unit_px,
-                                self.lang.label_quality_short()
-                            ))
-                            .family(egui::FontFamily::Monospace)
-                            .size(12.0),
-                        )
-                        .on_hover_text(tr.tooltip_quality);
+                            egui::RichText::new(tr.unit_px)
+                                .family(egui::FontFamily::Monospace)
+                                .size(12.0),
+                        );
+                    });
+
+                    ui.horizontal(|ui| {
+                        let quality_label = ui
+                            .label(
+                                egui::RichText::new(self.lang.label_quality_short())
+                                    .family(egui::FontFamily::Monospace)
+                                    .size(12.0),
+                            )
+                            .on_hover_text(tr.tooltip_quality);
                         ui.add_enabled(
                             quality_enabled,
                             egui::Slider::new(&mut self.quality, 1.0..=100.0)
@@ -144,15 +146,16 @@ impl App {
                                 .step_by(1.0)
                                 .max_decimals(0),
                         )
+                        .labelled_by(quality_label.id)
                         .on_hover_text(tr.tooltip_quality)
                         .on_disabled_hover_text(tr.tooltip_quality);
                     });
 
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         if ui
                             .add(
                                 egui::Button::new(
-                                    egui::RichText::new(tr.btn_use_default).size(10.0),
+                                    egui::RichText::new(tr.btn_use_default).size(11.5),
                                 )
                                 .min_size(egui::vec2(0.0, 24.0)),
                             )
@@ -165,7 +168,7 @@ impl App {
                                 types::match_reader_preset(&self.width, &self.height).is_none();
                         }
                         if self.format == OutputFormat::Webp {
-                            ui.add_space(8.0);
+                            ui.add_space(6.0);
                             ui.checkbox(&mut self.lossless, tr.chk_lossless_webp)
                                 .on_hover_text(tr.tooltip_lossless_webp);
                         }

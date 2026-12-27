@@ -1,10 +1,11 @@
 use eframe::egui::{Color32, FontFamily, FontId};
 use nuflow_epub_optimizer::{
     app::{
-        build_log_layout_job, display_file_name, format_compact_log_lines_localized,
-        format_full_log, format_summary_log_line_localized, load_app_icon_data, log_line_color,
-        made_with_layout_job, spawn_batch_worker, App, BatchMode, LogKind, LogLine, WorkerEvent,
-        ABOUT_HEART_COLOR,
+        build_log_layout_job, display_file_name, format_byte_size, format_byte_size_pair,
+        format_compact_log_lines_localized, format_full_log, format_summary_log_line_localized,
+        load_app_icon_data, log_line_color, made_with_layout_job, made_with_layout_job_themed,
+        spawn_batch_worker, spawn_batch_worker_with_repaint, AddReport, App, BatchMode, LogKind,
+        LogLine, WorkerEvent, ABOUT_HEART_COLOR, ABOUT_HEART_COLOR_DARK,
     },
     i18n, types,
 };
@@ -1263,7 +1264,7 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
 #[test]
 fn warning_lines_tint_amber_and_attach_worker_resets_progress() {
     let lines = vec![LogLine {
-        kind: LogKind::Info,
+        kind: LogKind::Warning,
         text: "⚠ Duplicate output filename: book.epub".into(),
         bold_range: None,
     }];
@@ -1276,6 +1277,22 @@ fn warning_lines_tint_amber_and_attach_worker_resets_progress() {
     assert_eq!(
         job_light.sections[0].format.color,
         Color32::from_rgb(180, 83, 9)
+    );
+
+    // UX-11 regression: Info lines starting with '⚠' must not be sniffed as warnings.
+    let info_with_glyph = vec![LogLine {
+        kind: LogKind::Info,
+        text: "⚠ literal info text".into(),
+        bold_range: None,
+    }];
+    let info_dark = build_log_layout_job(&info_with_glyph, FontId::monospace(12.0), 400.0, true);
+    assert_eq!(
+        info_dark.sections[0].format.color,
+        log_line_color(LogKind::Info, true)
+    );
+    assert_ne!(
+        info_dark.sections[0].format.color,
+        log_line_color(LogKind::Warning, true)
     );
 
     let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
@@ -1339,3 +1356,163 @@ fn worker_cancels_on_receiver_drop_and_app_caps_log_lines() {
     assert_eq!(app.log_lines().first().unwrap().text, "line 500");
     assert_eq!(app.log_lines().last().unwrap().text, "line 2499");
 }
+
+#[test]
+fn made_with_layout_job_themed_switches_heart_color_for_dark_mode() {
+    let light_job = made_with_layout_job_themed(
+        "Made with ❤ by RustedNewfie",
+        FontId::proportional(12.0),
+        Color32::BLACK,
+        false,
+    );
+    assert!(light_job
+        .sections
+        .iter()
+        .any(|s| s.format.color == ABOUT_HEART_COLOR));
+
+    let dark_job = made_with_layout_job_themed(
+        "Made with ❤ by RustedNewfie",
+        FontId::proportional(12.0),
+        Color32::WHITE,
+        true,
+    );
+    assert!(dark_job
+        .sections
+        .iter()
+        .any(|s| s.format.color == ABOUT_HEART_COLOR_DARK));
+    assert_ne!(ABOUT_HEART_COLOR, ABOUT_HEART_COLOR_DARK);
+}
+
+#[test]
+fn format_byte_size_and_pair_show_kb_for_small_nonzero_sizes() {
+    assert_eq!(format_byte_size(0), "0.00 MB");
+    assert_eq!(format_byte_size(4_200), "4.2 KB");
+    assert_eq!(format_byte_size(9_999), "10.0 KB");
+    assert_eq!(format_byte_size(10_000), "0.01 MB");
+    assert_eq!(format_byte_size(1_500_000), "1.50 MB");
+
+    assert_eq!(format_byte_size_pair(4_200, 2_100), "4.2→2.1 KB (+50.0%)");
+    assert_eq!(format_byte_size_pair(0, 0), "0.00→0.00 MB (+0.0%)");
+    assert_eq!(
+        format_byte_size_pair(1_500_000, 500_000),
+        "1.50→0.50 MB (+66.7%)"
+    );
+    assert_eq!(format_byte_size_pair(20_000, 5_000), "0.02→0.01 MB (+75.0%)");
+}
+
+#[test]
+fn add_with_report_counts_added_unsupported_and_duplicates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub_a = tmp.path().join("alpha.epub");
+    let txt_file = tmp.path().join("notes.txt");
+    let sub = tmp.path().join("nested");
+    std::fs::create_dir_all(&sub).unwrap();
+    let epub_b = sub.join("beta.EPUB");
+    std::fs::write(&epub_a, b"epub").unwrap();
+    std::fs::write(&txt_file, b"text").unwrap();
+    std::fs::write(&epub_b, b"epub").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let report = app.add_with_report(vec![
+        epub_a.clone(),
+        epub_a.clone(),
+        txt_file,
+        sub,
+    ]);
+    assert_eq!(
+        report,
+        AddReport {
+            added: 2,
+            skipped_unsupported: 1,
+            skipped_duplicate: 1,
+        }
+    );
+    assert_eq!(app.files, vec![epub_a, epub_b]);
+}
+
+#[test]
+fn progress_tracks_current_file_and_cancel_is_idempotent() {
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    assert!(!app.is_cancelling());
+    assert_eq!(app.current_file(), None);
+
+    // Calling request_cancel when idle must be a no-op.
+    app.request_cancel();
+    assert!(!app.is_cancelling());
+
+    let (tx, rx) = std::sync::mpsc::channel::<WorkerEvent>();
+    tx.send(WorkerEvent::Progress {
+        done: 0,
+        total: 3,
+        file: "chapter_one.epub".into(),
+    })
+    .unwrap();
+    app.attach_worker(rx);
+    app.poll_worker_events();
+    assert_eq!(app.progress(), Some((0, 3)));
+    assert_eq!(app.current_file(), Some("chapter_one.epub"));
+
+    app.request_cancel();
+    assert!(app.is_cancelling());
+    app.request_cancel();
+    assert!(app.is_cancelling());
+
+    tx.send(WorkerEvent::Done).unwrap();
+    app.poll_worker_events();
+    assert!(!app.is_busy());
+    assert!(!app.is_cancelling());
+    assert_eq!(app.current_file(), None);
+}
+
+#[test]
+fn settings_unsaved_and_can_save_helpers_track_edits_and_bounds() {
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    assert!(!app.has_unsaved_settings());
+    assert!(app.can_save_settings());
+
+    app.settings_width = "100".into();
+    assert!(app.has_unsaved_settings());
+    assert!(!app.can_save_settings());
+
+    app.settings_width = app.default_width.to_string();
+    assert!(!app.has_unsaved_settings());
+    assert!(app.can_save_settings());
+
+    app.settings_theme = types::AppTheme::Dark;
+    assert!(app.has_unsaved_settings());
+    assert!(app.can_save_settings());
+}
+
+#[test]
+fn spawn_batch_worker_with_repaint_invokes_callback() {
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("missing.epub");
+    let calls = Arc::new(AtomicUsize::new(0));
+    let calls_cb = Arc::clone(&calls);
+
+    let rx = spawn_batch_worker_with_repaint(
+        vec![missing],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+        types::CancelToken::new(),
+        Some(Arc::new(move || {
+            calls_cb.fetch_add(1, Ordering::SeqCst);
+        })),
+    );
+    while let Ok(ev) = rx.recv() {
+        if matches!(ev, WorkerEvent::Done) {
+            break;
+        }
+    }
+    assert!(
+        calls.load(Ordering::SeqCst) >= 1,
+        "repaint callback must be invoked on worker events"
+    );
+}
+

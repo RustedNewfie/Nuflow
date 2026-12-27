@@ -11,11 +11,21 @@ use crate::{i18n, types};
 use eframe::egui;
 
 pub const ABOUT_HEART_COLOR: egui::Color32 = egui::Color32::from_rgb(220, 38, 38);
+pub const ABOUT_HEART_COLOR_DARK: egui::Color32 = egui::Color32::from_rgb(248, 113, 113);
 
 pub fn made_with_layout_job(
     label: &str,
     font_id: egui::FontId,
     text_color: egui::Color32,
+) -> egui::text::LayoutJob {
+    made_with_layout_job_themed(label, font_id, text_color, false)
+}
+
+pub fn made_with_layout_job_themed(
+    label: &str,
+    font_id: egui::FontId,
+    text_color: egui::Color32,
+    is_dark: bool,
 ) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     let normal_fmt = egui::TextFormat {
@@ -25,7 +35,11 @@ pub fn made_with_layout_job(
     };
     let heart_fmt = egui::TextFormat {
         font_id,
-        color: ABOUT_HEART_COLOR,
+        color: if is_dark {
+            ABOUT_HEART_COLOR_DARK
+        } else {
+            ABOUT_HEART_COLOR
+        },
         ..Default::default()
     };
 
@@ -98,15 +112,18 @@ impl App {
                     .get(&egui::TextStyle::Body)
                     .cloned()
                     .unwrap_or_else(|| egui::FontId::new(13.0, egui::FontFamily::Proportional));
-                ui.label(made_with_layout_job(
+                ui.label(made_with_layout_job_themed(
                     tr.label_made_with,
                     body_font,
                     ui.visuals().text_color(),
+                    self.theme.is_dark(),
                 ));
                 ui.add_space(8.0);
-                if ui.button(tr.btn_close).clicked() {
-                    close_clicked = true;
-                }
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    if ui.button(tr.btn_close).clicked() {
+                        close_clicked = true;
+                    }
+                });
             });
         self.show_about = open && !close_clicked;
     }
@@ -120,16 +137,20 @@ impl App {
         let mut close_clicked = !self.show_about && ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut refresh_menu = false;
 
+        let viewport = ctx.content_rect();
+        let win_width = (viewport.width() - 32.0).clamp(300.0, 480.0);
+        let scroll_max_h = (viewport.height() - 210.0).clamp(160.0, 460.0);
+
         egui::Window::new(tr.settings_title)
             .collapsible(false)
             .resizable(true)
-            .default_width(480.0)
+            .default_width(win_width)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
                 egui::ScrollArea::vertical()
                     .id_salt("settings_window_scroll")
-                    .max_height(460.0)
+                    .max_height(scroll_max_h)
                     .auto_shrink([false, true])
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
@@ -155,6 +176,7 @@ impl App {
                             .inner;
                         if preset_change != PresetChange::None {
                             self.settings_status = None;
+                            self.confirm_reset_defaults = false;
                         }
                         let dims_editable = self.settings_user_defined
                             || types::match_reader_preset(
@@ -192,6 +214,7 @@ impl App {
                             ui.label(tr.unit_px);
                             if w_resp.changed() || h_resp.changed() {
                                 self.settings_status = None;
+                                self.confirm_reset_defaults = false;
                             }
                             if preset_change == PresetChange::UserDefined {
                                 w_resp.request_focus();
@@ -208,11 +231,13 @@ impl App {
                         ui.add_space(4.0);
 
                         ui.horizontal(|ui| {
-                            ui.label(tr.label_app_language)
+                            let lang_label = ui
+                                .label(tr.label_app_language)
                                 .on_hover_text(tr.tooltip_app_language);
                             paint_flag_icon(ui, self.settings_lang);
+                            let lang_combo_w = (ui.available_width() - 8.0).clamp(140.0, 210.0);
                             egui::ComboBox::from_id_salt("app_language_combo")
-                                .width(210.0)
+                                .width(lang_combo_w)
                                 .height(260.0)
                                 .selected_text(self.settings_lang.native_name())
                                 .show_ui(ui, |ui| {
@@ -231,10 +256,12 @@ impl App {
                                         if clicked && self.settings_lang != candidate {
                                             self.settings_lang = candidate;
                                             self.settings_status = None;
+                                            self.confirm_reset_defaults = false;
                                         }
                                     }
                                 })
                                 .response
+                                .labelled_by(lang_label.id)
                                 .on_hover_text(tr.tooltip_app_language);
                         });
 
@@ -257,6 +284,7 @@ impl App {
                                 {
                                     self.settings_theme = candidate;
                                     self.settings_status = None;
+                                    self.confirm_reset_defaults = false;
                                 }
                             }
                         });
@@ -277,41 +305,56 @@ impl App {
                             .changed()
                         {
                             self.settings_status = None;
-                        }
-
-                        ui.add_space(6.0);
-                        let live_check = types::validate_dimensions_localized(
-                            &self.settings_width,
-                            &self.settings_height,
-                            self.lang.tr(),
-                        );
-                        let is_dark = self.theme.is_dark();
-                        if let Err(err) = &live_check {
-                            ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
-                        } else if let Some((ok, msg)) = &self.settings_status {
-                            let kind = if *ok {
-                                LogKind::Success
-                            } else {
-                                LogKind::Error
-                            };
-                            ui.colored_label(log_line_color(kind, is_dark), msg);
+                            self.confirm_reset_defaults = false;
                         }
                     });
 
-                ui.add_space(8.0);
+                ui.add_space(6.0);
                 ui.separator();
+
+                let live_check = types::validate_dimensions_localized(
+                    &self.settings_width,
+                    &self.settings_height,
+                    self.lang.tr(),
+                );
+                let can_save = live_check.is_ok();
+                let is_dark = self.theme.is_dark();
+                let unsaved = self.has_unsaved_settings();
+                if let Err(err) = &live_check {
+                    ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
+                } else if let Some((ok, msg)) = &self.settings_status {
+                    let kind = if *ok {
+                        LogKind::Success
+                    } else {
+                        LogKind::Error
+                    };
+                    ui.colored_label(log_line_color(kind, is_dark), msg);
+                } else if unsaved {
+                    ui.colored_label(
+                        log_line_color(LogKind::Warning, is_dark),
+                        self.lang.label_unsaved_changes(),
+                    );
+                }
+
                 ui.add_space(4.0);
-                ui.horizontal(|ui| {
+                ui.horizontal_wrapped(|ui| {
+                    let save_tip = self.lang.tr().tooltip_save_default;
+                    let save_disabled_tip = live_check.as_ref().err().map_or(save_tip, String::as_str);
                     if ui
-                        .add(primary_icon_button(
-                            None,
-                            self.lang.tr().btn_save_default,
-                            ui,
-                            true,
-                        ))
-                        .on_hover_text(self.lang.tr().tooltip_save_default)
+                        .add_enabled(
+                            can_save,
+                            primary_icon_button(
+                                None,
+                                self.lang.tr().btn_save_default,
+                                ui,
+                                can_save,
+                            ),
+                        )
+                        .on_hover_text(save_tip)
+                        .on_disabled_hover_text(save_disabled_tip)
                         .clicked()
                     {
+                        self.confirm_reset_defaults = false;
                         let prev_lang = self.lang;
                         let prev_theme = self.theme;
                         self.apply_and_save_settings(
@@ -326,39 +369,49 @@ impl App {
                             refresh_menu = true;
                         }
                     }
+                    let reset_label = if self.confirm_reset_defaults {
+                        self.lang.btn_confirm_reset()
+                    } else {
+                        self.lang.tr().btn_reset_defaults
+                    };
                     if ui
-                        .button(self.lang.tr().btn_reset_defaults)
+                        .button(reset_label)
                         .on_hover_text(self.lang.tr().tooltip_reset_defaults)
                         .clicked()
                     {
-                        let prev_lang = self.lang;
-                        let prev_theme = self.theme;
-                        let prev_width = std::mem::replace(
-                            &mut self.settings_width,
-                            types::DEFAULT_MAX_WIDTH.to_string(),
-                        );
-                        let prev_height = std::mem::replace(
-                            &mut self.settings_height,
-                            types::DEFAULT_MAX_HEIGHT.to_string(),
-                        );
-                        let prev_settings_theme = self.settings_theme;
-                        let prev_user_defined = self.settings_user_defined;
-                        let prev_append_suffix =
-                            std::mem::replace(&mut self.settings_append_format_suffix, true);
-                        self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
-                        if matches!(&self.settings_status, Some((true, _))) {
-                            if self.theme != prev_theme {
-                                ctx.set_visuals(eink_visuals(self.theme));
-                            }
-                            if self.lang != prev_lang {
-                                refresh_menu = true;
-                            }
+                        if !self.confirm_reset_defaults {
+                            self.confirm_reset_defaults = true;
                         } else {
-                            self.settings_width = prev_width;
-                            self.settings_height = prev_height;
-                            self.settings_theme = prev_settings_theme;
-                            self.settings_user_defined = prev_user_defined;
-                            self.settings_append_format_suffix = prev_append_suffix;
+                            self.confirm_reset_defaults = false;
+                            let prev_lang = self.lang;
+                            let prev_theme = self.theme;
+                            let prev_width = std::mem::replace(
+                                &mut self.settings_width,
+                                types::DEFAULT_MAX_WIDTH.to_string(),
+                            );
+                            let prev_height = std::mem::replace(
+                                &mut self.settings_height,
+                                types::DEFAULT_MAX_HEIGHT.to_string(),
+                            );
+                            let prev_settings_theme = self.settings_theme;
+                            let prev_user_defined = self.settings_user_defined;
+                            let prev_append_suffix =
+                                std::mem::replace(&mut self.settings_append_format_suffix, true);
+                            self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
+                            if matches!(&self.settings_status, Some((true, _))) {
+                                if self.theme != prev_theme {
+                                    ctx.set_visuals(eink_visuals(self.theme));
+                                }
+                                if self.lang != prev_lang {
+                                    refresh_menu = true;
+                                }
+                            } else {
+                                self.settings_width = prev_width;
+                                self.settings_height = prev_height;
+                                self.settings_theme = prev_settings_theme;
+                                self.settings_user_defined = prev_user_defined;
+                                self.settings_append_format_suffix = prev_append_suffix;
+                            }
                         }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -373,6 +426,9 @@ impl App {
             self.refresh_native_menu(ctx);
         }
 
+        if !(open && !close_clicked) {
+            self.confirm_reset_defaults = false;
+        }
         self.show_settings = open && !close_clicked;
     }
 }

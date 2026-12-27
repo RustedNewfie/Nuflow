@@ -1,6 +1,7 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, FolderCode, Search, X } from 'lucide-react';
 import { RUST_FILES, RustFileEntry } from '../lib/rustArchive';
+import { APP_VERSION } from '../lib/version';
 
 type GroupFilter = 'All' | RustFileEntry['group'];
 
@@ -13,6 +14,13 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
   const [groupFilter, setGroupFilter] = useState<GroupFilter>('All');
   const [query, setQuery] = useState<string>('');
   const [copiedPath, setCopiedPath] = useState<string | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
 
   const filteredFiles = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -46,7 +54,11 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
       await navigator.clipboard.writeText(entry.content);
       setCopiedPath(entry.path);
       onNotify(`Copied ${entry.path} (${entry.content.length.toLocaleString()} chars)`);
-      window.setTimeout(() => setCopiedPath((p) => (p === entry.path ? null : p)), 1600);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setCopiedPath((p) => (p === entry.path ? null : p));
+        copyTimerRef.current = null;
+      }, 1600);
     } catch {
       onNotify('Clipboard copy failed — browser denied clipboard access.');
     }
@@ -59,10 +71,10 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
           <div className="flex items-center gap-2 min-w-0">
             <FolderCode className="w-4 h-4 text-[#111111] shrink-0" aria-hidden="true" />
             <h2 className="font-eink text-sm font-bold text-[#111111] truncate">
-              Workspace Archive · v0.10.9
+              Workspace Archive · v{APP_VERSION}
             </h2>
           </div>
-          <span className="text-xs font-mono text-neutral-500 tabular-nums shrink-0">
+          <span className="text-xs font-mono text-neutral-600 tabular-nums shrink-0">
             {filteredFiles.length}/{RUST_FILES.length}
           </span>
         </div>
@@ -78,14 +90,14 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Filter file path or module…"
             aria-label="Filter workspace source files"
-            className="w-full pl-8 pr-8 py-1.5 text-xs border border-neutral-300 bg-white text-[#111111] placeholder:text-neutral-400 focus:border-[#111111] focus:outline-none"
+            className="w-full pl-8 pr-9 py-1.5 text-xs border border-neutral-300 bg-white text-[#111111] placeholder:text-neutral-500 focus:border-[#111111] focus:outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
               aria-label="Clear search"
-              className="absolute right-2 top-1/2 -translate-y-1/2 text-neutral-500 hover:text-black cursor-pointer"
+              className="absolute right-1 top-1/2 -translate-y-1/2 w-6 h-6 flex items-center justify-center text-neutral-600 hover:text-black cursor-pointer"
             >
               <X className="w-3.5 h-3.5" aria-hidden="true" />
             </button>
@@ -98,11 +110,12 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
               <button
                 key={group}
                 type="button"
+                aria-pressed={groupFilter === group}
                 onClick={() => setGroupFilter(group)}
                 className={`px-2 py-1 text-[11px] font-medium cursor-pointer ui-press ${
                   groupFilter === group
                     ? 'bg-[#111111] text-white'
-                    : 'text-neutral-600 hover:text-black'
+                    : 'text-neutral-700 hover:text-black'
                 }`}
               >
                 {group === 'Standalone Tests'
@@ -138,7 +151,7 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
               if (items.length === 0) return null;
               return (
                 <div key={groupName} className="space-y-1.5">
-                  <div className="flex items-baseline justify-between text-[11px] font-semibold text-neutral-500">
+                  <div className="flex items-baseline justify-between text-[11px] font-semibold text-neutral-600">
                     <span>{groupName}</span>
                     <span className="font-mono tabular-nums">{items.length}</span>
                   </div>
@@ -159,7 +172,7 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
                           <p className="text-xs font-mono font-medium truncate">{file.path}</p>
                           <p
                             className={`text-[11px] mt-0.5 line-clamp-2 leading-snug ${
-                              active ? 'text-neutral-300' : 'text-neutral-500'
+                              active ? 'text-neutral-200' : 'text-neutral-600'
                             }`}
                           >
                             {file.summary}
@@ -182,7 +195,7 @@ export function SourceExplorerView({ onNotify }: SourceExplorerViewProps) {
               <p className="text-sm font-mono font-semibold text-[#111111] truncate">
                 {currentRustFile.path}
               </p>
-              <span className="text-xs font-mono text-neutral-500 shrink-0 tabular-nums">
+              <span className="text-xs font-mono text-neutral-600 shrink-0 tabular-nums">
                 {lineCount} lines
               </span>
             </div>

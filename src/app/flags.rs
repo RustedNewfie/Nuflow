@@ -407,10 +407,11 @@ pub(super) fn paint_flag_icon(ui: &mut egui::Ui, lang: i18n::Language) {
             }
         }
     }
+    let border_gray = if ui.visuals().dark_mode { 135 } else { 95 };
     p.rect_stroke(
         rect,
         r,
-        egui::Stroke::new(0.6_f32, egui::Color32::from_gray(135)),
+        egui::Stroke::new(0.75_f32, egui::Color32::from_gray(border_gray)),
         egui::StrokeKind::Middle,
     );
 }

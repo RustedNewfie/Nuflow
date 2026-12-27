@@ -16,9 +16,12 @@ import {
   Copy,
   RotateCcw,
   X,
+  RefreshCw,
 } from 'lucide-react';
 import appIcon from '../../../assets/icon.png';
 import { PREVIEW_LOCALES } from '../lib/rustArchive';
+import { useModalFocus } from '../lib/useModalFocus';
+import { APP_VERSION } from '../lib/version';
 import {
   EINK_PRESETS,
   EInkPreset,
@@ -50,6 +53,14 @@ const OUTPUT_FOLDERS = [
   '~/Documents/Calibre_Intake',
 ] as const;
 
+/** Mirror src/app/console.rs::format_byte_size (KB for 1..10_000 bytes, MB otherwise). */
+function formatByteSize(bytes: number): string {
+  if (bytes > 0 && bytes < 10_000) {
+    return `${(bytes / 1_000).toFixed(1)} KB`;
+  }
+  return `${(bytes / 1_000_000).toFixed(2)} MB`;
+}
+
 export function EInkShowcaseView({
   externalPreset,
   onOpenAbout,
@@ -59,6 +70,8 @@ export function EInkShowcaseView({
   const [lang, setLang] = useState<string>('en');
   const [zoom, setZoom] = useState<number>(100);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const settingsDialogRef = useRef<HTMLDivElement | null>(null);
+  useModalFocus(showSettingsModal, settingsDialogRef);
 
   // Queue & batch simulation state
   const [queue, setQueue] = useState<SampleBook[]>([...INITIAL_QUEUE_BOOKS]);
@@ -67,6 +80,7 @@ export function EInkShowcaseView({
   const [progress, setProgress] = useState<number>(0);
   const [batchKind, setBatchKind] = useState<'preview' | 'convert'>('preview');
   const timerRef = useRef<number | null>(null);
+  const copyTimerRef = useRef<number | null>(null);
 
   // Optimization options (every control wired)
   const [format, setFormat] = useState<OutputFormat>('jpeg');
@@ -80,10 +94,14 @@ export function EInkShowcaseView({
   const [defaultWidth, setDefaultWidth] = useState<string>('800');
   const [defaultHeight, setDefaultHeight] = useState<string>('1280');
   const [defaultPresetId, setDefaultPresetId] = useState<string>('default');
+  const [settingsLang, setSettingsLang] = useState<string>('en');
+  const [settingsTheme, setSettingsTheme] = useState<'light' | 'dark'>('light');
+  const [settingsAppendFormatSuffix, setSettingsAppendFormatSuffix] = useState<boolean>(true);
   const [appendFormatSuffix, setAppendFormatSuffix] = useState<boolean>(true);
   const [savedWidth, setSavedWidth] = useState<string>('800');
   const [savedHeight, setSavedHeight] = useState<string>('1280');
   const [savedPresetId, setSavedPresetId] = useState<string>('default');
+  const [confirmResetDefaults, setConfirmResetDefaults] = useState<boolean>(false);
 
   const [removeDuplicates, setRemoveDuplicates] = useState<boolean>(false);
   const [removeUnusedImages, setRemoveUnusedImages] = useState<boolean>(false);
@@ -125,11 +143,27 @@ export function EInkShowcaseView({
     setMainHeight(String(externalPreset.height));
   }, [externalPreset]);
 
+  const openSettingsModal = () => {
+    setDefaultPresetId(savedPresetId);
+    setDefaultWidth(savedWidth);
+    setDefaultHeight(savedHeight);
+    setSettingsLang(lang);
+    setSettingsTheme(theme);
+    setSettingsAppendFormatSuffix(appendFormatSuffix);
+    setConfirmResetDefaults(false);
+    setShowSettingsModal(true);
+  };
+
+  const closeSettingsModal = () => {
+    setConfirmResetDefaults(false);
+    setShowSettingsModal(false);
+  };
+
   // Close Settings dialog on Escape
   useEffect(() => {
     if (!showSettingsModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setShowSettingsModal(false);
+      if (e.key === 'Escape') closeSettingsModal();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
@@ -138,6 +172,7 @@ export function EInkShowcaseView({
   useEffect(() => {
     return () => {
       if (timerRef.current !== null) window.clearInterval(timerRef.current);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
     };
   }, []);
 
@@ -167,6 +202,14 @@ export function EInkShowcaseView({
         : !validDefH
           ? tr.err_height_range
           : null;
+
+  const hasUnsavedSettings =
+    defaultWidth !== savedWidth ||
+    defaultHeight !== savedHeight ||
+    defaultPresetId !== savedPresetId ||
+    settingsLang !== lang ||
+    settingsTheme !== theme ||
+    settingsAppendFormatSuffix !== appendFormatSuffix;
 
   const isLight = theme === 'light';
   const qualityDisabled = format === 'png' || (format === 'webp' && losslessWebp);
@@ -323,9 +366,14 @@ export function EInkShowcaseView({
     setProgress(0);
     setConsoleLogs((prev) => [
       ...prev,
-      { prefix: 'Batch cancelled by user.', size: '', suffix: '', kind: 'error' },
+      {
+        prefix: extra.log_cancelled ?? 'Batch cancelled by user.',
+        size: '',
+        suffix: '',
+        kind: 'error',
+      },
     ]);
-    onNotify('Batch cancelled.');
+    onNotify(extra.log_cancelled ?? 'Batch cancelled.');
   };
 
   const handleAddSample = () => {
@@ -366,7 +414,11 @@ export function EInkShowcaseView({
       await navigator.clipboard.writeText(text);
       setConsoleCopied(true);
       onNotify('Console log copied to clipboard.');
-      window.setTimeout(() => setConsoleCopied(false), 1500);
+      if (copyTimerRef.current !== null) window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => {
+        setConsoleCopied(false);
+        copyTimerRef.current = null;
+      }, 1500);
     } catch {
       onNotify('Clipboard copy failed — browser denied clipboard access.');
     }
@@ -432,6 +484,7 @@ export function EInkShowcaseView({
           >
             <button
               type="button"
+              aria-pressed={isLight}
               onClick={() => setTheme('light')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium cursor-pointer ui-press ${
                 isLight ? 'bg-[#111111] text-white' : 'text-neutral-700 hover:text-black'
@@ -442,6 +495,7 @@ export function EInkShowcaseView({
             </button>
             <button
               type="button"
+              aria-pressed={!isLight}
               onClick={() => setTheme('dark')}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium cursor-pointer ui-press ${
                 !isLight ? 'bg-[#111111] text-white' : 'text-neutral-700 hover:text-black'
@@ -468,9 +522,16 @@ export function EInkShowcaseView({
             >
               A-
             </button>
-            <span className="px-2 text-xs font-mono text-neutral-600 tabular-nums border-x border-neutral-200">
+            <button
+              type="button"
+              onClick={() => setZoom(100)}
+              disabled={zoom === 100}
+              title="Reset zoom to 100%"
+              aria-label={`Reset zoom to 100% (currently ${zoom}%)`}
+              className="px-2 py-1 text-xs font-mono text-neutral-700 tabular-nums border-x border-neutral-200 hover:bg-neutral-200 disabled:hover:bg-transparent disabled:cursor-default cursor-pointer"
+            >
               {zoom}%
-            </span>
+            </button>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(115, z + 5))}
@@ -484,7 +545,7 @@ export function EInkShowcaseView({
 
           <button
             type="button"
-            onClick={() => setShowSettingsModal((s) => !s)}
+            onClick={() => (showSettingsModal ? closeSettingsModal() : openSettingsModal())}
             className="px-3 py-1 text-xs font-semibold border border-neutral-300 bg-white text-[#111111] hover:border-[#111111] cursor-pointer ui-press whitespace-nowrap shrink-0"
           >
             {showSettingsModal ? tr.btn_close : tr.btn_settings}
@@ -493,6 +554,7 @@ export function EInkShowcaseView({
       </div>
 
       {/* Interactive E-Ink Desktop Application Frame */}
+      {/* Note: CSS `zoom` scales inner desktop mock consistently in Chromium/Safari; Firefox v126+ supports it. */}
       <div
         style={{ zoom: zoom / 100 }}
         className={`relative border-2 p-5 transition-colors duration-150 font-eink ${
@@ -512,13 +574,13 @@ export function EInkShowcaseView({
               }`}
             />
             <span className="font-bold text-base tracking-tight truncate">
-              Nuflow - EPUB Optimizer v0.10.9
+              Nuflow - EPUB Optimizer v{APP_VERSION}
             </span>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => setShowSettingsModal(true)}
+              onClick={openSettingsModal}
               title={tr.tooltip_settings}
               className={`inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium border cursor-pointer ui-press ${
                 isLight
@@ -621,8 +683,8 @@ export function EInkShowcaseView({
                     <span className="truncate font-mono">
                       {i + 1}. {book.filename}
                     </span>
-                    <span className="opacity-65 font-mono text-[11px] shrink-0 tabular-nums">
-                      ({book.sizeMb.toFixed(2)} MB)
+                    <span className="opacity-80 font-mono text-[11px] shrink-0 tabular-nums">
+                      ({formatByteSize(Math.round(book.sizeMb * 1_000_000))})
                     </span>
                   </div>
                   <button
@@ -646,7 +708,7 @@ export function EInkShowcaseView({
           <div className={`border p-3.5 space-y-3 ${isLight ? 'border-[#000000]' : 'border-[#FFFFFF]'}`}>
             <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide">
               <Sliders className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Standard Optimizations</span>
+              <span>{extra.section_standard_optimizations ?? 'Standard Optimizations'}</span>
             </div>
 
             {/* Interactive Format Segmented Control */}
@@ -666,6 +728,7 @@ export function EInkShowcaseView({
                       key={fmt}
                       type="button"
                       disabled={busy}
+                      aria-pressed={selected}
                       title={tooltip}
                       onClick={() => setFormat(fmt)}
                       className={`px-2.5 py-1 font-mono font-semibold border-r last:border-r-0 border-current cursor-pointer ui-press disabled:opacity-50 ${
@@ -691,7 +754,7 @@ export function EInkShowcaseView({
             {/* Interactive Quality Slider */}
             <div className="flex items-center gap-2.5 text-xs">
               <label htmlFor="quality-slider" className="font-medium shrink-0">
-                Quality:
+                {extra.label_quality_short ?? 'Quality:'}
               </label>
               <input
                 id="quality-slider"
@@ -712,11 +775,12 @@ export function EInkShowcaseView({
             {/* Hardware E-Ink Preset Selector */}
             <div className="flex items-center gap-2 text-xs">
               <label htmlFor="main-eink-preset" className="font-medium shrink-0">
-                E-Ink preset:
+                {extra.label_reader_preset ?? 'E-Ink preset:'}
               </label>
               <select
                 id="main-eink-preset"
                 disabled={busy}
+                title={extra.tooltip_reader_preset}
                 value={mainPresetId}
                 onChange={(e) => {
                   const nextId = e.target.value;
@@ -754,7 +818,9 @@ export function EInkShowcaseView({
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Max width"
+                  aria-label={extra.label_max_width ?? 'Max width'}
+                  aria-invalid={!validW}
+                  aria-describedby={dimError ? 'main-dim-error' : undefined}
                   value={mainWidth}
                   disabled={busy || mainPresetId !== USER_DEFINED_ID}
                   title={
@@ -769,7 +835,9 @@ export function EInkShowcaseView({
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Max height"
+                  aria-label={extra.label_max_height ?? 'Max height'}
+                  aria-invalid={!validH}
+                  aria-describedby={dimError ? 'main-dim-error' : undefined}
                   value={mainHeight}
                   disabled={busy || mainPresetId !== USER_DEFINED_ID}
                   title={
@@ -796,7 +864,15 @@ export function EInkShowcaseView({
                 </button>
               </div>
               {dimError && (
-                <p className="text-[11px] text-[#DC2626] font-medium leading-snug">{dimError}</p>
+                <p
+                  id="main-dim-error"
+                  role="alert"
+                  className={`text-[11px] font-medium leading-snug ${
+                    isLight ? 'text-[#DC2626]' : 'text-[#F87171]'
+                  }`}
+                >
+                  {dimError}
+                </p>
               )}
             </div>
 
@@ -826,7 +902,7 @@ export function EInkShowcaseView({
           <div className={`border p-3.5 space-y-2.5 ${isLight ? 'border-[#000000]' : 'border-[#FFFFFF]'}`}>
             <div className="flex items-center gap-1.5 text-xs font-bold tracking-wide">
               <Sparkles className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Experimental Features</span>
+              <span>{extra.section_experimental_features ?? 'Experimental Features'}</span>
             </div>
 
             <div className="space-y-2">
@@ -834,7 +910,8 @@ export function EInkShowcaseView({
               {renderCheckbox(
                 removeUnusedCss,
                 setRemoveUnusedCss,
-                'Remove unused CSS rules & stylesheets (fail-closed if JS exists)',
+                extra.chk_remove_unused_css ?? 'Remove unused CSS rules & stylesheets (fail-closed if JS exists)',
+                extra.tooltip_remove_unused_css,
               )}
               {renderCheckbox(repairHtml, setRepairHtml, tr.chk_repair_html, tr.tooltip_repair_html)}
               {renderCheckbox(cleanText, setCleanText, tr.chk_clean_text, tr.tooltip_clean_text)}
@@ -873,16 +950,16 @@ export function EInkShowcaseView({
                 {renderCheckbox(
                   stripAllAlt,
                   setStripAllAlt,
-                  'Strip all alt attributes (opt-in)',
-                  tr.note_standard_cleanup,
+                  extra.chk_strip_alt ?? 'Strip all alt attributes (opt-in)',
+                  extra.tooltip_strip_alt ?? tr.note_standard_cleanup,
                 )}
-                <p className="text-[11px] opacity-75 pl-6 leading-snug">
+                <p className="text-[11px] opacity-80 pl-6 leading-snug">
                   {tr.note_standard_cleanup}
                 </p>
               </div>
             </div>
 
-            <p className="text-[11px] opacity-75 pt-1 leading-snug">
+            <p className="text-[11px] opacity-80 pt-1 leading-snug">
               {tr.note_experimental_warning}
             </p>
           </div>
@@ -899,14 +976,22 @@ export function EInkShowcaseView({
           >
             <FolderOpen className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="font-mono">{OUTPUT_FOLDERS[outputFolderIdx]}</span>
+            <RefreshCw className="w-3 h-3 shrink-0 opacity-75" aria-hidden="true" />
           </button>
 
           {busy ? (
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-3">
               <span className="text-xs font-mono font-semibold tabular-nums">
-                {tr.label_processing} {progress}% ({batchKind === 'preview' ? 'Preview' : 'Convert'})
+                {tr.label_processing} {progress}% ({batchKind === 'preview' ? tr.btn_preview : tr.btn_convert})
               </span>
-              <div className="w-28 h-2.5 border border-current p-0.5">
+              <div
+                role="progressbar"
+                aria-label={tr.label_processing}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={progress}
+                className="w-28 h-2.5 border border-current p-0.5"
+              >
                 <div
                   className="h-full bg-current transition-all duration-100"
                   style={{ width: `${progress}%` }}
@@ -914,10 +999,11 @@ export function EInkShowcaseView({
               </div>
               <button
                 type="button"
+                title={extra.tooltip_cancel}
                 onClick={cancelBatch}
                 className="px-3 py-1 text-xs font-semibold border border-current cursor-pointer ui-press"
               >
-                Cancel
+                {extra.btn_cancel ?? 'Cancel'}
               </button>
             </div>
           ) : (
@@ -977,11 +1063,16 @@ export function EInkShowcaseView({
           </div>
 
           {consoleLogs.length === 0 ? (
-            <p className="text-xs opacity-65 font-mono">
-              Ready. Run Preview or Convert to inspect byte savings and cleanup counts.
+            <p className="text-xs opacity-80 font-mono" role="status">
+              Ready. Run {tr.btn_preview} or {tr.btn_convert} to inspect byte savings and cleanup counts.
             </p>
           ) : (
-            <div className="text-xs leading-snug space-y-1 select-text font-mono">
+            <div
+              role="log"
+              aria-live="polite"
+              aria-relevant="additions text"
+              className="text-xs leading-snug space-y-1 select-text font-mono"
+            >
               {consoleLogs.map((entry, idx) => (
                 <p
                   key={`${idx}-${entry.prefix}`}
@@ -992,7 +1083,7 @@ export function EInkShowcaseView({
                         : 'text-[#F87171]'
                       : entry.kind === 'warn'
                         ? isLight
-                          ? 'text-[#D97706]'
+                          ? 'text-[#B45309]'
                           : 'text-[#FBBF24]'
                         : isLight
                           ? 'text-[#15803D]'
@@ -1014,14 +1105,16 @@ export function EInkShowcaseView({
         <div
           className="fixed inset-0 bg-black/55 flex items-center justify-center p-4 z-50 overflow-y-auto font-eink"
           onClick={(e) => {
-            if (e.target === e.currentTarget) setShowSettingsModal(false);
+            if (e.target === e.currentTarget) closeSettingsModal();
           }}
         >
             <div
+              ref={settingsDialogRef}
+              tabIndex={-1}
               role="dialog"
               aria-modal="true"
               aria-labelledby="eink-settings-title"
-              className={`w-full max-w-md max-h-[90vh] overflow-y-auto border-2 p-5 space-y-4 animate-modal-in ${
+              className={`w-full max-w-md max-h-[90vh] overflow-y-auto border-2 p-5 space-y-4 animate-modal-in focus:outline-none ${
                 isLight
                   ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
                   : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'
@@ -1033,7 +1126,7 @@ export function EInkShowcaseView({
                 </h3>
                 <button
                   type="button"
-                  onClick={() => setShowSettingsModal(false)}
+                  onClick={closeSettingsModal}
                   aria-label={tr.btn_close}
                   className="p-1 border border-current cursor-pointer ui-press"
                 >
@@ -1045,14 +1138,16 @@ export function EInkShowcaseView({
                 <p className="text-xs font-bold">{tr.settings_dims_heading}</p>
                 <div className="flex items-center gap-2 text-xs">
                   <label htmlFor="settings-eink-preset" className="font-medium shrink-0">
-                    E-Ink preset:
+                    {extra.label_reader_preset ?? 'E-Ink preset:'}
                   </label>
                   <select
                     id="settings-eink-preset"
+                    title={extra.tooltip_reader_preset}
                     value={defaultPresetId}
                     onChange={(e) => {
                       const nextId = e.target.value;
                       setDefaultPresetId(nextId);
+                      setConfirmResetDefaults(false);
                       const found = EINK_PRESETS.find((p) => p.id === nextId);
                       if (found) {
                         setDefaultWidth(String(found.width));
@@ -1079,9 +1174,14 @@ export function EInkShowcaseView({
                     type="text"
                     inputMode="numeric"
                     aria-label={tr.label_default_width}
+                    aria-invalid={!validDefW}
+                    aria-describedby={defaultDimError ? 'settings-dim-error' : undefined}
                     value={defaultWidth}
                     disabled={defaultPresetId !== USER_DEFINED_ID}
-                    onChange={(e) => setDefaultWidth(e.target.value)}
+                    onChange={(e) => {
+                      setDefaultWidth(e.target.value);
+                      setConfirmResetDefaults(false);
+                    }}
                     className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
                   />
                   <span>{tr.label_default_height}</span>
@@ -1089,15 +1189,26 @@ export function EInkShowcaseView({
                     type="text"
                     inputMode="numeric"
                     aria-label={tr.label_default_height}
+                    aria-invalid={!validDefH}
+                    aria-describedby={defaultDimError ? 'settings-dim-error' : undefined}
                     value={defaultHeight}
                     disabled={defaultPresetId !== USER_DEFINED_ID}
-                    onChange={(e) => setDefaultHeight(e.target.value)}
+                    onChange={(e) => {
+                      setDefaultHeight(e.target.value);
+                      setConfirmResetDefaults(false);
+                    }}
                     className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
                   />
                   <span>{tr.unit_px}</span>
                 </div>
                 {defaultDimError && (
-                  <p className="text-[11px] font-semibold text-red-600 dark:text-red-400">
+                  <p
+                    id="settings-dim-error"
+                    role="alert"
+                    className={`text-[11px] font-semibold ${
+                      isLight ? 'text-[#DC2626]' : 'text-[#F87171]'
+                    }`}
+                  >
                     {defaultDimError}
                   </p>
                 )}
@@ -1111,9 +1222,12 @@ export function EInkShowcaseView({
                   </label>
                   <select
                     id="settings-lang-select"
-                    value={lang}
+                    value={settingsLang}
                     title={tr.tooltip_app_language}
-                    onChange={(e) => setLang(e.target.value)}
+                    onChange={(e) => {
+                      setSettingsLang(e.target.value);
+                      setConfirmResetDefaults(false);
+                    }}
                     className={`min-w-0 flex-1 px-2 py-1 text-xs border cursor-pointer ${
                       isLight
                         ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
@@ -1134,21 +1248,39 @@ export function EInkShowcaseView({
                 <div className="grid grid-cols-2 gap-2">
                   <button
                     type="button"
-                    onClick={() => setTheme('light')}
-                    className={`p-2 border text-xs font-semibold cursor-pointer ui-press ${
-                      isLight ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]' : 'border-current'
+                    aria-pressed={settingsTheme === 'light'}
+                    onClick={() => {
+                      setSettingsTheme('light');
+                      setConfirmResetDefaults(false);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 p-2 border text-xs font-semibold cursor-pointer ui-press ${
+                      settingsTheme === 'light'
+                        ? isLight
+                          ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
+                          : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                        : 'border-current'
                     }`}
                   >
-                    {extra.theme_light_label ?? 'Paper Light (#FFFFFF)'}
+                    <Sun className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{themeLightCompact}</span>
                   </button>
                   <button
                     type="button"
-                    onClick={() => setTheme('dark')}
-                    className={`p-2 border text-xs font-semibold cursor-pointer ui-press ${
-                      !isLight ? 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]' : 'border-current'
+                    aria-pressed={settingsTheme === 'dark'}
+                    onClick={() => {
+                      setSettingsTheme('dark');
+                      setConfirmResetDefaults(false);
+                    }}
+                    className={`inline-flex items-center justify-center gap-1.5 p-2 border text-xs font-semibold cursor-pointer ui-press ${
+                      settingsTheme === 'dark'
+                        ? isLight
+                          ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
+                          : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                        : 'border-current'
                     }`}
                   >
-                    {extra.theme_dark_label ?? 'Inverted Dark (#000000)'}
+                    <Moon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                    <span>{themeDarkCompact}</span>
                   </button>
                 </div>
               </div>
@@ -1161,62 +1293,86 @@ export function EInkShowcaseView({
                 >
                   <input
                     type="checkbox"
-                    checked={appendFormatSuffix}
+                    checked={settingsAppendFormatSuffix}
                     title={extra.tooltip_append_format_suffix}
-                    onChange={(e) => setAppendFormatSuffix(e.target.checked)}
+                    onChange={(e) => {
+                      setSettingsAppendFormatSuffix(e.target.checked);
+                      setConfirmResetDefaults(false);
+                    }}
                     className="mt-0.5 accent-current cursor-pointer"
                   />
                   <span>{extra.chk_append_format_suffix ?? 'Append format suffix (_jpeg, _webp, _png)'}</span>
                 </label>
               </div>
 
-              <div className="pt-3 border-t border-current flex justify-between gap-2">
-                <button
-                  type="button"
-                  title={tr.tooltip_reset_defaults}
-                  onClick={() => {
-                    setDefaultPresetId('default');
-                    setDefaultWidth('800');
-                    setDefaultHeight('1280');
-                    setSavedPresetId('default');
-                    setSavedWidth('800');
-                    setSavedHeight('1280');
-                    setMainPresetId('default');
-                    setMainWidth('800');
-                    setMainHeight('1280');
-                    setTheme('light');
-                    setAppendFormatSuffix(true);
-                    onNotify(
-                      'Defaults restored (800 × 1280 px, Paper Light; desktop resets saved language to OS auto-detect, preview keeps active language).',
-                    );
-                  }}
-                  className="px-3 py-1.5 text-xs font-medium border border-current cursor-pointer ui-press"
-                >
-                  {tr.btn_reset_defaults}
-                </button>
-                <button
-                  type="button"
-                  disabled={defaultDimError !== null}
-                  title={tr.tooltip_save_default}
-                  onClick={() => {
-                    if (defaultDimError) return;
-                    setSavedWidth(defaultWidth);
-                    setSavedHeight(defaultHeight);
-                    setSavedPresetId(defaultPresetId);
-                    setMainWidth(defaultWidth);
-                    setMainHeight(defaultHeight);
-                    setMainPresetId(defaultPresetId);
-                    setShowSettingsModal(false);
-                    onNotify(`${tr.msg_saved_defaults}: ${defaultWidth} × ${defaultHeight} px`);
-                  }}
-                  className={`px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ui-press disabled:opacity-45 disabled:cursor-not-allowed ${
-                    isLight
-                      ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
-                      : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
-                  }`}
-                >
-                  {tr.btn_save_default}
-                </button>
+              <div className="pt-3 border-t border-current space-y-2">
+                {hasUnsavedSettings && (
+                  <p className="text-[11px] font-medium opacity-80">
+                    {extra.label_unsaved_changes ?? 'Unsaved changes'}
+                  </p>
+                )}
+                <div className="flex flex-wrap justify-between gap-2">
+                  <button
+                    type="button"
+                    title={tr.tooltip_reset_defaults}
+                    onClick={() => {
+                      if (!confirmResetDefaults) {
+                        setConfirmResetDefaults(true);
+                        return;
+                      }
+                      setDefaultPresetId('default');
+                      setDefaultWidth('800');
+                      setDefaultHeight('1280');
+                      setSavedPresetId('default');
+                      setSavedWidth('800');
+                      setSavedHeight('1280');
+                      setMainPresetId('default');
+                      setMainWidth('800');
+                      setMainHeight('1280');
+                      setSettingsTheme('light');
+                      setTheme('light');
+                      setSettingsLang(lang);
+                      setSettingsAppendFormatSuffix(true);
+                      setAppendFormatSuffix(true);
+                      setConfirmResetDefaults(false);
+                      onNotify(
+                        'Defaults restored (800 × 1280 px, Paper Light; desktop resets saved language to OS auto-detect, preview keeps active language).',
+                      );
+                    }}
+                    className="px-3 py-1.5 text-xs font-medium border border-current cursor-pointer ui-press"
+                  >
+                    {confirmResetDefaults
+                      ? extra.btn_confirm_reset ?? 'Confirm reset'
+                      : tr.btn_reset_defaults}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={defaultDimError !== null}
+                    title={tr.tooltip_save_default}
+                    onClick={() => {
+                      if (defaultDimError) return;
+                      setSavedWidth(defaultWidth);
+                      setSavedHeight(defaultHeight);
+                      setSavedPresetId(defaultPresetId);
+                      setMainWidth(defaultWidth);
+                      setMainHeight(defaultHeight);
+                      setMainPresetId(defaultPresetId);
+                      setLang(settingsLang);
+                      setTheme(settingsTheme);
+                      setAppendFormatSuffix(settingsAppendFormatSuffix);
+                      setConfirmResetDefaults(false);
+                      setShowSettingsModal(false);
+                      onNotify(`${tr.msg_saved_defaults}: ${defaultWidth} × ${defaultHeight} px`);
+                    }}
+                    className={`px-3.5 py-1.5 text-xs font-semibold border cursor-pointer ui-press disabled:opacity-45 disabled:cursor-not-allowed ${
+                      isLight
+                        ? 'bg-[#000000] text-[#FFFFFF] border-[#000000]'
+                        : 'bg-[#FFFFFF] text-[#000000] border-[#FFFFFF]'
+                    }`}
+                  >
+                    {tr.btn_save_default}
+                  </button>
+                </div>
               </div>
             </div>
           </div>

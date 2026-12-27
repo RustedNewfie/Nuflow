@@ -9,6 +9,7 @@ use std::path::Path;
 pub enum LogKind {
     Info,
     Success,
+    Warning,
     Error,
 }
 
@@ -17,6 +18,35 @@ pub struct LogLine {
     pub kind: LogKind,
     pub text: String,
     pub bold_range: Option<std::ops::Range<usize>>,
+}
+
+pub fn format_byte_size(bytes: u64) -> String {
+    if bytes > 0 && bytes < 10_000 {
+        format!("{:.1} KB", bytes as f64 / 1e3)
+    } else {
+        format!("{:.2} MB", bytes as f64 / 1e6)
+    }
+}
+
+pub fn format_byte_size_pair(orig_bytes: u64, new_bytes: u64) -> String {
+    let pct = if orig_bytes > 0 {
+        100.0 * (orig_bytes as f64 - new_bytes as f64) / orig_bytes as f64
+    } else {
+        0.0
+    };
+    if (orig_bytes > 0 || new_bytes > 0) && orig_bytes < 10_000 && new_bytes < 10_000 {
+        format!(
+            "{:.1}→{:.1} KB ({pct:+.1}%)",
+            orig_bytes as f64 / 1e3,
+            new_bytes as f64 / 1e3
+        )
+    } else {
+        format!(
+            "{:.2}→{:.2} MB ({pct:+.1}%)",
+            orig_bytes as f64 / 1e6,
+            new_bytes as f64 / 1e6
+        )
+    }
 }
 
 pub fn display_file_name(path: &Path) -> String {
@@ -39,16 +69,7 @@ pub fn format_compact_log_lines_localized(
     let mut text = format!("✓ {name}: ");
     let bold_range = match (orig_bytes, new_bytes) {
         (Some(a), Some(b)) => {
-            let pct = if a > 0 {
-                100.0 * (a as f64 - b as f64) / a as f64
-            } else {
-                0.0
-            };
-            let size_span = format!(
-                "{:.2}→{:.2} MB ({pct:+.1}%)",
-                a as f64 / 1e6,
-                b as f64 / 1e6
-            );
+            let size_span = format_byte_size_pair(a, b);
             let start = text.len();
             text.push_str(&size_span);
             let end = text.len();
@@ -132,7 +153,7 @@ pub fn format_compact_log_lines_localized(
 
     for warning in &s.warnings {
         lines.push(LogLine {
-            kind: LogKind::Info,
+            kind: LogKind::Warning,
             text: format!("  ⚠ {warning}"),
             bold_range: None,
         });
@@ -199,6 +220,8 @@ pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
     match (kind, is_dark) {
         (LogKind::Success, true) => egui::Color32::from_rgb(74, 222, 128),
         (LogKind::Success, false) => egui::Color32::from_rgb(21, 128, 61),
+        (LogKind::Warning, true) => egui::Color32::from_rgb(251, 191, 36),
+        (LogKind::Warning, false) => egui::Color32::from_rgb(180, 83, 9),
         (LogKind::Error, true) => egui::Color32::from_rgb(248, 113, 113),
         (LogKind::Error, false) => egui::Color32::from_rgb(220, 38, 38),
         (LogKind::Info, true) => egui::Color32::WHITE,
@@ -227,15 +250,7 @@ pub fn build_log_layout_job(
                 },
             );
         }
-        let color = if line.kind == LogKind::Info && line.text.trim_start().starts_with('⚠') {
-            if is_dark {
-                egui::Color32::from_rgb(251, 191, 36)
-            } else {
-                egui::Color32::from_rgb(180, 83, 9)
-            }
-        } else {
-            log_line_color(line.kind, is_dark)
-        };
+        let color = log_line_color(line.kind, is_dark);
         let normal_fmt = egui::TextFormat {
             font_id: font_id.clone(),
             color,
