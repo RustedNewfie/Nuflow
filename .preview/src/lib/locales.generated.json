@@ -4256,7 +4256,13 @@
       "label_unsaved_changes": "Незахаваныя змены",
       "btn_confirm_reset": "Пацвердзіць скід?",
       "label_max_width": "Макс. шырыня",
-      "label_max_height": "Макс. вышыня"
+      "label_max_height": "Макс. вышыня",
+      "label_zoom_in": "Павялічыць",
+      "label_zoom_out": "Паменшыць",
+      "label_zoom_reset": "Скінуць маштаб",
+      "label_confirm_clear": "Пацвердзіць ачыстку?",
+      "label_preset_locked": "Заблакіравана выбраным профілем. Выберыце Карыстальніцкі для рэдагавання.",
+      "label_collisions_convert_note": "Тычыцца толькі Канвертаваць (Папярэдні прагляд не запісвае файлы):"
     },
     "bg": {
       "theme_light_label": "⚪ E-Ink Хартия (Светла)",
@@ -4285,7 +4291,13 @@
       "label_unsaved_changes": "Незапазени промени",
       "btn_confirm_reset": "Потвърждаване на нулиране?",
       "label_max_width": "Макс. ширина",
-      "label_max_height": "Макс. височина"
+      "label_max_height": "Макс. височина",
+      "label_zoom_in": "Увеличаване",
+      "label_zoom_out": "Намаляване",
+      "label_zoom_reset": "Нулиране на мащаба",
+      "label_confirm_clear": "Потвърждаване на изчистването?",
+      "label_preset_locked": "Заключено от избрания профил. Изберете Потребителски за редакция.",
+      "label_collisions_convert_note": "Засяга само Конвертиране (Прегледът не записва файлове):"
     },
     "ca": {
       "theme_light_label": "⚪ E-Ink Paper (Clar)",
@@ -4314,7 +4326,13 @@
       "label_unsaved_changes": "Canvis no desats",
       "btn_confirm_reset": "Confirmar restabliment?",
       "label_max_width": "Amplada màxima",
-      "label_max_height": "Alçada màxima"
+      "label_max_height": "Alçada màxima",
+      "label_zoom_in": "Apropa",
+      "label_zoom_out": "Allunya",
+      "label_zoom_reset": "Restableix el zoom",
+      "label_confirm_clear": "Confirmes buidar?",
+      "label_preset_locked": "Bloquejat pel perfil seleccionat. Tria Definit per l'usuari per editar.",
+      "label_collisions_convert_note": "Només afecta Converteix (Previsualització no escriu fitxers):"
     },
     "cs": {
       "theme_light_label": "⚪ E-Ink Papír (Světlý)",
@@ -4343,7 +4361,13 @@
       "label_unsaved_changes": "Neuložené změny",
       "btn_confirm_reset": "Potvrdit obnovení?",
       "label_max_width": "Max. šířka",
-      "label_max_height": "Max. výška"
+      "label_max_height": "Max. výška",
+      "label_zoom_in": "Přiblížit",
+      "label_zoom_out": "Oddálit",
+      "label_zoom_reset": "Obnovit přiblížení",
+      "label_confirm_clear": "Potvrdit vymazání?",
+      "label_preset_locked": "Uzamčeno vybraným profilem. Pro úpravu vyberte Vlastní.",
+      "label_collisions_convert_note": "Týká se pouze Převést (Náhled nezapisuje soubory):"
     },
     "cy": {
       "theme_light_label": "⚪ E-Ink Papur (Golau)",
@@ -4372,7 +4396,13 @@
       "label_unsaved_changes": "Newidiadau heb eu cadw",
       "btn_confirm_reset": "Cadarnhau ailosod?",
       "label_max_width": "Lled uchaf",
-      "label_max_height": "Uchder uchaf"
+      "label_max_height": "Uchder uchaf",
+      "label_zoom_in": "Chwyddo i mewn",
+      "label_zoom_out": "Chwyddo allan",
+      "label_zoom_reset": "Ailosod chwyddo",
+      "label_confirm_clear": "Cadarnhau clirio?",
+      "label_preset_locked": "Wedi'i gloi gan y proffil dewisiedig. Dewiswch Diffiniedig gan y defnyddiwr i olygu.",
+      "label_collisions_convert_note": "Yn effeithio ar Trosi yn unig (nid yw Rhagolwg yn ysgrifennu ffeiliau):"
     },
     "da": {
       "theme_light_label": "⚪ E-Ink Papir (Lys)",
@@ -4401,7 +4431,13 @@
       "label_unsaved_changes": "Ugemte ændringer",
       "btn_confirm_reset": "Bekræft nulstilling?",
       "label_max_width": "Maks. bredde",
-      "label_max_height": "Maks. højde"
+      "label_max_height": "Maks. højde",
+      "label_zoom_in": "Zoom ind",
+      "label_zoom_out": "Zoom ud",
+      "label_zoom_reset": "Nulstil zoom",
+      "label_confirm_clear": "Bekræft rydning?",
+      "label_preset_locked": "Låst af valgt profil. Vælg Brugerdefineret for at redigere.",
+      "label_collisions_convert_note": "Gælder kun Konvertér (Forhåndsvisning skriver ikke filer):"
     },
     "de": {
       "theme_light_label": "⚪ E-Ink Papier (Hell)",
@@ -4430,7 +4466,13 @@
       "label_unsaved_changes": "Ungespeicherte Änderungen",
       "btn_confirm_reset": "Zurücksetzen bestätigen?",
       "label_max_width": "Max. Breite",
-      "label_max_height": "Max. Höhe"
+      "label_max_height": "Max. Höhe",
+      "label_zoom_in": "Vergrößern",
+      "label_zoom_out": "Verkleinern",
+      "label_zoom_reset": "Zoom zurücksetzen",
+      "label_confirm_clear": "Leeren bestätigen?",
+      "label_preset_locked": "Durch gewähltes Profil gesperrt. Zum Bearbeiten Benutzerdefiniert wählen.",
+      "label_collisions_convert_note": "Betrifft nur Konvertieren (Vorschau schreibt keine Dateien):"
     },
     "el": {
       "theme_light_label": "⚪ E-Ink Χαρτί (Ανοιχτό)",
@@ -4459,7 +4501,13 @@
       "label_unsaved_changes": "Μη αποθηκευμένες αλλαγές",
       "btn_confirm_reset": "Επιβεβαίωση επαναφοράς;",
       "label_max_width": "Μέγ. πλάτος",
-      "label_max_height": "Μέγ. ύψος"
+      "label_max_height": "Μέγ. ύψος",
+      "label_zoom_in": "Μεγέθυνση",
+      "label_zoom_out": "Σμίκρυνση",
+      "label_zoom_reset": "Επαναφορά ζουμ",
+      "label_confirm_clear": "Επιβεβαίωση εκκαθάρισης;",
+      "label_preset_locked": "Κλειδωμένο από το επιλεγμένο προφίλ. Επιλέξτε Προσαρμοσμένο για επεξεργασία.",
+      "label_collisions_convert_note": "Αφορά μόνο τη Μετατροπή (η Προεπισκόπηση δεν εγγράφει αρχεία):"
     },
     "en": {
       "theme_light_label": "⚪ E-Ink Paper (Light)",
@@ -4488,7 +4536,13 @@
       "label_unsaved_changes": "Unsaved changes",
       "btn_confirm_reset": "Confirm reset?",
       "label_max_width": "Max width",
-      "label_max_height": "Max height"
+      "label_max_height": "Max height",
+      "label_zoom_in": "Zoom in",
+      "label_zoom_out": "Zoom out",
+      "label_zoom_reset": "Reset zoom",
+      "label_confirm_clear": "Confirm clear?",
+      "label_preset_locked": "Locked by selected preset. Choose User defined to edit.",
+      "label_collisions_convert_note": "Affects Convert only (Preview does not write files):"
     },
     "es": {
       "theme_light_label": "⚪ E-Ink Papel (Claro)",
@@ -4517,7 +4571,13 @@
       "label_unsaved_changes": "Cambios sin guardar",
       "btn_confirm_reset": "¿Confirmar restablecimiento?",
       "label_max_width": "Ancho máximo",
-      "label_max_height": "Alto máximo"
+      "label_max_height": "Alto máximo",
+      "label_zoom_in": "Acercar",
+      "label_zoom_out": "Alejar",
+      "label_zoom_reset": "Restablecer zoom",
+      "label_confirm_clear": "¿Confirmar vaciado?",
+      "label_preset_locked": "Bloqueado por el perfil seleccionado. Elige Definido por el usuario para editar.",
+      "label_collisions_convert_note": "Afecta solo a Convertir (Vista previa no escribe archivos):"
     },
     "et": {
       "theme_light_label": "⚪ E-Ink Paber (Hele)",
@@ -4546,7 +4606,13 @@
       "label_unsaved_changes": "Salvestamata muudatused",
       "btn_confirm_reset": "Kinnita lähtestamine?",
       "label_max_width": "Maks. laius",
-      "label_max_height": "Maks. kõrgus"
+      "label_max_height": "Maks. kõrgus",
+      "label_zoom_in": "Suurenda",
+      "label_zoom_out": "Vähenda",
+      "label_zoom_reset": "Lähtesta suum",
+      "label_confirm_clear": "Kinnita tühjendamine?",
+      "label_preset_locked": "Lukustatud valitud profiiliga. Muutmiseks vali Kohandatud.",
+      "label_collisions_convert_note": "Mõjutab ainult Teisenda (Eelvaade ei kirjuta faile):"
     },
     "eu": {
       "theme_light_label": "⚪ E-Ink Papera (Argia)",
@@ -4575,7 +4641,13 @@
       "label_unsaved_changes": "Gorde gabeko aldaketak",
       "btn_confirm_reset": "Berrezarpena berretsi?",
       "label_max_width": "Gehieneko zabalera",
-      "label_max_height": "Gehieneko altuera"
+      "label_max_height": "Gehieneko altuera",
+      "label_zoom_in": "Handitu",
+      "label_zoom_out": "Txikitu",
+      "label_zoom_reset": "Berrezarri zooma",
+      "label_confirm_clear": "Garbiketa berretsi?",
+      "label_preset_locked": "Hautatutako profilak blokeatuta. Editatzeko aukeratu Pertsonalizatua.",
+      "label_collisions_convert_note": "Bihurtu soilik eragiten du (Aurrebistak ez du fitxategirik idazten):"
     },
     "fi": {
       "theme_light_label": "⚪ E-Ink Paperi (Vaalea)",
@@ -4604,7 +4676,13 @@
       "label_unsaved_changes": "Tallentamattomia muutoksia",
       "btn_confirm_reset": "Vahvistetaanko palautus?",
       "label_max_width": "Enimmäisleveys",
-      "label_max_height": "Enimmäiskorkeus"
+      "label_max_height": "Enimmäiskorkeus",
+      "label_zoom_in": "Lähennä",
+      "label_zoom_out": "Loitonna",
+      "label_zoom_reset": "Palauta zoom",
+      "label_confirm_clear": "Vahvista tyhjennys?",
+      "label_preset_locked": "Valittu profiili lukitsee koon. Muokkaa valitsemalla Mukautettu.",
+      "label_collisions_convert_note": "Koskee vain Muunna-toimintoa (Esikatselu ei kirjoita tiedostoja):"
     },
     "fil": {
       "theme_light_label": "⚪ E-Ink Papel (Maliwanag)",
@@ -4633,7 +4711,13 @@
       "label_unsaved_changes": "Mga pagbabagong hindi pa na-save",
       "btn_confirm_reset": "Kumpirmahin ang pag-reset?",
       "label_max_width": "Max na lapad",
-      "label_max_height": "Max na taas"
+      "label_max_height": "Max na taas",
+      "label_zoom_in": "Palakihin",
+      "label_zoom_out": "Paliitin",
+      "label_zoom_reset": "I-reset ang zoom",
+      "label_confirm_clear": "Kumpirmahin ang pag-clear?",
+      "label_preset_locked": "Naka-lock sa napiling preset. Piliin ang User defined para mag-edit.",
+      "label_collisions_convert_note": "Para sa Convert lang (hindi sumusulat ng file ang Preview):"
     },
     "fr": {
       "theme_light_label": "⚪ E-Ink Papier (Clair)",
@@ -4662,7 +4746,13 @@
       "label_unsaved_changes": "Modifications non enregistrées",
       "btn_confirm_reset": "Confirmer la réinitialisation ?",
       "label_max_width": "Largeur max.",
-      "label_max_height": "Hauteur max."
+      "label_max_height": "Hauteur max.",
+      "label_zoom_in": "Agrandir",
+      "label_zoom_out": "Réduire",
+      "label_zoom_reset": "Réinitialiser le zoom",
+      "label_confirm_clear": "Confirmer l'effacement ?",
+      "label_preset_locked": "Verrouillé par le profil sélectionné. Choisissez Défini par l'utilisateur pour modifier.",
+      "label_collisions_convert_note": "Affecte uniquement Convertir (Aperçu n'écrit pas de fichiers) :"
     },
     "ga": {
       "theme_light_label": "⚪ E-Ink Páipéar (Éadrom)",
@@ -4691,7 +4781,13 @@
       "label_unsaved_changes": "Athruithe gan sábháil",
       "btn_confirm_reset": "Deimhnigh athshocrú?",
       "label_max_width": "Uasleithead",
-      "label_max_height": "Uasairde"
+      "label_max_height": "Uasairde",
+      "label_zoom_in": "Zúmáil isteach",
+      "label_zoom_out": "Zúmáil amach",
+      "label_zoom_reset": "Athshocraigh zúmáil",
+      "label_confirm_clear": "Deimhnigh glanadh?",
+      "label_preset_locked": "Glasáilte ag an bpróifíl roghnaithe. Roghnaigh Saincheaptha chun eagarthóireacht a dhéanamh.",
+      "label_collisions_convert_note": "Baineann sé le Tiontaigh amháin (ní scríobhann Réamhamharc comhaid):"
     },
     "gl": {
       "theme_light_label": "⚪ E-Ink Papel (Claro)",
@@ -4720,7 +4816,13 @@
       "label_unsaved_changes": "Cambios sen gardar",
       "btn_confirm_reset": "Confirmar restablecemento?",
       "label_max_width": "Largura máxima",
-      "label_max_height": "Altura máxima"
+      "label_max_height": "Altura máxima",
+      "label_zoom_in": "Achegar",
+      "label_zoom_out": "Afastar",
+      "label_zoom_reset": "Restablecer zoom",
+      "label_confirm_clear": "Confirmar baleirado?",
+      "label_preset_locked": "Bloqueado polo perfil seleccionado. Escolle Definido polo usuario para editar.",
+      "label_collisions_convert_note": "Afecta só a Converter (Vista previa non escribe ficheiros):"
     },
     "hr": {
       "theme_light_label": "⚪ E-Ink Papir (Svijetla)",
@@ -4749,7 +4851,13 @@
       "label_unsaved_changes": "Nespremljene promjene",
       "btn_confirm_reset": "Potvrditi vraćanje?",
       "label_max_width": "Maks. širina",
-      "label_max_height": "Maks. visina"
+      "label_max_height": "Maks. visina",
+      "label_zoom_in": "Povećaj",
+      "label_zoom_out": "Smanji",
+      "label_zoom_reset": "Poništi povećanje",
+      "label_confirm_clear": "Potvrdi brisanje?",
+      "label_preset_locked": "Zaključano odabranim profilom. Odaberite Korisnički definirano za uređivanje.",
+      "label_collisions_convert_note": "Utječe samo na Pretvori (Pregled ne zapisuje datoteke):"
     },
     "hu": {
       "theme_light_label": "⚪ E-Ink Papír (Világos)",
@@ -4778,7 +4886,13 @@
       "label_unsaved_changes": "Nem mentett módosítások",
       "btn_confirm_reset": "Alaphelyzet megerősítése?",
       "label_max_width": "Max. szélesség",
-      "label_max_height": "Max. magasság"
+      "label_max_height": "Max. magasság",
+      "label_zoom_in": "Nagyítás",
+      "label_zoom_out": "Kicsinyítés",
+      "label_zoom_reset": "Nagyítás visszaállítása",
+      "label_confirm_clear": "Törlés megerősítése?",
+      "label_preset_locked": "A kiválasztott profil zárolta. Szerkesztéshez válassza az Egyéni opciót.",
+      "label_collisions_convert_note": "Csak a Konvertálás műveletet érinti (az Előnézet nem ír fájlokat):"
     },
     "hy": {
       "theme_light_label": "⚪ E-Ink Թուղթ (Բաց)",
@@ -4807,7 +4921,13 @@
       "label_unsaved_changes": "Չպահպանված փոփոխություններ",
       "btn_confirm_reset": "Հաստատե՞լ վերակայումը:",
       "label_max_width": "Առավել. լայնություն",
-      "label_max_height": "Առավել. բարձրություն"
+      "label_max_height": "Առավել. բարձրություն",
+      "label_zoom_in": "Մեծացնել",
+      "label_zoom_out": "Փոքրացնել",
+      "label_zoom_reset": "Վերականգնել մասշտաբը",
+      "label_confirm_clear": "Հաստատե՞լ մաքրումը",
+      "label_preset_locked": "Արգելափակված է ընտրված պրոֆիլով։ Խմբագրելու համար ընտրեք Օգտատիրոջ կողմից սահմանված։",
+      "label_collisions_convert_note": "Վերաբերում է միայն Փոխարկելուն (Նախադիտումը ֆայլեր չի գրում):"
     },
     "id": {
       "theme_light_label": "⚪ E-Ink Kertas (Terang)",
@@ -4836,7 +4956,13 @@
       "label_unsaved_changes": "Perubahan belum disimpan",
       "btn_confirm_reset": "Konfirmasi reset?",
       "label_max_width": "Lebar maks.",
-      "label_max_height": "Tinggi maks."
+      "label_max_height": "Tinggi maks.",
+      "label_zoom_in": "Perbesar",
+      "label_zoom_out": "Perkecil",
+      "label_zoom_reset": "Atur ulang zoom",
+      "label_confirm_clear": "Konfirmasi bersihkan?",
+      "label_preset_locked": "Dikunci oleh profil yang dipilih. Pilih Kustom untuk mengedit.",
+      "label_collisions_convert_note": "Hanya memengaruhi Konversi (Pratinjau tidak menulis file):"
     },
     "is": {
       "theme_light_label": "⚪ E-Ink Pappír (Ljóst)",
@@ -4865,7 +4991,13 @@
       "label_unsaved_changes": "Óvistaðar breytingar",
       "btn_confirm_reset": "Staðfesta endurstillingu?",
       "label_max_width": "Hámarksbreidd",
-      "label_max_height": "Hámarkshæð"
+      "label_max_height": "Hámarkshæð",
+      "label_zoom_in": "Stækka",
+      "label_zoom_out": "Minnka",
+      "label_zoom_reset": "Endurstilla aðdrátt",
+      "label_confirm_clear": "Staðfesta hreinsun?",
+      "label_preset_locked": "Læst af völdu sniði. Veldu Sérsniðið til að breyta.",
+      "label_collisions_convert_note": "Á aðeins við Umbreyta (Forskoðun skrifar ekki skrár):"
     },
     "it": {
       "theme_light_label": "⚪ E-Ink Carta (Chiaro)",
@@ -4894,7 +5026,13 @@
       "label_unsaved_changes": "Modifiche non salvate",
       "btn_confirm_reset": "Confermare il ripristino?",
       "label_max_width": "Larghezza max",
-      "label_max_height": "Altezza max"
+      "label_max_height": "Altezza max",
+      "label_zoom_in": "Ingrandisci",
+      "label_zoom_out": "Riduci",
+      "label_zoom_reset": "Reimposta zoom",
+      "label_confirm_clear": "Confermare svuotamento?",
+      "label_preset_locked": "Bloccato dal profilo selezionato. Scegli Definito dall'utente per modificare.",
+      "label_collisions_convert_note": "Influisce solo su Converti (Anteprima non scrive file):"
     },
     "ka": {
       "theme_light_label": "⚪ E-Ink ქაღალდი (ღია)",
@@ -4923,7 +5061,13 @@
       "label_unsaved_changes": "შეუნახავი ცვლილებები",
       "btn_confirm_reset": "დაადასტურებთ განულებას?",
       "label_max_width": "მაქს. სიგანე",
-      "label_max_height": "მაქს. სიმაღლე"
+      "label_max_height": "მაქს. სიმაღლე",
+      "label_zoom_in": "გადიდება",
+      "label_zoom_out": "დაპატარავება",
+      "label_zoom_reset": "მასშტაბის განულება",
+      "label_confirm_clear": "დაადასტურეთ გასუფთავება?",
+      "label_preset_locked": "დაბლოკილია არჩეული პროფილით. რედაქტირებისთვის აირჩიეთ მომხმარებლის მიერ განსაზღვრული.",
+      "label_collisions_convert_note": "ეხება მხოლოდ კონვერტაციას (წინასწარი ნახვა ფაილებს არ წერს):"
     },
     "lt": {
       "theme_light_label": "⚪ E-Ink Popierius (Šviesi)",
@@ -4952,7 +5096,13 @@
       "label_unsaved_changes": "Neišsaugoti pakeitimai",
       "btn_confirm_reset": "Patvirtinti atkūrimą?",
       "label_max_width": "Maks. plotis",
-      "label_max_height": "Maks. aukštis"
+      "label_max_height": "Maks. aukštis",
+      "label_zoom_in": "Priartinti",
+      "label_zoom_out": "Nutolinti",
+      "label_zoom_reset": "Atstatyti mastelį",
+      "label_confirm_clear": "Patvirtinti valymą?",
+      "label_preset_locked": "Užrakinta pasirinkto profilio. Redaguokite pasirinkę Vartotojo nustatytas.",
+      "label_collisions_convert_note": "Taikoma tik Konvertuoti (Peržiūra neįrašo failų):"
     },
     "lv": {
       "theme_light_label": "⚪ E-Ink Papīrs (Gaišs)",
@@ -4981,7 +5131,13 @@
       "label_unsaved_changes": "Nesaglabātas izmaiņas",
       "btn_confirm_reset": "Apstiprināt atiestatīšanu?",
       "label_max_width": "Maks. platums",
-      "label_max_height": "Maks. augstums"
+      "label_max_height": "Maks. augstums",
+      "label_zoom_in": "Tuvināt",
+      "label_zoom_out": "Tālināt",
+      "label_zoom_reset": "Atiestatīt tālummaiņu",
+      "label_confirm_clear": "Apstiprināt notīrīšanu?",
+      "label_preset_locked": "Bloķēts ar izvēlēto profilu. Lai rediģētu, izvēlieties Pielāgots.",
+      "label_collisions_convert_note": "Attiecas tikai uz Konvertēt (Priekšskatījums neraksta failus):"
     },
     "mk": {
       "theme_light_label": "⚪ E-Ink Хартија (Светла)",
@@ -5010,7 +5166,13 @@
       "label_unsaved_changes": "Незачувани промени",
       "btn_confirm_reset": "Потврди ресетирање?",
       "label_max_width": "Макс. ширина",
-      "label_max_height": "Макс. висина"
+      "label_max_height": "Макс. висина",
+      "label_zoom_in": "Зголеми",
+      "label_zoom_out": "Намали",
+      "label_zoom_reset": "Ресетирај зум",
+      "label_confirm_clear": "Потврди бришење?",
+      "label_preset_locked": "Заклучено од избраниот профил. Изберете Кориснички дефинирано за уредување.",
+      "label_collisions_convert_note": "Влијае само на Претвори (Преглед не запишува датотеки):"
     },
     "ms": {
       "theme_light_label": "⚪ E-Ink Kertas (Cerah)",
@@ -5039,7 +5201,13 @@
       "label_unsaved_changes": "Perubahan belum disimpan",
       "btn_confirm_reset": "Sahkan tetapan semula?",
       "label_max_width": "Lebar maks.",
-      "label_max_height": "Tinggi maks."
+      "label_max_height": "Tinggi maks.",
+      "label_zoom_in": "Zum masuk",
+      "label_zoom_out": "Zum keluar",
+      "label_zoom_reset": "Tetapkan semula zum",
+      "label_confirm_clear": "Sahkan kosongkan?",
+      "label_preset_locked": "Dikunci oleh profil yang dipilih. Pilih Ditakrifkan pengguna untuk mengedit.",
+      "label_collisions_convert_note": "Hanya menjejaskan Tukar (Pratonton tidak menulis fail):"
     },
     "mt": {
       "theme_light_label": "⚪ E-Ink Karta (Ċar)",
@@ -5068,7 +5236,13 @@
       "label_unsaved_changes": "Bidliet mhux salvati",
       "btn_confirm_reset": "Ikkonferma r-reset?",
       "label_max_width": "Wisa' massima",
-      "label_max_height": "Għoli massimu"
+      "label_max_height": "Għoli massimu",
+      "label_zoom_in": "Żżumja 'l ġewwa",
+      "label_zoom_out": "Żżumja 'l barra",
+      "label_zoom_reset": "Irrisettja ż-żum",
+      "label_confirm_clear": "Ikkonferma t-tindif?",
+      "label_preset_locked": "Msakkar mill-profil magħżul. Agħżel Definit mill-utent biex teditja.",
+      "label_collisions_convert_note": "Jaffettwa biss lil Ikkonverti (Previżjoni ma tiktebx fajls):"
     },
     "nb": {
       "theme_light_label": "⚪ E-Ink Papir (Lys)",
@@ -5097,7 +5271,13 @@
       "label_unsaved_changes": "Ulagrede endringer",
       "btn_confirm_reset": "Bekrefte tilbakestilling?",
       "label_max_width": "Maks bredde",
-      "label_max_height": "Maks høyde"
+      "label_max_height": "Maks høyde",
+      "label_zoom_in": "Zoom inn",
+      "label_zoom_out": "Zoom ut",
+      "label_zoom_reset": "Tilbakestill zoom",
+      "label_confirm_clear": "Bekreft tømming?",
+      "label_preset_locked": "Låst av valgt profil. Velg Egendefinert for å redigere.",
+      "label_collisions_convert_note": "Gjelder kun Konverter (Forhåndsvisning skriver ikke filer):"
     },
     "nl": {
       "theme_light_label": "⚪ E-Ink Papier (Licht)",
@@ -5126,7 +5306,13 @@
       "label_unsaved_changes": "Niet-opgeslagen wijzigingen",
       "btn_confirm_reset": "Herstel bevestigen?",
       "label_max_width": "Max. breedte",
-      "label_max_height": "Max. hoogte"
+      "label_max_height": "Max. hoogte",
+      "label_zoom_in": "Inzoomen",
+      "label_zoom_out": "Uitzoomen",
+      "label_zoom_reset": "Zoom resetten",
+      "label_confirm_clear": "Wissen bevestigen?",
+      "label_preset_locked": "Vergrendeld door gekozen profiel. Kies Aangepast om te bewerken.",
+      "label_collisions_convert_note": "Geldt alleen voor Converteren (Voorbeeld schrijft geen bestanden):"
     },
     "pl": {
       "theme_light_label": "⚪ E-Ink Papier (Jasny)",
@@ -5155,7 +5341,13 @@
       "label_unsaved_changes": "Niezapisane zmiany",
       "btn_confirm_reset": "Potwierdzić resetowanie?",
       "label_max_width": "Maks. szerokość",
-      "label_max_height": "Maks. wysokość"
+      "label_max_height": "Maks. wysokość",
+      "label_zoom_in": "Powiększ",
+      "label_zoom_out": "Pomniejsz",
+      "label_zoom_reset": "Resetuj powiększenie",
+      "label_confirm_clear": "Potwierdzić czyszczenie?",
+      "label_preset_locked": "Zablokowane przez wybrany profil. Wybierz Zdefiniowane przez użytkownika, aby edytować.",
+      "label_collisions_convert_note": "Dotyczy tylko Konwertuj (Podgląd nie zapisuje plików):"
     },
     "pt": {
       "theme_light_label": "⚪ E-Ink Papel (Claro)",
@@ -5184,7 +5376,13 @@
       "label_unsaved_changes": "Alterações não salvas",
       "btn_confirm_reset": "Confirmar redefinição?",
       "label_max_width": "Largura máxima",
-      "label_max_height": "Altura máxima"
+      "label_max_height": "Altura máxima",
+      "label_zoom_in": "Aumentar zoom",
+      "label_zoom_out": "Diminuir zoom",
+      "label_zoom_reset": "Redefinir zoom",
+      "label_confirm_clear": "Confirmar limpeza?",
+      "label_preset_locked": "Bloqueado pelo perfil selecionado. Escolha Definido pelo usuário para editar.",
+      "label_collisions_convert_note": "Afeta apenas Converter (Pré-visualizar não grava arquivos):"
     },
     "ro": {
       "theme_light_label": "⚪ E-Ink Hârtie (Luminos)",
@@ -5213,7 +5411,13 @@
       "label_unsaved_changes": "Modificări nesalvate",
       "btn_confirm_reset": "Confirmați resetarea?",
       "label_max_width": "Lățime max.",
-      "label_max_height": "Înălțime max."
+      "label_max_height": "Înălțime max.",
+      "label_zoom_in": "Mărire",
+      "label_zoom_out": "Micșorare",
+      "label_zoom_reset": "Resetează zoomul",
+      "label_confirm_clear": "Confirmați golirea?",
+      "label_preset_locked": "Blocat de profilul selectat. Alegeți Personalizat pentru a edita.",
+      "label_collisions_convert_note": "Afectează doar Convertire (Previzualizarea nu scrie fișiere):"
     },
     "ru": {
       "theme_light_label": "⚪ E-Ink Бумага (Светлая)",
@@ -5242,7 +5446,13 @@
       "label_unsaved_changes": "Несохранённые изменения",
       "btn_confirm_reset": "Подтвердить сброс?",
       "label_max_width": "Макс. ширина",
-      "label_max_height": "Макс. высота"
+      "label_max_height": "Макс. высота",
+      "label_zoom_in": "Увеличить",
+      "label_zoom_out": "Уменьшить",
+      "label_zoom_reset": "Сбросить масштаб",
+      "label_confirm_clear": "Подтвердить очистку?",
+      "label_preset_locked": "Заблокировано выбранным профилем. Выберите Пользовательский для изменения.",
+      "label_collisions_convert_note": "Затрагивает только Конвертировать (Предпросмотр не записывает файлы):"
     },
     "sk": {
       "theme_light_label": "⚪ E-Ink Papier (Svetlý)",
@@ -5271,7 +5481,13 @@
       "label_unsaved_changes": "Neuložené zmeny",
       "btn_confirm_reset": "Potvrdiť obnovenie?",
       "label_max_width": "Max. šírka",
-      "label_max_height": "Max. výška"
+      "label_max_height": "Max. výška",
+      "label_zoom_in": "Priblížiť",
+      "label_zoom_out": "Oddialiť",
+      "label_zoom_reset": "Obnoviť priblíženie",
+      "label_confirm_clear": "Potvrdiť vyčistenie?",
+      "label_preset_locked": "Uzamknuté vybraným profilom. Na úpravu vyberte Vlastné.",
+      "label_collisions_convert_note": "Týka sa iba Previesť (Náhľad nezapisuje súbory):"
     },
     "sl": {
       "theme_light_label": "⚪ E-Ink Papir (Svetla)",
@@ -5300,7 +5516,13 @@
       "label_unsaved_changes": "Neshranjene spremembe",
       "btn_confirm_reset": "Potrdi ponastavitev?",
       "label_max_width": "Največja širina",
-      "label_max_height": "Največja višina"
+      "label_max_height": "Največja višina",
+      "label_zoom_in": "Povečaj",
+      "label_zoom_out": "Pomanjšaj",
+      "label_zoom_reset": "Ponastavi povečavo",
+      "label_confirm_clear": "Potrdi čiščenje?",
+      "label_preset_locked": "Zaklenjeno z izbranim profilom. Za urejanje izberite Po meri.",
+      "label_collisions_convert_note": "Vpliva samo na Pretvori (Predogled ne zapisuje datotek):"
     },
     "sq": {
       "theme_light_label": "⚪ E-Ink Letër (E çelët)",
@@ -5329,7 +5551,13 @@
       "label_unsaved_changes": "Ndryshime të paruajtura",
       "btn_confirm_reset": "Konfirmo rivendosjen?",
       "label_max_width": "Gjerësia maks.",
-      "label_max_height": "Lartësia maks."
+      "label_max_height": "Lartësia maks.",
+      "label_zoom_in": "Zmadho",
+      "label_zoom_out": "Zvogëlo",
+      "label_zoom_reset": "Rivendos zmadhimin",
+      "label_confirm_clear": "Konfirmo pastrimin?",
+      "label_preset_locked": "Kyçur nga profili i zgjedhur. Zgjidhni Përcaktuar nga përdoruesi për të modifikuar.",
+      "label_collisions_convert_note": "Ndikon vetëm te Konverto (Pamja paraprake nuk shkruan skedarë):"
     },
     "sr": {
       "theme_light_label": "⚪ E-Ink Папир (Светла)",
@@ -5358,7 +5586,13 @@
       "label_unsaved_changes": "Несачуване промене",
       "btn_confirm_reset": "Потврди ресетовање?",
       "label_max_width": "Макс. ширина",
-      "label_max_height": "Макс. висина"
+      "label_max_height": "Макс. висина",
+      "label_zoom_in": "Увећај",
+      "label_zoom_out": "Умањи",
+      "label_zoom_reset": "Ресетуј увећање",
+      "label_confirm_clear": "Потврди брисање?",
+      "label_preset_locked": "Закључано изабраним профилом. Изаберите Кориснички дефинисано за измену.",
+      "label_collisions_convert_note": "Утиче само на Претвори (Преглед не уписује датотеке):"
     },
     "sv": {
       "theme_light_label": "⚪ E-Ink Papper (Ljust)",
@@ -5387,7 +5621,13 @@
       "label_unsaved_changes": "Osparade ändringar",
       "btn_confirm_reset": "Bekräfta återställning?",
       "label_max_width": "Maxbredd",
-      "label_max_height": "Maxhöjd"
+      "label_max_height": "Maxhöjd",
+      "label_zoom_in": "Zooma in",
+      "label_zoom_out": "Zooma ut",
+      "label_zoom_reset": "Återställ zoom",
+      "label_confirm_clear": "Bekräfta rensning?",
+      "label_preset_locked": "Låst av vald profil. Välj Egen för att redigera.",
+      "label_collisions_convert_note": "Gäller endast Konvertera (Förhandsvisning skriver inga filer):"
     },
     "sw": {
       "theme_light_label": "⚪ E-Ink Karatasi (Nuru)",
@@ -5416,7 +5656,13 @@
       "label_unsaved_changes": "Mabadiliko hayajahifadhiwa",
       "btn_confirm_reset": "Thibitisha kuweka upya?",
       "label_max_width": "Upana wa juu",
-      "label_max_height": "Urefu wa juu"
+      "label_max_height": "Urefu wa juu",
+      "label_zoom_in": "Kuza",
+      "label_zoom_out": "Punguza",
+      "label_zoom_reset": "Weka upya ukuzaji",
+      "label_confirm_clear": "Thibitisha kufuta?",
+      "label_preset_locked": "Imefungwa na wasifu uliochaguliwa. Chagua Maalum ili kuhariri.",
+      "label_collisions_convert_note": "Inaathiri Badilisha pekee (Onyesho la awali haliandiki faili):"
     },
     "tr": {
       "theme_light_label": "⚪ E-Ink Kağıt (Açık)",
@@ -5445,7 +5691,13 @@
       "label_unsaved_changes": "Kaydedilmemiş değişiklikler",
       "btn_confirm_reset": "Sıfırlama onaylansın mı?",
       "label_max_width": "Maks. genişlik",
-      "label_max_height": "Maks. yükseklik"
+      "label_max_height": "Maks. yükseklik",
+      "label_zoom_in": "Yakınlaştır",
+      "label_zoom_out": "Uzaklaştır",
+      "label_zoom_reset": "Yakınlaştırmayı sıfırla",
+      "label_confirm_clear": "Temizlemeyi onayla?",
+      "label_preset_locked": "Seçili profil tarafından kilitlendi. Düzenlemek için Kullanıcı tanımlı seçin.",
+      "label_collisions_convert_note": "Yalnızca Dönüştür'ü etkiler (Önizleme dosya yazmaz):"
     },
     "uk": {
       "theme_light_label": "⚪ E-Ink Папір (Світла)",
@@ -5474,7 +5726,13 @@
       "label_unsaved_changes": "Незбережені зміни",
       "btn_confirm_reset": "Підтвердити скидання?",
       "label_max_width": "Макс. ширина",
-      "label_max_height": "Макс. висота"
+      "label_max_height": "Макс. висота",
+      "label_zoom_in": "Збільшити",
+      "label_zoom_out": "Зменшити",
+      "label_zoom_reset": "Скинути масштаб",
+      "label_confirm_clear": "Підтвердити очищення?",
+      "label_preset_locked": "Заблоковано вибраним профілем. Виберіть Користувацький для редагування.",
+      "label_collisions_convert_note": "Стосується лише Конвертувати (Попередній перегляд не записує файли):"
     },
     "vi": {
       "theme_light_label": "⚪ E-Ink Giấy (Sáng)",
@@ -5503,7 +5761,13 @@
       "label_unsaved_changes": "Thay đổi chưa lưu",
       "btn_confirm_reset": "Xác nhận đặt lại?",
       "label_max_width": "Chiều rộng tối đa",
-      "label_max_height": "Chiều cao tối đa"
+      "label_max_height": "Chiều cao tối đa",
+      "label_zoom_in": "Phóng to",
+      "label_zoom_out": "Thu nhỏ",
+      "label_zoom_reset": "Đặt lại thu phóng",
+      "label_confirm_clear": "Xác nhận xóa?",
+      "label_preset_locked": "Bị khóa bởi hồ sơ đã chọn. Chọn Tùy chỉnh để chỉnh sửa.",
+      "label_collisions_convert_note": "Chỉ ảnh hưởng Chuyển đổi (Xem trước không ghi tệp):"
     }
   }
 }

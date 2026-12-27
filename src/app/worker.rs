@@ -250,7 +250,7 @@ pub fn spawn_batch_worker_with_repaint(
                         WorkerEvent::Log(LogLine {
                             kind: LogKind::Error,
                             text: format!(
-                                "✗ {} {}: {} (internal error: {reason})",
+                                "✗ {} {}: {} ({reason})",
                                 tr.log_failed,
                                 current_name,
                                 lang.error_label(ErrorCode::Internal)
@@ -269,7 +269,7 @@ pub fn spawn_batch_worker_with_repaint(
                     WorkerEvent::Progress {
                         done: index + 1,
                         total,
-                        file: current_name,
+                        file: String::new(),
                     },
                     on_event.as_ref(),
                 )

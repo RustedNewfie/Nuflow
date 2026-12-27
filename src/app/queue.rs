@@ -1,5 +1,5 @@
 use super::{
-    console::{format_byte_size, log_line_color, LogKind},
+    console::{display_file_name, format_byte_size, log_line_color, LogKind},
     theme::{draw_icon, primary_icon_button, secondary_icon_button},
     App,
 };
@@ -61,12 +61,17 @@ impl App {
                         }
                     }
                     let clear_enabled = !self.busy && !self.files.is_empty();
+                    let clear_label = if self.confirm_clear_queue {
+                        self.lang.label_confirm_clear()
+                    } else {
+                        tr.btn_clear_all
+                    };
                     if ui
                         .add_enabled(
                             clear_enabled,
                             secondary_icon_button(
                                 self.icons.as_ref().map(|i| &i.clear),
-                                tr.btn_clear_all,
+                                clear_label,
                                 ui,
                                 clear_enabled,
                             ),
@@ -75,7 +80,11 @@ impl App {
                         .on_disabled_hover_text(tr.tooltip_clear_all)
                         .clicked()
                     {
-                        clear_clicked = true;
+                        if self.confirm_clear_queue {
+                            clear_clicked = true;
+                        } else {
+                            self.confirm_clear_queue = true;
+                        }
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(
@@ -109,10 +118,7 @@ impl App {
                                 ui.horizontal(|ui| {
                                     ui.set_width(ui.available_width());
                                     draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 14.0);
-                                    let name = p
-                                        .file_name()
-                                        .map(|s| s.to_string_lossy().into_owned())
-                                        .unwrap_or_else(|| "book.epub".into());
+                                    let name = display_file_name(p);
                                     let size_label = self
                                         .file_sizes
                                         .get(p)
@@ -184,10 +190,18 @@ impl App {
         if clear_clicked {
             self.files.clear();
             self.file_sizes.clear();
+            self.queue_rev = self.queue_rev.wrapping_add(1);
+            self.confirm_clear_queue = false;
+            self.show_collision_details = false;
             self.clear_log();
         } else if let Some(idx) = remove_idx {
             let removed = self.files.remove(idx);
             self.file_sizes.remove(&removed);
+            self.queue_rev = self.queue_rev.wrapping_add(1);
+            self.confirm_clear_queue = false;
+            if self.files.is_empty() {
+                self.show_collision_details = false;
+            }
         }
     }
 }

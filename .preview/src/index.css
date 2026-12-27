@@ -35,6 +35,18 @@
     outline: 2px solid #111111;
     outline-offset: 2px;
   }
+
+  [data-surface="dark"]:focus-visible,
+  [data-surface="dark"] *:focus-visible {
+    outline: 2px solid #ffffff;
+    outline-offset: 2px;
+  }
+
+  [data-surface="light"]:focus-visible,
+  [data-surface="light"] *:focus-visible {
+    outline: 2px solid #111111;
+    outline-offset: 2px;
+  }
 }
 
 @keyframes modal-enter {

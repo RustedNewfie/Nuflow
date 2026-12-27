@@ -75,6 +75,20 @@ impl App {
                         .inner;
                     let max_size_editable = self.main_user_defined
                         || types::match_reader_preset(&self.width, &self.height).is_none();
+                    if !max_size_editable {
+                        if let Some(preset) = types::match_reader_preset(&self.width, &self.height) {
+                            let hint = if preset.members.is_empty() {
+                                self.lang.label_preset_locked().to_string()
+                            } else {
+                                format!(
+                                    "{} · {}",
+                                    preset.members.join(" · "),
+                                    self.lang.label_preset_locked()
+                                )
+                            };
+                            ui.small(hint);
+                        }
+                    }
 
                     ui.add_space(2.0);
                     ui.horizontal(|ui| {

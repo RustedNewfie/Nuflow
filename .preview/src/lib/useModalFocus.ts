@@ -25,7 +25,9 @@ export function useModalFocus(open: boolean, containerRef: RefObject<HTMLElement
     const getFocusable = (): HTMLElement[] => {
       if (!container) return [];
       return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
-        (el) => el.offsetParent !== null || el === document.activeElement,
+        (el) =>
+          (el.getClientRects().length > 0 && window.getComputedStyle(el).visibility !== 'hidden') ||
+          el === document.activeElement,
       );
     };
 
@@ -64,7 +66,13 @@ export function useModalFocus(open: boolean, containerRef: RefObject<HTMLElement
     return () => {
       window.cancelAnimationFrame(focusTimer);
       document.removeEventListener('keydown', handleKeyDown);
-      previouslyFocused?.focus?.();
+      if (
+        previouslyFocused &&
+        previouslyFocused.isConnected &&
+        !previouslyFocused.hasAttribute('disabled')
+      ) {
+        previouslyFocused.focus?.();
+      }
     };
   }, [open, containerRef]);
 }

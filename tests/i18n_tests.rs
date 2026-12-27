@@ -260,6 +260,22 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(!lang.msg_drop_busy().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_max_width().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_max_height().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_zoom_in().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_zoom_out().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_zoom_reset().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_confirm_clear().trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_preset_locked().trim().is_empty(), "{lang:?}");
+        assert!(
+            !lang.label_collisions_convert_note().trim().is_empty(),
+            "{lang:?}"
+        );
+
+        let w_both = lang.format_add_skipped_warning(1, 2);
+        let w_unsup = lang.format_add_skipped_warning(2, 0);
+        let w_dup = lang.format_add_skipped_warning(0, 3);
+        assert!(w_both.contains('1') && w_both.contains('2'), "{lang:?}: {w_both}");
+        assert!(w_unsup.contains('2'), "{lang:?}: {w_unsup}");
+        assert!(w_dup.contains('3'), "{lang:?}: {w_dup}");
 
         let (sp, sb) = lang.format_batch_summary(2, 3, 1.25, 42.5);
         assert!(sp.contains('2') && sp.contains('3'), "{lang:?}: {sp}");
@@ -270,6 +286,19 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(gb.contains("0.50") && gb.contains("10.0"), "{lang:?}: {gb}");
         assert_ne!(sb, gb, "{lang:?} savings vs growth should differ");
     }
+
+    assert_ne!(
+        Language::De.format_add_skipped_warning(1, 1),
+        Language::En.format_add_skipped_warning(1, 1)
+    );
+    assert_ne!(
+        Language::Fr.format_add_skipped_warning(2, 0),
+        Language::En.format_add_skipped_warning(2, 0)
+    );
+    assert_ne!(
+        Language::Pl.format_add_skipped_warning(0, 3),
+        Language::En.format_add_skipped_warning(0, 3)
+    );
 }
 
 #[test]

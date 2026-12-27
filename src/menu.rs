@@ -50,17 +50,23 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
     let settings_item = MenuItem::new(tr.menu_settings, true, Some(settings_accel));
     let settings_id = settings_item.id().clone();
 
-    let _ = app_submenu.append(&about_item);
-    let _ = app_submenu.append(&PredefinedMenuItem::separator());
-    let _ = app_submenu.append(&settings_item);
-    let _ = app_submenu.append(&PredefinedMenuItem::separator());
-    let _ = app_submenu.append(&PredefinedMenuItem::services(None));
-    let _ = app_submenu.append(&PredefinedMenuItem::separator());
-    let _ = app_submenu.append(&PredefinedMenuItem::hide(Some(tr.menu_hide)));
-    let _ = app_submenu.append(&PredefinedMenuItem::hide_others(None));
-    let _ = app_submenu.append(&PredefinedMenuItem::show_all(None));
-    let _ = app_submenu.append(&PredefinedMenuItem::separator());
-    let _ = app_submenu.append(&PredefinedMenuItem::quit(Some(tr.menu_quit)));
+    for (name, res) in [
+        ("about", app_submenu.append(&about_item)),
+        ("sep_about", app_submenu.append(&PredefinedMenuItem::separator())),
+        ("settings", app_submenu.append(&settings_item)),
+        ("sep_settings", app_submenu.append(&PredefinedMenuItem::separator())),
+        ("services", app_submenu.append(&PredefinedMenuItem::services(None))),
+        ("sep_services", app_submenu.append(&PredefinedMenuItem::separator())),
+        ("hide", app_submenu.append(&PredefinedMenuItem::hide(Some(tr.menu_hide)))),
+        ("hide_others", app_submenu.append(&PredefinedMenuItem::hide_others(None))),
+        ("show_all", app_submenu.append(&PredefinedMenuItem::show_all(None))),
+        ("sep_quit", app_submenu.append(&PredefinedMenuItem::separator())),
+        ("quit", app_submenu.append(&PredefinedMenuItem::quit(Some(tr.menu_quit)))),
+    ] {
+        if let Err(err) = res {
+            eprintln!("macOS menu: failed to append '{name}': {err}");
+        }
+    }
 
     let edit_submenu = Submenu::with_items(
         tr.menu_edit,
@@ -84,12 +90,18 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
     )
     .ok();
 
-    let _ = menu.append(&app_submenu);
+    if let Err(err) = menu.append(&app_submenu) {
+        eprintln!("macOS menu: failed to append app submenu: {err}");
+    }
     if let Some(edit) = edit_submenu {
-        let _ = menu.append(&edit);
+        if let Err(err) = menu.append(&edit) {
+            eprintln!("macOS menu: failed to append edit submenu: {err}");
+        }
     }
     if let Some(win) = window_submenu {
-        let _ = menu.append(&win);
+        if let Err(err) = menu.append(&win) {
+            eprintln!("macOS menu: failed to append window submenu: {err}");
+        }
     }
 
     menu.init_for_nsapp();
@@ -103,6 +115,7 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
         }
     } else {
         let slot = MENU_TARGET.get_or_init(|| Mutex::new((tx, egui_ctx)));
+        // Safe if set_event_handler returns () or Result in muda 0.22 without assuming its error type.
         let _ = MenuEvent::set_event_handler(Some(Arc::new(move |event| {
             if let Ok(guard) = slot.lock() {
                 let _ = guard.0.send(event);

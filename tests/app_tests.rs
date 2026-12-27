@@ -1388,16 +1388,18 @@ fn format_byte_size_and_pair_show_kb_for_small_nonzero_sizes() {
     assert_eq!(format_byte_size(0), "0.00 MB");
     assert_eq!(format_byte_size(4_200), "4.2 KB");
     assert_eq!(format_byte_size(9_999), "10.0 KB");
-    assert_eq!(format_byte_size(10_000), "0.01 MB");
+    assert_eq!(format_byte_size(10_000), "10.0 KB");
+    assert_eq!(format_byte_size(999_999), "1000.0 KB");
+    assert_eq!(format_byte_size(1_000_000), "1.00 MB");
     assert_eq!(format_byte_size(1_500_000), "1.50 MB");
 
     assert_eq!(format_byte_size_pair(4_200, 2_100), "4.2→2.1 KB (+50.0%)");
+    assert_eq!(format_byte_size_pair(20_000, 5_000), "20.0→5.0 KB (+75.0%)");
     assert_eq!(format_byte_size_pair(0, 0), "0.00→0.00 MB (+0.0%)");
     assert_eq!(
         format_byte_size_pair(1_500_000, 500_000),
         "1.50→0.50 MB (+66.7%)"
     );
-    assert_eq!(format_byte_size_pair(20_000, 5_000), "0.02→0.01 MB (+75.0%)");
 }
 
 #[test]
@@ -1516,3 +1518,112 @@ fn spawn_batch_worker_with_repaint_invokes_callback() {
     );
 }
 
+#[test]
+fn cached_output_collisions_invalidates_on_queue_and_format_changes() {
+    let tmp = tempfile::tempdir().unwrap();
+    let dir_a = tmp.path().join("a");
+    let dir_b = tmp.path().join("b");
+    std::fs::create_dir_all(&dir_a).unwrap();
+    std::fs::create_dir_all(&dir_b).unwrap();
+    let book_a = dir_a.join("shared.epub");
+    let book_b = dir_b.join("shared.epub");
+    std::fs::write(&book_a, b"epub").unwrap();
+    std::fs::write(&book_b, b"epub").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let mut settings = types::Settings {
+        format: types::OutputFormat::Jpeg,
+        append_format_suffix: true,
+        ..types::Settings::default()
+    };
+
+    app.add_with_report(vec![book_a]);
+    assert!(app.cached_output_collisions(&settings).is_empty());
+
+    // Queue revision change must invalidate cache and reveal the collision.
+    app.add_with_report(vec![book_b]);
+    let cols_jpeg = app.cached_output_collisions(&settings);
+    assert_eq!(cols_jpeg.len(), 1);
+    assert!(cols_jpeg[0].0.contains("_jpeg"));
+    assert_eq!(app.cached_output_collisions(&settings), cols_jpeg);
+
+    // Format change must invalidate cache.
+    settings.format = types::OutputFormat::Webp;
+    let cols_webp = app.cached_output_collisions(&settings);
+    assert_eq!(cols_webp.len(), 1);
+    assert!(cols_webp[0].0.contains("_webp"));
+
+    // Suffix toggle must invalidate cache.
+    settings.append_format_suffix = false;
+    let cols_plain = app.cached_output_collisions(&settings);
+    assert_eq!(cols_plain.len(), 1);
+    assert_eq!(cols_plain[0].0, "shared.epub");
+}
+
+#[test]
+fn has_unsaved_settings_ignores_leading_zeros_and_whitespace() {
+    let mut app = App::with_prefs(
+        types::AppPrefs {
+            default_width: 800,
+            default_height: 1280,
+            ..types::AppPrefs::default()
+        },
+        i18n::Language::En,
+    );
+    app.settings_width = "0800".into();
+    app.settings_height = " 1280 ".into();
+    assert!(!app.has_unsaved_settings());
+    assert!(app.can_save_settings());
+
+    app.settings_width = "0801".into();
+    assert!(app.has_unsaved_settings());
+}
+
+#[test]
+fn attach_worker_while_busy_resets_cancel_state_cleanly() {
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let (_tx1, rx1) = std::sync::mpsc::channel::<WorkerEvent>();
+    app.attach_worker(rx1);
+    assert!(app.is_busy());
+    app.request_cancel();
+    assert!(app.is_cancelling());
+
+    let (tx2, rx2) = std::sync::mpsc::channel::<WorkerEvent>();
+    app.attach_worker(rx2);
+    assert!(app.is_busy());
+    assert!(!app.is_cancelling());
+    assert_eq!(app.current_file(), None);
+
+    tx2.send(WorkerEvent::Done).unwrap();
+    app.poll_worker_events();
+    assert!(!app.is_busy());
+}
+
+#[test]
+fn spawn_batch_worker_clears_file_on_post_file_progress() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("chapter.epub");
+    let rx = spawn_batch_worker_with_repaint(
+        vec![missing],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+        types::CancelToken::new(),
+        None,
+    );
+    let mut progress_events = Vec::new();
+    while let Ok(ev) = rx.recv() {
+        if let WorkerEvent::Progress { done, total, file } = &ev {
+            progress_events.push((*done, *total, file.clone()));
+        }
+        if matches!(ev, WorkerEvent::Done) {
+            break;
+        }
+    }
+    assert!(
+        progress_events
+            .iter()
+            .any(|(done, total, file)| *done == 1 && *total == 1 && file.is_empty()),
+        "expected final progress event with empty filename, got: {progress_events:?}"
+    );
+}

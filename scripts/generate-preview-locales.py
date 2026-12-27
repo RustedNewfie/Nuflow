@@ -73,6 +73,12 @@ EXTRA_KEYS = (
     "label_cancelling",
     "label_unsaved_changes",
     "btn_confirm_reset",
+    "label_zoom_in",
+    "label_zoom_out",
+    "label_zoom_reset",
+    "label_confirm_clear",
+    "label_preset_locked",
+    "label_collisions_convert_note",
 )
 LANG_CONST_RE = re.compile(r'lang_const!\(([a-z_]+),\s*\{(.*?)\}\);', re.S)
 LANG_ARM_RE = re.compile(r'([A-Za-z]+(?:\s*\|\s*[A-Za-z]+)*)\s*=>\s*"((?:[^"\\]|\\.)*)"')

@@ -21,7 +21,7 @@ pub struct LogLine {
 }
 
 pub fn format_byte_size(bytes: u64) -> String {
-    if bytes > 0 && bytes < 10_000 {
+    if bytes > 0 && bytes < 1_000_000 {
         format!("{:.1} KB", bytes as f64 / 1e3)
     } else {
         format!("{:.2} MB", bytes as f64 / 1e6)
@@ -34,7 +34,7 @@ pub fn format_byte_size_pair(orig_bytes: u64, new_bytes: u64) -> String {
     } else {
         0.0
     };
-    if (orig_bytes > 0 || new_bytes > 0) && orig_bytes < 10_000 && new_bytes < 10_000 {
+    if (orig_bytes > 0 || new_bytes > 0) && orig_bytes < 1_000_000 && new_bytes < 1_000_000 {
         format!(
             "{:.1}→{:.1} KB ({pct:+.1}%)",
             orig_bytes as f64 / 1e3,

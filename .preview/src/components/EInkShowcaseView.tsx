@@ -53,9 +53,9 @@ const OUTPUT_FOLDERS = [
   '~/Documents/Calibre_Intake',
 ] as const;
 
-/** Mirror src/app/console.rs::format_byte_size (KB for 1..10_000 bytes, MB otherwise). */
+/** Mirror src/app/console.rs::format_byte_size (KB for 1..1_000_000 bytes, MB otherwise). */
 function formatByteSize(bytes: number): string {
-  if (bytes > 0 && bytes < 10_000) {
+  if (bytes > 0 && bytes < 1_000_000) {
     return `${(bytes / 1_000).toFixed(1)} KB`;
   }
   return `${(bytes / 1_000_000).toFixed(2)} MB`;
@@ -163,6 +163,7 @@ export function EInkShowcaseView({
   useEffect(() => {
     if (!showSettingsModal) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return;
       if (e.key === 'Escape') closeSettingsModal();
     };
     window.addEventListener('keydown', onKeyDown);
@@ -461,7 +462,7 @@ export function EInkShowcaseView({
         <div className="flex flex-wrap items-center gap-4">
           <div className="flex items-center gap-2">
             <label htmlFor="workbench-lang" className="text-xs font-medium text-neutral-600">
-              UI Language:
+              {tr.label_app_language}
             </label>
             <select
               id="workbench-lang"
@@ -517,7 +518,7 @@ export function EInkShowcaseView({
               type="button"
               onClick={() => setZoom((z) => Math.max(85, z - 5))}
               disabled={zoom <= 85}
-              aria-label="Zoom out"
+              aria-label={extra.label_zoom_out ?? 'Zoom out'}
               className="px-2 py-1 text-xs font-mono font-semibold text-[#111111] hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
             >
               A-
@@ -526,8 +527,8 @@ export function EInkShowcaseView({
               type="button"
               onClick={() => setZoom(100)}
               disabled={zoom === 100}
-              title="Reset zoom to 100%"
-              aria-label={`Reset zoom to 100% (currently ${zoom}%)`}
+              title={extra.label_zoom_reset ?? 'Reset zoom to 100%'}
+              aria-label={`${extra.label_zoom_reset ?? 'Reset zoom to 100%'} (${zoom}%)`}
               className="px-2 py-1 text-xs font-mono text-neutral-700 tabular-nums border-x border-neutral-200 hover:bg-neutral-200 disabled:hover:bg-transparent disabled:cursor-default cursor-pointer"
             >
               {zoom}%
@@ -536,26 +537,19 @@ export function EInkShowcaseView({
               type="button"
               onClick={() => setZoom((z) => Math.min(115, z + 5))}
               disabled={zoom >= 115}
-              aria-label="Zoom in"
+              aria-label={extra.label_zoom_in ?? 'Zoom in'}
               className="px-2 py-1 text-xs font-mono font-semibold text-[#111111] hover:bg-neutral-200 disabled:opacity-40 cursor-pointer"
             >
               A+
             </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => (showSettingsModal ? closeSettingsModal() : openSettingsModal())}
-            className="px-3 py-1 text-xs font-semibold border border-neutral-300 bg-white text-[#111111] hover:border-[#111111] cursor-pointer ui-press whitespace-nowrap shrink-0"
-          >
-            {showSettingsModal ? tr.btn_close : tr.btn_settings}
-          </button>
         </div>
       </div>
 
       {/* Interactive E-Ink Desktop Application Frame */}
       {/* Note: CSS `zoom` scales inner desktop mock consistently in Chromium/Safari; Firefox v126+ supports it. */}
       <div
+        data-surface={isLight ? 'light' : 'dark'}
         style={{ zoom: zoom / 100 }}
         className={`relative border-2 p-5 transition-colors duration-150 font-eink ${
           isLight
@@ -826,7 +820,7 @@ export function EInkShowcaseView({
                   title={
                     mainPresetId === USER_DEFINED_ID
                       ? tr.tooltip_dimensions
-                      : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                      : extra.label_preset_locked ?? 'Defined by selected E-Ink preset. Choose User defined to edit.'
                   }
                   onChange={(e) => setMainWidth(e.target.value)}
                   className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
@@ -843,7 +837,7 @@ export function EInkShowcaseView({
                   title={
                     mainPresetId === USER_DEFINED_ID
                       ? tr.tooltip_dimensions
-                      : 'Defined by selected E-Ink preset. Choose User defined to edit.'
+                      : extra.label_preset_locked ?? 'Defined by selected E-Ink preset. Choose User defined to edit.'
                   }
                   onChange={(e) => setMainHeight(e.target.value)}
                   className={`${inputClass} disabled:opacity-50 disabled:cursor-not-allowed`}
@@ -1042,24 +1036,35 @@ export function EInkShowcaseView({
             <span className="text-[11px] font-mono opacity-75">
               Console output · selectable ({consoleLogs.length} lines)
             </span>
-            <button
-              type="button"
-              disabled={consoleLogs.length === 0}
-              onClick={handleCopyConsole}
-              className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-sans font-medium border border-current cursor-pointer ui-press disabled:opacity-40"
-            >
-              {consoleCopied ? (
-                <>
-                  <Check className="w-3 h-3 animate-check-pop" aria-hidden="true" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy className="w-3 h-3" aria-hidden="true" />
-                  <span>Copy log</span>
-                </>
-              )}
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={consoleLogs.length === 0}
+                onClick={handleCopyConsole}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-sans font-medium border border-current cursor-pointer ui-press disabled:opacity-40"
+              >
+                {consoleCopied ? (
+                  <>
+                    <Check className="w-3 h-3 animate-check-pop" aria-hidden="true" />
+                    <span>Copied</span>
+                  </>
+                ) : (
+                  <>
+                    <Copy className="w-3 h-3" aria-hidden="true" />
+                    <span>Copy log</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={consoleLogs.length === 0}
+                onClick={() => setConsoleLogs([])}
+                className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-sans font-medium border border-current cursor-pointer ui-press disabled:opacity-40"
+              >
+                <Trash2 className="w-3 h-3" aria-hidden="true" />
+                <span>Clear log</span>
+              </button>
+            </div>
           </div>
 
           {consoleLogs.length === 0 ? (
@@ -1071,7 +1076,7 @@ export function EInkShowcaseView({
               role="log"
               aria-live="polite"
               aria-relevant="additions text"
-              className="text-xs leading-snug space-y-1 select-text font-mono"
+              className="text-xs leading-snug space-y-1 select-text font-mono max-h-64 overflow-y-auto pr-1"
             >
               {consoleLogs.map((entry, idx) => (
                 <p
@@ -1110,6 +1115,7 @@ export function EInkShowcaseView({
         >
             <div
               ref={settingsDialogRef}
+              data-surface={isLight ? 'light' : 'dark'}
               tabIndex={-1}
               role="dialog"
               aria-modal="true"
@@ -1168,6 +1174,11 @@ export function EInkShowcaseView({
                     <option value={USER_DEFINED_ID}>{extra.preset_custom ?? 'User defined'}</option>
                   </select>
                 </div>
+                {defaultPresetId !== USER_DEFINED_ID && (
+                  <p className="text-[11px] opacity-80 leading-snug">
+                    {extra.label_preset_locked ?? 'Defined by selected E-Ink preset. Choose User defined to edit.'}
+                  </p>
+                )}
                 <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
                   <span>{tr.label_default_width}</span>
                   <input

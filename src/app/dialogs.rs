@@ -78,7 +78,17 @@ impl App {
         let tr = self.lang.tr();
         let mut open = self.show_about;
         let mut close_clicked = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::new("about_modal_scrim"))
+            .order(egui::Order::Middle)
+            .fixed_pos(screen.min)
+            .show(ctx, |ui| {
+                let (rect, _) = ui.allocate_exact_size(screen.size(), egui::Sense::click_and_drag());
+                ui.painter().rect_filled(rect, 0.0, egui::Color32::from_black_alpha(110));
+            });
         egui::Window::new(tr.about_title)
+            .id(egui::Id::new("about_window"))
+            .order(egui::Order::Foreground)
             .collapsible(false)
             .resizable(false)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
@@ -141,7 +151,22 @@ impl App {
         let win_width = (viewport.width() - 32.0).clamp(300.0, 480.0);
         let scroll_max_h = (viewport.height() - 210.0).clamp(160.0, 460.0);
 
+        if !self.show_about {
+            egui::Area::new(egui::Id::new("settings_modal_scrim"))
+                .order(egui::Order::Middle)
+                .fixed_pos(viewport.min)
+                .show(ctx, |ui| {
+                    let (rect, _) = ui.allocate_exact_size(viewport.size(), egui::Sense::click_and_drag());
+                    ui.painter().rect_filled(rect, 0.0, egui::Color32::from_black_alpha(110));
+                });
+        }
         egui::Window::new(tr.settings_title)
+            .id(egui::Id::new("settings_window"))
+            .order(if self.show_about {
+                egui::Order::Middle
+            } else {
+                egui::Order::Foreground
+            })
             .collapsible(false)
             .resizable(true)
             .default_width(win_width)
@@ -184,6 +209,9 @@ impl App {
                                 &self.settings_height,
                             )
                             .is_none();
+                        if !dims_editable {
+                            ui.small(self.lang.label_preset_locked());
+                        }
 
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {

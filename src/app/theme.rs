@@ -216,7 +216,13 @@ pub(super) fn primary_icon_button(
             egui::Color32::from_rgb(255, 255, 255),
         )
     };
-    let border = if is_dark {
+    let border = if !enabled {
+        if is_dark {
+            egui::Color32::from_gray(90)
+        } else {
+            egui::Color32::from_gray(170)
+        }
+    } else if is_dark {
         egui::Color32::from_rgb(255, 255, 255)
     } else {
         egui::Color32::from_rgb(0, 0, 0)
@@ -241,42 +247,32 @@ pub(super) fn format_toggle_button(
 ) {
     let is_selected = *current == target;
     let is_dark = ui.visuals().dark_mode;
-    let (bg, fg, stroke) = if is_selected {
+    let fg = if is_selected {
         if is_dark {
-            (
-                egui::Color32::WHITE,
-                egui::Color32::BLACK,
-                egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
-            )
+            egui::Color32::BLACK
         } else {
-            (
-                egui::Color32::BLACK,
-                egui::Color32::WHITE,
-                egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
-            )
+            egui::Color32::WHITE
         }
     } else if is_dark {
-        (
-            egui::Color32::BLACK,
-            egui::Color32::WHITE,
-            egui::Stroke::new(1.0_f32, egui::Color32::WHITE),
-        )
+        egui::Color32::WHITE
     } else {
-        (
-            egui::Color32::WHITE,
-            egui::Color32::BLACK,
-            egui::Stroke::new(1.0_f32, egui::Color32::BLACK),
-        )
+        egui::Color32::BLACK
     };
     let text = egui::RichText::new(label)
         .family(egui::FontFamily::Monospace)
         .color(fg)
         .size(12.0);
-    let btn = egui::Button::new(text)
-        .fill(bg)
-        .stroke(stroke)
+    let mut btn = egui::Button::new(text)
         .corner_radius(egui::CornerRadius::ZERO)
         .min_size(egui::vec2(50.0, 24.0));
+    if is_selected {
+        let (bg, stroke_col) = if is_dark {
+            (egui::Color32::WHITE, egui::Color32::WHITE)
+        } else {
+            (egui::Color32::BLACK, egui::Color32::BLACK)
+        };
+        btn = btn.fill(bg).stroke(egui::Stroke::new(1.0_f32, stroke_col));
+    }
     let resp = ui.add(btn).on_hover_text(tooltip);
     resp.widget_info(|| {
         egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), is_selected, label)

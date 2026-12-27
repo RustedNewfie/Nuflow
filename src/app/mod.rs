@@ -50,6 +50,10 @@ pub struct AddReport {
 pub struct App {
     pub files: Vec<PathBuf>,
     file_sizes: HashMap<PathBuf, Option<u64>>,
+    queue_rev: u64,
+    collision_cache: Option<(u64, OutputFormat, bool, Vec<(String, Vec<PathBuf>)>)>,
+    confirm_clear_queue: bool,
+    show_collision_details: bool,
     output: Option<PathBuf>,
     log: Vec<LogLine>,
     log_text_cache: String,
@@ -116,6 +120,10 @@ impl App {
         Self {
             files: vec![],
             file_sizes: HashMap::new(),
+            queue_rev: 0,
+            collision_cache: None,
+            confirm_clear_queue: false,
+            show_collision_details: false,
             output: None,
             log: vec![],
             log_text_cache: String::new(),
@@ -183,7 +191,29 @@ impl App {
             .collect()
     }
 
+    pub fn cached_output_collisions(&mut self, settings: &Settings) -> Vec<(String, Vec<PathBuf>)> {
+        let key_rev = self.queue_rev;
+        let key_fmt = settings.format;
+        let key_suffix = settings.append_format_suffix;
+        let cache_hit = matches!(
+            &self.collision_cache,
+            Some((rev, fmt, suf, _)) if *rev == key_rev && *fmt == key_fmt && *suf == key_suffix
+        );
+        if !cache_hit {
+            let computed = self.detect_output_collisions(settings);
+            self.collision_cache = Some((key_rev, key_fmt, key_suffix, computed));
+        }
+        match &self.collision_cache {
+            Some((_, _, _, list)) if !list.is_empty() => list.clone(),
+            _ => Vec::new(),
+        }
+    }
+
     pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
+        if self.busy {
+            self.cancel.cancel();
+        }
+        self.cancel = types::CancelToken::new();
         self.busy = true;
         self.cancelling = false;
         self.progress = None;
@@ -208,8 +238,16 @@ impl App {
     }
 
     pub fn has_unsaved_settings(&self) -> bool {
-        self.settings_width != self.default_width.to_string()
-            || self.settings_height != self.default_height.to_string()
+        let width_diff = match self.settings_width.trim().parse::<u32>() {
+            Ok(v) => v != self.default_width,
+            Err(_) => self.settings_width != self.default_width.to_string(),
+        };
+        let height_diff = match self.settings_height.trim().parse::<u32>() {
+            Ok(v) => v != self.default_height,
+            Err(_) => self.settings_height != self.default_height.to_string(),
+        };
+        width_diff
+            || height_diff
             || self.settings_lang != self.lang
             || self.settings_theme != self.theme
             || self.settings_append_format_suffix != self.append_format_suffix
@@ -425,6 +463,10 @@ impl App {
                 report.skipped_unsupported += 1;
             }
         }
+        if report.added > 0 {
+            self.queue_rev = self.queue_rev.wrapping_add(1);
+            self.confirm_clear_queue = false;
+        }
         report
     }
 
@@ -494,6 +536,7 @@ impl App {
     ) {
         self.busy = true;
         self.cancelling = false;
+        self.confirm_clear_queue = false;
         self.current_file = None;
         self.clear_log();
         if matches!(mode, BatchMode::Convert(_)) {
@@ -626,7 +669,32 @@ impl eframe::App for App {
             }
         }
 
-        if !self.busy {
+        let modal_open = self.show_about || self.show_settings;
+
+        if !modal_open {
+            #[cfg(not(target_os = "macos"))]
+            let open_settings_shortcut =
+                ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Comma));
+            #[cfg(target_os = "macos")]
+            let open_settings_shortcut = false;
+            if open_settings_shortcut && !self.show_settings {
+                self.open_settings();
+            }
+
+            if !self.busy
+                && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O))
+            {
+                if let Some(v) = rfd::FileDialog::new()
+                    .add_filter("EPUB", &["epub"])
+                    .pick_files()
+                {
+                    let report = self.add_with_report(v);
+                    self.log_add_report(report);
+                }
+            }
+        }
+
+        if !self.busy && !modal_open {
             let dropped: Vec<PathBuf> = ctx.input(|i| {
                 if i.raw.dropped_files.is_empty() {
                     Vec::new()
@@ -649,6 +717,7 @@ impl eframe::App for App {
         let tr = self.lang.tr();
 
         egui::CentralPanel::default().show(ui, |ui| {
+            ui.add_enabled_ui(!modal_open, |ui| {
             ui.horizontal(|ui| {
                 render_app_icon(ui, self.app_icon_texture.as_ref(), 24.0, true);
                 let app_title = format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
@@ -667,7 +736,11 @@ impl eframe::App for App {
                         .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
                         .on_hover_text(self.lang.tooltip_zoom());
                     zoom_in_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Zoom in")
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            self.lang.label_zoom_in(),
+                        )
                     });
                     if zoom_in_resp.clicked() {
                         ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
@@ -689,7 +762,7 @@ impl eframe::App for App {
                         egui::WidgetInfo::labeled(
                             egui::Role::Button,
                             !is_default_zoom,
-                            format!("Reset zoom ({zoom_pct}%)"),
+                            format!("{} ({zoom_pct}%)", self.lang.label_zoom_reset()),
                         )
                     });
                     if zoom_reset_resp.clicked() {
@@ -699,7 +772,11 @@ impl eframe::App for App {
                         .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
                         .on_hover_text(self.lang.tooltip_zoom());
                     zoom_out_resp.widget_info(|| {
-                        egui::WidgetInfo::labeled(egui::Role::Button, true, "Zoom out")
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            self.lang.label_zoom_out(),
+                        )
                     });
                     if zoom_out_resp.clicked() {
                         ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
@@ -726,7 +803,9 @@ impl eframe::App for App {
                         .on_hover_text(tr.tooltip_settings)
                         .clicked()
                     {
-                        self.open_settings();
+                        if !self.show_settings {
+                            self.open_settings();
+                        }
                     }
                 });
             });
@@ -741,7 +820,7 @@ impl eframe::App for App {
             let convert_ready = ready && self.output.is_some();
             let preview_settings = self.build_settings(limits);
             let collisions = if !self.busy && !self.files.is_empty() {
-                self.detect_output_collisions(&preview_settings)
+                self.cached_output_collisions(&preview_settings)
             } else {
                 Vec::new()
             };
@@ -786,11 +865,35 @@ impl eframe::App for App {
                         })
                         .collect::<Vec<_>>()
                         .join("\n");
-                    ui.colored_label(
-                        log_line_color(LogKind::Warning, self.theme.is_dark()),
-                        format!("⚠ {}", collisions.len()),
-                    )
-                    .on_hover_text(tip);
+                    let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
+                    let badge_resp = ui
+                        .add(
+                            egui::Button::new(
+                                egui::RichText::new(format!("⚠ {}", collisions.len()))
+                                    .color(warn_color),
+                            )
+                            .min_size(egui::vec2(38.0, 24.0)),
+                        )
+                        .on_hover_text(format!(
+                            "{}\n{tip}",
+                            self.lang.label_collisions_convert_note()
+                        ));
+                    badge_resp.widget_info(|| {
+                        egui::WidgetInfo::labeled(
+                            egui::Role::Button,
+                            true,
+                            format!(
+                                "{} ({})",
+                                self.lang.label_collisions_convert_note(),
+                                collisions.len()
+                            ),
+                        )
+                    });
+                    if badge_resp.clicked() {
+                        self.show_collision_details = !self.show_collision_details;
+                    }
+                } else {
+                    self.show_collision_details = false;
                 }
 
                 let preview_btn = secondary_icon_button(
@@ -834,6 +937,24 @@ impl eframe::App for App {
                 }
             });
 
+            if self.show_collision_details && !collisions.is_empty() {
+                ui.add_space(4.0);
+                let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
+                egui::Frame::NONE
+                    .fill(ui.visuals().panel_fill)
+                    .stroke(egui::Stroke::new(1.0_f32, warn_color))
+                    .inner_margin(egui::Margin::symmetric(8, 6))
+                    .show(ui, |ui| {
+                        ui.colored_label(warn_color, self.lang.label_collisions_convert_note());
+                        for (out_name, paths) in &collisions {
+                            ui.small(
+                                self.lang
+                                    .format_duplicate_output_warning(out_name, paths.len()),
+                            );
+                        }
+                    });
+            }
+
             if self.busy {
                 ui.add_space(4.0);
                 ui.horizontal_wrapped(|ui| {
@@ -874,6 +995,9 @@ impl eframe::App for App {
                     if cancel_resp.clicked() {
                         self.request_cancel();
                     }
+                    if self.cancelling {
+                        ui.small(self.lang.tooltip_cancel());
+                    }
                 });
             }
 
@@ -912,6 +1036,7 @@ impl eframe::App for App {
                                 .layouter(&mut layouter),
                         );
                     });
+            });
             });
         });
 
