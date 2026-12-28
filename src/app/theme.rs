@@ -319,10 +319,17 @@ pub(super) fn reader_preset_combo(
         .height(320.0)
         .selected_text(selected_text)
         .show_ui(ui, |ui| {
+            // Rows must fill the popup width; otherwise the scroll area
+            // sizes to the widest label and its scrollbar floats inside
+            // the wider popup (same fix as the language dropdown).
+            let row_width = ui.available_width();
             for preset in types::EINK_PRESETS {
                 let selected = !is_user_defined && current.is_some_and(|c| c.id == preset.id);
                 if ui
-                    .selectable_label(selected, preset.display_label(lang))
+                    .add_sized(
+                        [row_width, ui.spacing().interact_size.y],
+                        egui::Button::selectable(selected, preset.display_label(lang)),
+                    )
                     .on_hover_text(preset.hover_text(lang))
                     .clicked()
                     && !selected
@@ -335,7 +342,10 @@ pub(super) fn reader_preset_combo(
             }
             ui.separator();
             if ui
-                .selectable_label(is_user_defined, lang.preset_custom())
+                .add_sized(
+                    [row_width, ui.spacing().interact_size.y],
+                    egui::Button::selectable(is_user_defined, lang.preset_custom()),
+                )
                 .on_hover_text(tooltip)
                 .clicked()
             {
