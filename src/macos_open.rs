@@ -9,6 +9,13 @@
 //! the background still loads it. The bundle must additionally declare the
 //! EPUB document type in `Info.plist` (see `scripts/build-universal.sh`),
 //! otherwise LaunchServices refuses the open before any event is sent.
+//!
+//! Timing: `install()` is called in `main()` before `run_native` AND again
+//! in `App::new`. AppKit installs its own `kAEOpenDocuments` handler during
+//! NSApp launch, overwriting a handler registered beforehand; without the
+//! second registration Finder launches the app but AppKit rejects the
+//! document ("cannot open files in the EPUB publication format"). The
+//! handler object is a `OnceLock`, so re-registering is idempotent.
 
 use eframe::egui;
 use objc2::{define_class, msg_send, rc::Retained, sel, AnyThread};
@@ -94,7 +101,8 @@ define_class!(
     }
 );
 
-/// Register the `kAEOpenDocuments` handler. Call once, before `run_native`.
+/// Register the `kAEOpenDocuments` handler. Call before `run_native` and
+/// again after NSApp launch (see module docs); safe to call repeatedly.
 pub fn install() {
     static HANDLER: OnceLock<Retained<OpenDocumentsHandler>> = OnceLock::new();
     let handler = HANDLER.get_or_init(|| unsafe { msg_send![OpenDocumentsHandler::alloc(), init] });

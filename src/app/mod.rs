@@ -328,7 +328,14 @@ impl App {
 
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
         #[cfg(target_os = "macos")]
-        crate::macos_open::set_repaint_ctx(cc.egui_ctx.clone());
+        {
+            // Re-register after NSApp launch: AppKit installs its own
+            // kAEOpenDocuments handler during launch, overwriting the one
+            // registered in main() before run_native, which made Finder
+            // show "cannot open files in the EPUB publication format".
+            crate::macos_open::install();
+            crate::macos_open::set_repaint_ctx(cc.egui_ctx.clone());
+        }
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
             "eink_bitter_regular".into(),
