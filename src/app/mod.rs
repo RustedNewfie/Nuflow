@@ -327,6 +327,8 @@ impl App {
     }
 
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        #[cfg(target_os = "macos")]
+        crate::macos_open::set_repaint_ctx(cc.egui_ctx.clone());
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
             "eink_bitter_regular".into(),
@@ -713,6 +715,16 @@ impl eframe::App for App {
             if !dropped.is_empty() {
                 let report = self.add_with_report(dropped);
                 self.log_add_report(report);
+            }
+            // EPUBs opened via Finder "Open With" arrive as an Apple Event
+            // (macOS only); queue them like dropped files.
+            #[cfg(target_os = "macos")]
+            {
+                let opened = crate::macos_open::take_pending();
+                if !opened.is_empty() {
+                    let report = self.add_with_report(opened);
+                    self.log_add_report(report);
+                }
             }
         }
 
