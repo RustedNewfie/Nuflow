@@ -21,7 +21,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ### Changed
 - Bumped version from `0.10.9` to `0.11.0` (`CFBundleVersion` `37`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.11.0 (660×440).
 
-## [0.10.9] - Unreleased
+## [0.10.9] - 2026-12-27
 
 ### Added
 - Web preview accessibility pass (`5dd8a74`, `e9e6142`): centralized the displayed app version in `.preview/src/lib/version.ts` (`APP_VERSION`), added modal focus management (`.preview/src/lib/useModalFocus.ts`: initial focus, Tab/Shift+Tab trap, focus restore), `aria-current` on primary navigation, `aria-pressed`/`aria-label`/`aria-invalid`/`aria-describedby` on toggles, zoom and dimension inputs, `role="alert"`/`role="progressbar"`/`role="log"` live regions, Escape-to-close for the settings modal, surface-aware `:focus-visible` outlines, localized preview strings for the new labels (44 languages via `scripts/generate-preview-locales.py`), and byte-size formatting mirroring `src/app/console.rs::format_byte_size` (KB below 1,000,000 bytes, MB otherwise).
@@ -37,7 +37,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ### Changed
 - Bumped version from `0.10.8` to `0.10.9` across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.10.9 (660×440).
 
-## [0.10.8] - Unreleased
+## [0.10.8] - 2026-12-26
 
 ### Fixed
 - **CI repair (2026-12-26):** regenerated `Cargo.lock` with `cargo update -w` against current `Cargo.toml` (restoring `--locked` builds; drops the stale wgpu/ravif dependency graph and restores `proptest`), applied `cargo fmt` across `src/` and `tests/` (fixing the failing `cargo fmt --check` step in CI), removed a duplicated `impl Drop for App`, widened `is_css_ident_char` to `pub(crate)` so its `css_cleanup` re-export compiles, dropped a needless `Option::as_deref_mut()` (plus the now-unused `mut`) flagged by Clippy, and corrected the LZW streams in the hand-written animated-GIF test fixture (`process_preserves_animated_gif_unchanged`), whose second frame did not decode and so was flattened instead of preserved.
@@ -81,7 +81,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 - **Expanded test suite (160 → 168 → 176 standalone integration tests + 1 inline unit test = 177 total):** Round 2 added regression tests in `tests/imaging_tests.rs` (12 → 14), `tests/pipeline_validator_tests.rs` (9 → 11), `tests/pipeline_process_tests.rs` (16 → 17), `tests/html_cleanup_tests.rs` (17 → 18), `tests/wave2_tests.rs` (9 → 10), `tests/wave3_tests.rs` (7 → 8, Unicode NFC/NFD/case-folding `collision_key` proptest), and `src/pipeline/validator.rs` (+1 `#[cfg(test)]` unit test). Round 3 (`R3-01`–`R3-25`) added 8 regression tests across `tests/resources_tests.rs` (24 → 25), `tests/pipeline_process_tests.rs` (17 → 18), `tests/pipeline_validator_tests.rs` (11 → 12), `tests/css_cleanup_tests.rs` (16 → 17), `tests/html_cleanup_tests.rs` (18 → 19), `tests/imaging_tests.rs` (14 → 15), `tests/types_tests.rs` (10 → 11), and `tests/app_tests.rs` (28 → 29, plus extended `rustArchive` check to cover `examples/`). Rust build/test/Clippy/audit/fuzz checks remain pending execution on a host with `cargo`/`rustc`.
 - **Cleaner E-Ink preset labels (`src/types.rs`, `.preview/src/lib/showcaseData.ts`):** removed the redundant `"CrossPoint ESP32 · "` prefix from the four compact reader presets (`480 × 800`, `528 × 792`, `552 × 768`, `684 × 1216`).
 
-## [0.10.6] - Unreleased
+## [0.10.6] - 2026-12-24
 
 ### Audit Wave 3
 - **Streaming/spooled pipeline (`NF-01`, `src/pipeline/mod.rs`, `src/imaging.rs`, `src/resources.rs`):** non-text entries larger than 4 MiB (images, fonts, audio/video, unknown binary) are spooled to temp files and streamed copy-through instead of being held in RAM for the whole pipeline; converted outputs above the threshold are spooled back. Archive shape caps are checked from the central directory before decompression (20,000 entries, 1,024-byte entry names, declared entry/total size and compression-ratio pre-checks; actual reads remain bounded as before). Duplicate detection hashes/compares spooled entries in chunks, and the unused-image basename check no longer concatenates all text entries into one string. Text entries and in-flight image decodes remain in RAM by design.
