@@ -327,6 +327,8 @@ impl App {
     }
 
     fn new(cc: &eframe::CreationContext<'_>) -> Self {
+        #[cfg(target_os = "macos")]
+        crate::macos_open::set_repaint_ctx(cc.egui_ctx.clone());
         let mut fonts = egui::FontDefinitions::default();
         fonts.font_data.insert(
             "eink_bitter_regular".into(),
@@ -421,6 +423,27 @@ impl App {
 
     pub fn add(&mut self, paths: Vec<PathBuf>) {
         let _ = self.add_with_report(paths);
+    }
+
+    /// Queue EPUB paths passed on the command line (Windows "Open With"
+    /// launches `nuflow-epub-optimizer.exe "%1"`). Called once at startup.
+    pub fn queue_argv_files(&mut self) {
+        let paths: Vec<PathBuf> = std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|path| {
+                !path.to_string_lossy().starts_with('-')
+                    && path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+            })
+            .collect();
+        if !paths.is_empty() {
+            let report = self.add_with_report(paths);
+            self.log_add_report(report);
+        }
     }
 
     pub fn add_with_report(&mut self, paths: Vec<PathBuf>) -> AddReport {
@@ -713,6 +736,16 @@ impl eframe::App for App {
             if !dropped.is_empty() {
                 let report = self.add_with_report(dropped);
                 self.log_add_report(report);
+            }
+            // EPUBs opened via Finder "Open With" arrive as an Apple Event
+            // (macOS only); queue them like dropped files.
+            #[cfg(target_os = "macos")]
+            {
+                let opened = crate::macos_open::take_pending();
+                if !opened.is_empty() {
+                    let report = self.add_with_report(opened);
+                    self.log_add_report(report);
+                }
             }
         }
 
@@ -1085,6 +1118,10 @@ pub fn run() -> eframe::Result<()> {
     eframe::run_native(
         "Nuflow - EPUB Optimizer",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+        Box::new(|cc| {
+            let mut app = App::new(cc);
+            app.queue_argv_files();
+            Ok(Box::new(app))
+        }),
     )
 }

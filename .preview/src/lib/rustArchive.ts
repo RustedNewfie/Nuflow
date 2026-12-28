@@ -14,6 +14,7 @@ import appWorkerRsRaw from '../../../src/app/worker.rs?raw';
 import typesRsRaw from '../../../src/types.rs?raw';
 import errorsRsRaw from '../../../src/errors.rs?raw';
 import menuRsRaw from '../../../src/menu.rs?raw';
+import macosOpenRsRaw from '../../../src/macos_open.rs?raw';
 import imagingRsRaw from '../../../src/imaging.rs?raw';
 import htmlCleanupRsRaw from '../../../src/html_cleanup.rs?raw';
 import cssCleanupRsRaw from '../../../src/css_cleanup.rs?raw';
@@ -248,6 +249,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Rust Modules',
     content: menuRsRaw,
     summary: 'Localized macOS native application menu (About/Settings/Hide/Quit Nuflow - EPUB Optimizer, Edit, Window).',
+  },
+  {
+    path: 'src/macos_open.rs',
+    group: 'Rust Modules',
+    content: macosOpenRsRaw,
+    summary: 'macOS Finder "Open With" handler: kAEOpenDocuments Apple Event queues EPUB paths into the batch queue.',
   },
   {
     path: 'src/imaging.rs',

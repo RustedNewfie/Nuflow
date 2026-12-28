@@ -4,6 +4,8 @@ pub mod errors;
 pub(crate) mod html_cleanup;
 pub mod i18n;
 pub(crate) mod imaging;
+#[cfg(target_os = "macos")]
+pub mod macos_open;
 pub(crate) mod menu;
 pub mod pipeline;
 pub(crate) mod resources;
