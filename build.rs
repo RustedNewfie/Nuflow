@@ -33,17 +33,50 @@ fn embed_windows_resources() -> Result<(), String> {
     let major = env::var("CARGO_PKG_VERSION_MAJOR").unwrap_or_else(|_| "0".into());
     let minor = env::var("CARGO_PKG_VERSION_MINOR").unwrap_or_else(|_| "0".into());
     let patch = env::var("CARGO_PKG_VERSION_PATCH").unwrap_or_else(|_| "0".into());
+    let pre = env::var("CARGO_PKG_VERSION_PRE").unwrap_or_default();
+    let build_num: u32 = pre
+        .split('.')
+        .filter_map(|s| s.parse::<u32>().ok())
+        .next()
+        .unwrap_or(0);
     let icon_rc = icon_path
+        .to_string_lossy()
+        .replace('\\', "/")
+        .replace('"', "\"\"");
+
+    let manifest_content = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
+    <assemblyIdentity version="1.0.0.0" processorArchitecture="*" name="RustedNewfie.Nuflow" type="win32"/>
+    <description>Nuflow - EPUB Optimizer</description>
+    <dependency>
+        <dependentAssembly>
+            <assemblyIdentity type="win32" name="Microsoft.Windows.Common-Controls" version="6.0.0.0" processorArchitecture="*" publicKeyToken="6595b64144ccf1df" language="*"/>
+        </dependentAssembly>
+    </dependency>
+    <application xmlns="urn:schemas-microsoft-com:asm.v3">
+        <windowsSettings>
+            <dpiAware xmlns="http://schemas.microsoft.com/SMI/2005/WindowsSettings">true/pm</dpiAware>
+            <dpiAwareness xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">PerMonitorV2, PerMonitor</dpiAwareness>
+            <longPathAware xmlns="http://schemas.microsoft.com/SMI/2016/WindowsSettings">true</longPathAware>
+            <activeCodePage xmlns="http://schemas.microsoft.com/SMI/2019/WindowsSettings">UTF-8</activeCodePage>
+        </windowsSettings>
+    </application>
+</assembly>
+"#;
+    let manifest_path = out_dir.join("nuflow.exe.manifest");
+    fs::write(&manifest_path, manifest_content).map_err(|e| format!("write manifest: {e}"))?;
+    let manifest_rc = manifest_path
         .to_string_lossy()
         .replace('\\', "/")
         .replace('"', "\"\"");
 
     let rc_content = format!(
         r#"1 ICON "{icon_rc}"
+1 24 "{manifest_rc}"
 
 1 VERSIONINFO
-FILEVERSION {major},{minor},{patch},0
-PRODUCTVERSION {major},{minor},{patch},0
+FILEVERSION {major},{minor},{patch},{build_num}
+PRODUCTVERSION {major},{minor},{patch},{build_num}
 FILEFLAGSMASK 0x3fL
 FILEFLAGS 0x0L
 FILEOS 0x40004L
@@ -56,7 +89,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "RustedNewfie\0"
             VALUE "FileDescription", "Nuflow - EPUB Optimizer\0"
-            VALUE "FileVersion", "{major}.{minor}.{patch}.0\0"
+            VALUE "FileVersion", "{major}.{minor}.{patch}.{build_num}\0"
             VALUE "InternalName", "nuflow-epub-optimizer\0"
             VALUE "LegalCopyright", "MIT License - RustedNewfie\0"
             VALUE "OriginalFilename", "nuflow-epub-optimizer.exe\0"

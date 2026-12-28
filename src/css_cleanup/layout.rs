@@ -32,8 +32,23 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
             continue;
         }
         let rest = &opf[i..];
-        if crate::html_cleanup::starts_with_tag_ci(rest, "meta") {
-            if let Some(open_end) = crate::html_cleanup::find_tag_end(opf, i + 5) {
+        let mut is_meta = crate::html_cleanup::starts_with_tag_ci(rest, "meta");
+        let mut tag_name_len = 4usize;
+        if !is_meta {
+            if let Some(colon) = rest.find(':') {
+                if colon < 20
+                    && rest
+                        .get(1..colon)
+                        .is_some_and(|ns| ns.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
+                    && crate::html_cleanup::starts_with_tag_ci(&rest[colon..], "meta")
+                {
+                    is_meta = true;
+                    tag_name_len = colon + 4;
+                }
+            }
+        }
+        if is_meta {
+            if let Some(open_end) = crate::html_cleanup::find_tag_end(opf, i + 1 + tag_name_len) {
                 let open_tag = &opf[i..=open_end];
                 let mut is_rendition_layout = false;
                 for_each_tag_attr_raw(open_tag, |name, val| {
@@ -48,22 +63,36 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
                     if let Some(close_rel) = opf[inner_start..].find('<') {
                         let inner_end = inner_start + close_rel;
                         let inner = &opf[inner_start..inner_end];
-                        let tail = &opf[inner_end..];
-                        if inner.trim().eq_ignore_ascii_case("pre-paginated")
-                            && tail.len() >= 7
-                            && tail.as_bytes()[..7].eq_ignore_ascii_case(b"</meta>")
-                        {
-                            out.push_str(&opf[last..inner_start]);
-                            out.push_str("reflowable");
-                            last = inner_end;
-                            i = inner_end + 7;
-                            count += 1;
-                            continue;
+                        if inner.trim().eq_ignore_ascii_case("pre-paginated") {
+                            if let Some(end_tag_end) =
+                                crate::html_cleanup::find_tag_end(opf, inner_end + 1)
+                            {
+                                let close_tag = &opf[inner_end..=end_tag_end];
+                                let close_trimmed = close_tag
+                                    .trim_start_matches("</")
+                                    .trim_end_matches('>')
+                                    .trim();
+                                if close_trimmed.eq_ignore_ascii_case("meta")
+                                    || close_trimmed
+                                        .split(':')
+                                        .last()
+                                        .is_some_and(|s| s.eq_ignore_ascii_case("meta"))
+                                {
+                                    out.push_str(&opf[last..inner_start]);
+                                    out.push_str("reflowable");
+                                    last = inner_end;
+                                    i = end_tag_end + 1;
+                                    count += 1;
+                                    continue;
+                                }
+                            }
                         }
                     }
                 }
                 i = open_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;
@@ -225,10 +254,12 @@ fn clean_declaration_block(block: &str) -> (String, usize) {
                 return None;
             }
             let (prop, val) = trimmed.split_once(':')?;
+            let clean_prop = strip_css_comments(prop).trim().to_ascii_lowercase();
+            let clean_val = strip_css_comments(val).trim().to_ascii_lowercase();
             Some((
                 trimmed,
-                prop.trim().to_ascii_lowercase(),
-                val.trim().to_ascii_lowercase(),
+                clean_prop,
+                clean_val,
             ))
         })
         .collect();
@@ -344,6 +375,10 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
             b')' => paren = paren.saturating_sub(1),
             b'[' => bracket += 1,
             b']' => bracket = bracket.saturating_sub(1),
+            b';' if paren == 0 && bracket == 0 => {
+                out.push_str(&css[seg_start..=i]);
+                seg_start = i + 1;
+            }
             b'{' if paren == 0 && bracket == 0 => {
                 let selector = &css[seg_start..i];
                 if let Some(end_brace) = find_matching_brace(css, i) {

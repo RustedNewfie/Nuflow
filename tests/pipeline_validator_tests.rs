@@ -810,3 +810,44 @@ fn validate_round7_rejects_root_relative_uris_missing_media_type_and_ignores_scr
     );
     assert!(validate(&script_with_style, OutputFormat::Png).is_ok());
 }
+
+#[test]
+fn validate_accepts_legacy_a_name_anchor_fragment_links() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("name_anchor.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><a href="#sec1">Go to Sec 1</a><p><a name="sec1"/>Section 1 Content</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&epub, OutputFormat::Webp).is_ok());
+}
+
+#[test]
+fn validate_accepts_dtbook_spine_media_type() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("dtbook.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="dt" href="book.xml" media-type="application/x-dtbook+xml"/></manifest><spine><itemref idref="dt"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/book.xml",
+                br#"<dtbook version="2005-3"><head/><book><frontmatter/><bodymatter><level1><p>Content</p></level1></bodymatter></book></dtbook>"#,
+            ),
+        ],
+    );
+    assert!(validate(&epub, OutputFormat::Webp).is_ok());
+}
+

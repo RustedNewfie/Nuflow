@@ -242,7 +242,26 @@ extern "C" fn delegate_open_file(
 }
 
 fn inject_delegate_open_methods() {
-    let Some(class) = AnyClass::get(c"WinitApplicationDelegate") else {
+    let class = AnyClass::get(c"WinitApplicationDelegate").or_else(|| {
+        let app_cls = AnyClass::get(c"NSApplication")?;
+        unsafe {
+            let app: *const AnyObject = msg_send![app_cls, sharedApplication];
+            if app.is_null() {
+                return None;
+            }
+            let del: *const AnyObject = msg_send![app, delegate];
+            if del.is_null() {
+                return None;
+            }
+            let del_cls: *const AnyClass = msg_send![del, class];
+            if del_cls.is_null() {
+                None
+            } else {
+                Some(&*del_cls)
+            }
+        }
+    });
+    let Some(class) = class else {
         return;
     };
     // SAFETY: signatures match NSApplicationDelegate's optional

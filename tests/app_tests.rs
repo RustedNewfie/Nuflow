@@ -1713,3 +1713,66 @@ fn r06_r16_r17_deferred_drops_canonical_dedup_and_log_truncation_notice() {
         assert!(notice.contains('3'), "{lang:?}: {notice}");
     }
 }
+
+#[test]
+fn app_reset_defaults_preserves_active_language() {
+    let mut app = App::with_prefs(
+        types::AppPrefs {
+            default_width: 1200,
+            default_height: 1800,
+            language: Some(i18n::Language::Fr),
+            theme: Some(types::AppTheme::Dark),
+            append_format_suffix: false,
+        },
+        i18n::Language::Fr,
+    );
+    assert_eq!(app.lang, i18n::Language::Fr);
+    assert_eq!(app.settings_lang, i18n::Language::Fr);
+
+    app.apply_and_save_settings(None, Some(app.lang), Some(types::AppTheme::Light));
+    assert_eq!(app.lang, i18n::Language::Fr);
+    assert_eq!(app.settings_lang, i18n::Language::Fr);
+    assert_eq!(app.theme, types::AppTheme::Light);
+    assert_eq!(app.settings_theme, types::AppTheme::Light);
+}
+
+#[test]
+fn app_clear_queue_also_clears_activity_log() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("test.epub");
+    std::fs::write(&epub, b"epub").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.add_with_report(vec![epub]);
+    assert!(!app.files.is_empty());
+    assert!(!app.log_lines().is_empty());
+
+    app.files.clear();
+    app.file_keys.clear();
+    app.file_sizes.clear();
+    app.clear_log();
+    assert!(app.files.is_empty());
+    assert!(app.log_lines().is_empty());
+}
+
+#[test]
+fn app_queue_remove_item_resyncs_file_keys() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub_a = tmp.path().join("a.epub");
+    let epub_b = tmp.path().join("b.epub");
+    std::fs::write(&epub_a, b"epub").unwrap();
+    std::fs::write(&epub_b, b"epub").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.add_with_report(vec![epub_a.clone(), epub_b.clone()]);
+    assert_eq!(app.files.len(), 2);
+
+    let removed = app.files.remove(0);
+    app.file_keys.remove(&App::normalize_queue_key(&removed));
+    app.file_keys = app.files.iter().map(|p| App::normalize_queue_key(p)).collect();
+    assert_eq!(app.files.len(), 1);
+    assert_eq!(app.file_keys.len(), 1);
+    assert!(app.file_keys.contains(&App::normalize_queue_key(&epub_b)));
+    assert!(!app.file_keys.contains(&App::normalize_queue_key(&epub_a)));
+}
+

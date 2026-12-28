@@ -75,6 +75,8 @@ pub fn clean_img_alt(source: &str, strip_all: bool) -> (String, usize) {
                 }
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
 
@@ -777,9 +779,29 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                         protected_stack.push(b'c');
                     }
                 }
+                if starts_with_tag_ci(tag, "section")
+                    || starts_with_tag_ci(tag, "article")
+                    || starts_with_tag_ci(tag, "body")
+                    || starts_with_closing_tag_ci(tag, "body")
+                    || starts_with_closing_tag_ci(tag, "html")
+                {
+                    protected_stack.clear();
+                } else if starts_with_tag_ci(tag, "p")
+                    || starts_with_tag_ci(tag, "div")
+                    || starts_with_tag_ci(tag, "h1")
+                    || starts_with_tag_ci(tag, "h2")
+                    || starts_with_tag_ci(tag, "h3")
+                    || starts_with_tag_ci(tag, "h4")
+                    || starts_with_tag_ci(tag, "h5")
+                    || starts_with_tag_ci(tag, "h6")
+                {
+                    protected_stack.retain(|&k| k != b'c');
+                }
                 i = tag_end + 1;
                 text_start = i;
                 continue;
+            } else {
+                break;
             }
         }
 

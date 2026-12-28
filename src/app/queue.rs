@@ -66,25 +66,24 @@ impl App {
                     } else {
                         tr.btn_clear_all
                     };
-                    if ui
-                        .add_enabled(
-                            clear_enabled,
-                            secondary_icon_button(
-                                self.icons.as_ref().map(|i| &i.clear),
-                                clear_label,
-                                ui,
-                                clear_enabled,
-                            ),
-                        )
+                    let clear_btn = secondary_icon_button(
+                        self.icons.as_ref().map(|i| &i.clear),
+                        clear_label,
+                        ui,
+                        clear_enabled,
+                    );
+                    let clear_resp = ui
+                        .add_enabled(clear_enabled, clear_btn)
                         .on_hover_text(tr.tooltip_clear_all)
-                        .on_disabled_hover_text(tr.tooltip_clear_all)
-                        .clicked()
-                    {
+                        .on_disabled_hover_text(tr.tooltip_clear_all);
+                    if clear_resp.clicked() {
                         if self.confirm_clear_queue {
                             clear_clicked = true;
                         } else {
                             self.confirm_clear_queue = true;
                         }
+                    } else if self.confirm_clear_queue && ctx.input(|i| i.pointer.any_click()) {
+                        self.confirm_clear_queue = false;
                     }
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.add(egui::Label::new(
@@ -192,12 +191,14 @@ impl App {
             self.files.clear();
             self.file_keys.clear();
             self.file_sizes.clear();
+            self.clear_log();
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;
             self.show_collision_details = false;
         } else if let Some(idx) = remove_idx {
             let removed = self.files.remove(idx);
             self.file_keys.remove(&Self::normalize_queue_key(&removed));
+            self.file_keys = self.files.iter().map(|p| Self::normalize_queue_key(p)).collect();
             self.file_sizes.remove(&removed);
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;

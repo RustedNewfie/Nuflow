@@ -29,7 +29,7 @@ impl App {
                     });
                     ui.add_space(6.0);
 
-                    ui.horizontal(|ui| {
+                    ui.horizontal_wrapped(|ui| {
                         ui.label(egui::RichText::new(tr.label_output_format).size(12.0));
                         format_toggle_button(
                             ui,

@@ -422,14 +422,12 @@ fn validate_xml_stream(
                     if is_html_void_tag(&local) && stack.last().is_some_and(|top| top != &end_low) {
                         continue;
                     }
-                    let expected = stack
-                        .pop()
-                        .ok_or_else(|| anyhow::anyhow!("Unexpected closing tag in {name}"))?;
-                    if expected != end_low {
+                    if let Some(pos) = stack.iter().rposition(|tag| tag == &end_low) {
+                        stack.truncate(pos);
+                    } else {
                         bail!(
-                            "Mismatched closing tag </{}> in {name} (expected </{}>)",
-                            String::from_utf8_lossy(&end_low),
-                            String::from_utf8_lossy(&expected)
+                            "Unexpected closing tag </{}> in {name}",
+                            String::from_utf8_lossy(&end_low)
                         );
                     }
                 }
@@ -448,8 +446,23 @@ fn validate_xml_stream(
         }
     }
 
-    if !saw_root || !stack.is_empty() {
-        bail!("Unclosed XML/XHTML tags or empty document in {name}");
+    if strict_xml {
+        if !saw_root || !stack.is_empty() {
+            bail!("Unclosed XML/XHTML tags or empty document in {name}");
+        }
+    } else {
+        if !saw_root {
+            bail!("Empty HTML document in {name}");
+        }
+        let allowed_unclosed = |tag: &[u8]| {
+            matches!(
+                tag,
+                b"p" | b"li" | b"tr" | b"td" | b"th" | b"dt" | b"dd" | b"html" | b"body" | b"head"
+            )
+        };
+        if !stack.iter().all(|tag| allowed_unclosed(tag)) {
+            bail!("Unclosed HTML tags in {name}");
+        }
     }
     Ok(())
 }
@@ -464,6 +477,7 @@ fn validate_xml_and_collect_refs_and_ids(
     let strict_xml = kind.strict_xml();
     validate_xml_stream(name, text, kind, refs, |ev| {
         if let XmlTagEvent::Start(e) | XmlTagEvent::Empty(e) = ev {
+            let is_a_tag = e.local_name().as_ref().as_bytes().eq_ignore_ascii_case(b"a");
             for attr_res in e.attributes() {
                 let attr =
                     attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;
@@ -473,7 +487,8 @@ fn validate_xml_and_collect_refs_and_ids(
                 } else {
                     key_raw.eq_ignore_ascii_case(b"id") || key_raw.eq_ignore_ascii_case(b"xml:id")
                 };
-                if is_id {
+                let is_name_anchor = is_a_tag && key_raw.eq_ignore_ascii_case(b"name");
+                if is_id || is_name_anchor {
                     let val = attr
                         .normalized_value(XmlVersion::Implicit1_0)
                         .with_context(|| format!("Invalid XML attribute value in {name}"))?;
@@ -780,7 +795,10 @@ impl<'a> OpfValidationState<'a> {
             if let Some(media) = self.manifest_media.get(idref) {
                 if !matches!(
                     media.as_str(),
-                    "application/xhtml+xml" | "image/svg+xml" | "text/html"
+                    "application/xhtml+xml"
+                        | "image/svg+xml"
+                        | "text/html"
+                        | "application/x-dtbook+xml"
                 ) {
                     bail!(
                         "OPF <spine> item '{idref}' has non-content media-type '{media}' in {}",

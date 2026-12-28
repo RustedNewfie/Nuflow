@@ -149,6 +149,8 @@ fn markup_has_script_tag(markup: &str) -> bool {
             if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1) {
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;
@@ -516,6 +518,8 @@ fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mu
                 });
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;

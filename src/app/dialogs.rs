@@ -299,6 +299,8 @@ impl App {
                                             .inner;
                                         if clicked && self.settings_lang != candidate {
                                             self.settings_lang = candidate;
+                                            self.lang = candidate;
+                                            refresh_menu = true;
                                             self.settings_status = None;
                                             self.confirm_reset_defaults = false;
                                         }
@@ -318,15 +320,22 @@ impl App {
                         ui.label(self.lang.appearance_desc());
                         ui.add_space(4.0);
 
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             for candidate in types::AppTheme::ALL {
                                 let selected = self.settings_theme == candidate;
-                                if ui
-                                    .selectable_label(selected, candidate.label(self.lang))
-                                    .clicked()
-                                    && self.settings_theme != candidate
-                                {
+                                let mut resp = ui
+                                    .selectable_label(selected, candidate.label(self.lang));
+                                resp.widget_info(|| {
+                                    egui::WidgetInfo::selected(
+                                        egui::WidgetType::RadioButton,
+                                        ui.is_enabled(),
+                                        selected,
+                                        candidate.label(self.lang),
+                                    )
+                                });
+                                if resp.clicked() && self.settings_theme != candidate {
                                     self.settings_theme = candidate;
+                                    ctx.set_visuals(eink_visuals(candidate));
                                     self.settings_status = None;
                                     self.confirm_reset_defaults = false;
                                 }
@@ -442,7 +451,11 @@ impl App {
                             let prev_user_defined = self.settings_user_defined;
                             let prev_append_suffix =
                                 std::mem::replace(&mut self.settings_append_format_suffix, true);
-                            self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
+                            self.apply_and_save_settings(
+                                None,
+                                Some(self.lang),
+                                Some(types::AppTheme::Light),
+                            );
                             if matches!(&self.settings_status, Some((true, _))) {
                                 if self.theme != prev_theme {
                                     ctx.set_visuals(eink_visuals(self.theme));
@@ -473,6 +486,14 @@ impl App {
 
         if !(open && !close_clicked) {
             self.confirm_reset_defaults = false;
+            if self.settings_theme != self.theme {
+                ctx.set_visuals(eink_visuals(self.theme));
+                self.settings_theme = self.theme;
+            }
+            if self.settings_lang != self.lang {
+                self.settings_lang = self.lang;
+                self.refresh_native_menu(ctx);
+            }
         }
         self.show_settings = open && !close_clicked;
     }

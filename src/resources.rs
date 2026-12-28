@@ -174,7 +174,7 @@ fn strip_comments(text: &str) -> String {
 
 fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut ranges = Vec::new();
-    if !text.contains("<!--") && !text.contains("<![CDATA[") {
+    if !text.contains("<!--") && !text.contains("<![CDATA[") && !text.contains("<?") {
         return ranges;
     }
     let bytes = text.as_bytes();
@@ -182,7 +182,7 @@ fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
     let mut i = 0usize;
     while i < len {
         if bytes[i] == b'<' {
-            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
+            if let Some(next) = crate::css_cleanup::skip_markup_ignored_or_pi(text, i) {
                 ranges.push((i, next));
                 i = next;
                 continue;
@@ -191,6 +191,141 @@ fn comment_ranges(text: &str) -> Vec<(usize, usize)> {
         i += 1;
     }
     ranges
+}
+
+fn find_opf_tag_close(
+    text: &str,
+    start_after_open: usize,
+    comments: &[(usize, usize)],
+    target_local: &[u8],
+) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let mut pos = start_after_open;
+    let mut depth = 1usize;
+    while let Some(rel) = text[pos..].find('<') {
+        let lt = pos + rel;
+        let idx = comments.partition_point(|&(_, e)| e <= lt);
+        if let Some(&(c_start, c_end)) = comments.get(idx) {
+            if lt >= c_start && lt < c_end {
+                pos = c_end;
+                continue;
+            }
+        }
+        if bytes.get(lt + 1) == Some(&b'/') {
+            let mut after_slash = lt + 2;
+            let mut scan = after_slash;
+            while scan < bytes.len()
+                && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+            {
+                scan += 1;
+            }
+            if bytes.get(scan) == Some(&b':') && scan > after_slash {
+                after_slash = scan + 1;
+            }
+            if let Some(tag_head) = bytes[after_slash..].get(..target_local.len()) {
+                let after_tag = after_slash + target_local.len();
+                let boundary_ok = bytes
+                    .get(after_tag)
+                    .is_some_and(|b| b.is_ascii_whitespace() || *b == b'>');
+                if tag_head.eq_ignore_ascii_case(target_local) && boundary_ok {
+                    if let Some(tag_end) = find_xml_tag_end(text, after_tag) {
+                        depth -= 1;
+                        if depth == 0 {
+                            return Some(tag_end);
+                        }
+                        pos = tag_end;
+                        continue;
+                    }
+                }
+            }
+        } else if bytes.get(lt + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            let mut after_lt = lt + 1;
+            let mut scan = after_lt;
+            while scan < bytes.len()
+                && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+            {
+                scan += 1;
+            }
+            if bytes.get(scan) == Some(&b':') && scan > after_lt {
+                after_lt = scan + 1;
+            }
+            if let Some(tag_head) = bytes[after_lt..].get(..target_local.len()) {
+                let after_tag = after_lt + target_local.len();
+                let boundary_ok = bytes
+                    .get(after_tag)
+                    .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>');
+                if tag_head.eq_ignore_ascii_case(target_local) && boundary_ok {
+                    if let Some(tag_end) = find_xml_tag_end(text, after_tag) {
+                        if !text[lt..tag_end].trim_end().ends_with("/>") {
+                            depth += 1;
+                        }
+                        pos = tag_end;
+                        continue;
+                    }
+                }
+            }
+        }
+        pos = lt + 1;
+    }
+    None
+}
+
+fn find_opf_tag_spans(
+    text: &str,
+    comments: &[(usize, usize)],
+    target_local: &[u8],
+) -> Vec<(usize, usize)> {
+    let bytes = text.as_bytes();
+    let mut spans = Vec::new();
+    let mut pos = 0usize;
+    while let Some(rel) = text[pos..].find('<') {
+        let start = pos + rel;
+        let idx = comments.partition_point(|&(_, e)| e <= start);
+        if let Some(&(c_start, c_end)) = comments.get(idx) {
+            if start >= c_start && start < c_end {
+                pos = c_end;
+                continue;
+            }
+        }
+        let mut after_lt = start + 1;
+        let mut scan = after_lt;
+        while scan < bytes.len()
+            && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+        {
+            scan += 1;
+        }
+        if bytes.get(scan) == Some(&b':') && scan > after_lt {
+            after_lt = scan + 1;
+        }
+        let Some(tag_head) = bytes[after_lt..].get(..target_local.len()) else {
+            pos = start + 1;
+            continue;
+        };
+        let after_tag = after_lt + target_local.len();
+        let boundary_ok = bytes
+            .get(after_tag)
+            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>');
+        if tag_head.eq_ignore_ascii_case(target_local) && boundary_ok {
+            if let Some(open_end) = find_xml_tag_end(text, after_tag) {
+                let is_self_closing = text[start..open_end].trim_end().ends_with("/>");
+                let end = if is_self_closing {
+                    open_end
+                } else {
+                    find_opf_tag_close(text, open_end, comments, target_local).unwrap_or(open_end)
+                };
+                spans.push((start, end));
+                pos = end;
+                continue;
+            }
+            break;
+        }
+        pos = start + 1;
+    }
+    spans
+}
+
+fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
+    find_opf_tag_spans(text, comments, b"item")
 }
 
 fn opf_attr_value(attr: &Attribute<'_>) -> Option<String> {
@@ -303,7 +438,12 @@ fn id_attr_regex() -> &'static Regex {
 }
 
 fn upsert_tag_attr(item: &str, attr_name: &str, attr_literal: &str) -> String {
-    let bytes = item.as_bytes();
+    let (open_tag, suffix) = match find_xml_tag_end(item, 1) {
+        Some(end) if end < item.len() => (&item[..end], &item[end..]),
+        _ => (item, ""),
+    };
+
+    let bytes = open_tag.as_bytes();
     let len = bytes.len();
     let mut i = 1usize;
     while i < len && !bytes[i].is_ascii_whitespace() && bytes[i] != b'>' && bytes[i] != b'/' {
@@ -322,7 +462,7 @@ fn upsert_tag_attr(item: &str, attr_name: &str, attr_literal: &str) -> String {
             i += 1;
         }
         let name_end = i;
-        let is_target = item[name_start..name_end].eq_ignore_ascii_case(attr_name);
+        let is_target = open_tag[name_start..name_end].eq_ignore_ascii_case(attr_name);
         while i < len && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
@@ -343,7 +483,7 @@ fn upsert_tag_attr(item: &str, attr_name: &str, attr_literal: &str) -> String {
                 p += 1;
             }
             if p >= len {
-                break;
+                return item.to_owned();
             }
             p + 1
         } else {
@@ -354,18 +494,20 @@ fn upsert_tag_attr(item: &str, attr_name: &str, attr_literal: &str) -> String {
             p
         };
         if is_target {
-            let mut out = String::with_capacity(len + attr_literal.len());
-            out.push_str(&item[..name_start]);
+            let mut out = String::with_capacity(len + attr_literal.len() + suffix.len());
+            out.push_str(&open_tag[..name_start]);
             out.push_str(attr_literal);
-            out.push_str(&item[after_val..]);
+            out.push_str(&open_tag[after_val..]);
+            out.push_str(suffix);
             return out;
         }
         i = after_val;
     }
-    if let Some(prefix) = item.strip_suffix("/>") {
-        format!("{prefix} {attr_literal}/>")
-    } else if let Some(prefix) = item.strip_suffix('>') {
-        format!("{prefix} {attr_literal}>")
+    let trimmed_open = open_tag.trim_end();
+    if let Some(prefix) = trimmed_open.strip_suffix("/>") {
+        format!("{} {attr_literal}/>{suffix}", prefix.trim_end())
+    } else if let Some(prefix) = trimmed_open.strip_suffix('>') {
+        format!("{} {attr_literal}>{suffix}", prefix.trim_end())
     } else {
         item.to_owned()
     }
@@ -632,12 +774,16 @@ fn rewrite_markup(
                 }
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         if matches!(bytes.get(i + 1), Some(b'/') | Some(b'!')) {
             if let Some(tag_end) = find_xml_tag_end(text, i + 2) {
                 i = tag_end;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;
@@ -773,12 +919,16 @@ fn collect_refs(base: &str, text: &str) -> HashSet<String> {
                 collect_refs_in_tag(base, &text[i..=tag_end], treat_style_as_css, &mut found);
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         if matches!(bytes.get(i + 1), Some(b'/') | Some(b'!')) {
             if let Some(tag_end) = find_xml_tag_end(text, i + 2) {
                 i = tag_end;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;
@@ -1231,57 +1381,7 @@ fn find_xml_tag_end(text: &str, start: usize) -> Option<usize> {
     None
 }
 
-fn find_opf_tag_spans(
-    text: &str,
-    comments: &[(usize, usize)],
-    target_local: &[u8],
-) -> Vec<(usize, usize)> {
-    let bytes = text.as_bytes();
-    let mut spans = Vec::new();
-    let mut pos = 0usize;
-    while let Some(rel) = text[pos..].find('<') {
-        let start = pos + rel;
-        let idx = comments.partition_point(|&(_, e)| e <= start);
-        if let Some(&(c_start, c_end)) = comments.get(idx) {
-            if start >= c_start && start < c_end {
-                pos = c_end;
-                continue;
-            }
-        }
-        let mut after_lt = start + 1;
-        let mut scan = after_lt;
-        while scan < bytes.len()
-            && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
-        {
-            scan += 1;
-        }
-        if bytes.get(scan) == Some(&b':') && scan > after_lt {
-            after_lt = scan + 1;
-        }
-        let Some(tag_head) = bytes[after_lt..].get(..target_local.len()) else {
-            pos = start + 1;
-            continue;
-        };
-        let after_tag = after_lt + target_local.len();
-        let boundary_ok = bytes
-            .get(after_tag)
-            .is_some_and(|b| b.is_ascii_whitespace() || *b == b'/' || *b == b'>');
-        if tag_head.eq_ignore_ascii_case(target_local) && boundary_ok {
-            if let Some(end) = find_xml_tag_end(text, after_tag) {
-                spans.push((start, end));
-                pos = end;
-                continue;
-            }
-            break;
-        }
-        pos = start + 1;
-    }
-    spans
-}
 
-fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    find_opf_tag_spans(text, comments, b"item")
-}
 
 /// Remove `<item>` manifest entries from all `.opf` files whose resolved `href` is in `removed_paths`.
 pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) -> Result<()> {

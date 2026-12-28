@@ -422,3 +422,29 @@ fn html_cleanup_decodes_alt_entities_handles_backslash_newline_and_space_collaps
     assert_eq!(counts.get("U+200B zero-width space"), Some(&1));
     assert_eq!(counts.get("Repeated spaces/tabs"), Some(&1));
 }
+
+#[test]
+fn html_cleanup_unclosed_pre_or_code_does_not_swallow_subsequent_blocks() {
+    let settings = Settings {
+        repair: false,
+        clean: true,
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
+        ..Default::default()
+    };
+    let input = "<p><code>raw code</p><p>Chapter 2: a \u{200B} b</p>";
+    let (out, counts) = transform_html(input, settings);
+    assert!(out.contains("a b"), "{out}");
+    assert_eq!(counts.get("U+200B zero-width space"), Some(&1));
+}
+
+#[test]
+fn html_cleanup_clean_img_alt_breaks_on_unclosed_tag_without_dos() {
+    let mut input = String::from(r#"<img src="test.jpg" alt="test.jpg"/> <img src="unclosed"#);
+    for _ in 0..100 {
+        input.push('<');
+    }
+    let (out, removed) = clean_img_alt(&input, true);
+    assert_eq!(removed, 1);
+    assert!(!out.contains(r#"alt="test.jpg""#));
+}
+

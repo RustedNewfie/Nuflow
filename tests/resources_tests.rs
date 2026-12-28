@@ -1078,3 +1078,60 @@ fn resources_skip_script_bodies_text_nodes_and_rename_colliding_ids_in_place() {
         "{opf}"
     );
 }
+
+#[test]
+fn resources_remove_opf_items_handles_non_self_closing_items_and_trailing_spans() {
+    let mut entries = vec![
+        (
+            "OEBPS/content.opf".into(),
+            br#"<package><manifest>
+  <item id="i1" href="images/del.jpg" media-type="image/jpeg">
+    <!-- optional fallback or bindings -->
+  </item>
+  <item id="i2" href="images/keep.jpg" media-type="image/jpeg"/>
+</manifest></package>"#.to_vec(),
+            false,
+        ),
+    ];
+    let mut removed = HashSet::new();
+    removed.insert("OEBPS/images/del.jpg".to_string());
+    remove_opf_items(&mut entries, &removed).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(!opf.contains("images/del.jpg"), "{opf}");
+    assert!(!opf.contains("</item>"), "{opf}");
+    assert!(opf.contains("images/keep.jpg"), "{opf}");
+}
+
+#[test]
+fn resources_reconcile_manifest_non_self_closing_item_upsert_leaves_body_intact() {
+    let mut entries = vec![
+        (
+            "OEBPS/content.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>I</dc:identifier><dc:language>en</dc:language></metadata><manifest>
+  <item id="cover_img" href="images/cover.webp" media-type="image/jpeg">
+    <meta name="test" content="val"/>
+  </item>
+</manifest></package>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/images/cover.webp".into(), vec![1, 2, 3], false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(opf.contains(r#"media-type="image/webp""#), "{opf}");
+    assert!(opf.contains(r#"<meta name="test" content="val"/>"#), "{opf}");
+    assert!(opf.contains(r#"</item>"#), "{opf}");
+    assert!(!opf.contains("</item media-type="), "{opf}");
+}
+
+#[test]
+fn resources_rewrite_markup_breaks_on_unclosed_tag_without_dos() {
+    let map = HashMap::from([("OEBPS/a.jpg".into(), "OEBPS/a.webp".into())]);
+    let mut text = String::from(r#"<p>Hello <img src="a.jpg"/> <div id="unclosed"#);
+    for _ in 0..100 {
+        text.push('<');
+    }
+    let res = rewrite("OEBPS/ch1.xhtml", &text, &map);
+    assert!(res.contains("a.webp"), "{res}");
+}
+

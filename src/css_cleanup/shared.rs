@@ -156,6 +156,8 @@ pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usi
             if let Some(tag_end) = html_cleanup::find_tag_end(markup, i + 1) {
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
         i += 1;
@@ -356,7 +358,7 @@ where
                 p += 1;
             }
             if p >= len {
-                break;
+                return None;
             }
             (vs, p, p + 1, Some(q as char))
         } else {
@@ -460,6 +462,8 @@ where
                 }
                 i = tag_end + 1;
                 continue;
+            } else {
+                break;
             }
         }
 

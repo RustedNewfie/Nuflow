@@ -731,7 +731,7 @@ fn xml_decl_encoding_span(text: &str) -> Option<(usize, usize, String)> {
 
 /// Decode a text entry to UTF-8, transcoding UTF-16 (spec-legal in EPUB).
 /// Returns `(decoded_text, was_transcoded)`.
-fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<(String, bool)> {
+fn decode_text_entry<'a>(name: &str, bytes: &'a [u8]) -> Result<(std::borrow::Cow<'a, str>, bool)> {
     let unsupported = |detail: String| {
         anyhow::Error::new(NuflowError::new(ErrorCode::UnsupportedEncoding, detail))
     };
@@ -762,10 +762,14 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<(String, bool)> {
                 }
             })
             .collect();
-        String::from_utf16(&units).map_err(|_| unsupported(format!("Invalid UTF-16 in {name}")))?
+        std::borrow::Cow::Owned(
+            String::from_utf16(&units).map_err(|_| unsupported(format!("Invalid UTF-16 in {name}")))?,
+        )
     } else {
-        String::from_utf8(bytes.to_vec())
-            .map_err(|_| unsupported(format!("Text entry is not UTF-8 or UTF-16: {name}")))?
+        std::borrow::Cow::Borrowed(
+            std::str::from_utf8(bytes)
+                .map_err(|_| unsupported(format!("Text entry is not UTF-8 or UTF-16: {name}")))?,
+        )
     };
     // Reject declared encodings we did not actually decode as (<?xml ... ?> only),
     // including BOM vs. declared-encoding mismatches.
@@ -807,7 +811,9 @@ pub(crate) fn preflight(entries: &mut [Entry]) -> Result<()> {
             continue;
         }
         let (text, was_transcoded) = decode_text_entry(name, bytes)?;
-        *bytes = normalize_xml_declaration(&text, was_transcoded).into_bytes();
+        if was_transcoded {
+            *bytes = normalize_xml_declaration(&text, true).into_bytes();
+        }
     }
     let container = entries
         .iter()

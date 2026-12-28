@@ -27,5 +27,11 @@ fuzz_target!(|data: &[u8]| {
             let _ = f.write_all(data);
         }
         let _ = process(input, Settings::default(), out);
+        let _ = fs::remove_file(input);
+        if let Ok(entries) = fs::read_dir(out) {
+            for entry in entries.flatten() {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
     });
 });

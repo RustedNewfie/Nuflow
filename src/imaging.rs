@@ -369,6 +369,12 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
             }
             DynamicImage::ImageLuma8(luma)
         }
+        DynamicImage::ImageLumaA8(mut la) => {
+            for pixel in la.pixels_mut() {
+                pixel[0] = quantize_luma(pixel[0]);
+            }
+            DynamicImage::ImageLumaA8(la)
+        }
         DynamicImage::ImageRgb8(mut rgb) => {
             for pixel in rgb.pixels_mut() {
                 let y = (0.2126 * pixel[0] as f32
@@ -400,27 +406,28 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
 }
 
 pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
+    let check_bounds = |w: u32, h: u32, fmt: OutputFormat| -> Result<()> {
+        if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
+            return Err(NuflowError::new(
+                ErrorCode::ImageDecode,
+                format!(
+                    "{} image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})",
+                    fmt.label()
+                ),
+            )
+            .into());
+        }
+        Ok(())
+    };
     match settings.format {
         OutputFormat::Webp => {
-            if !settings.lossless && !settings.quality.is_finite() {
+            if !settings.quality.is_finite() {
                 return Err(NuflowError::new(
                     ErrorCode::InvalidSettings,
                     format!("Invalid WebP quality value: {}", settings.quality),
                 )
                 .into());
             }
-            let check_bounds = |w: u32, h: u32| -> Result<()> {
-                if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
-                    return Err(NuflowError::new(
-                        ErrorCode::ImageDecode,
-                        format!(
-                            "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
-                        ),
-                    )
-                    .into());
-                }
-                Ok(())
-            };
             let finish_webp = |encoder: webp::Encoder<'_>, w: u32, h: u32| -> Result<Vec<u8>> {
                 let encoded = if settings.lossless {
                     encoder.encode_lossless()
@@ -439,19 +446,19 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
             match img {
                 DynamicImage::ImageRgb8(rgb) => {
                     let (w, h) = rgb.dimensions();
-                    check_bounds(w, h)?;
+                    check_bounds(w, h, OutputFormat::Webp)?;
                     finish_webp(webp::Encoder::from_rgb(rgb.as_raw(), w, h), w, h)
                 }
                 DynamicImage::ImageLuma8(_) => {
                     let rgb = img.to_rgb8();
                     let (w, h) = rgb.dimensions();
-                    check_bounds(w, h)?;
+                    check_bounds(w, h, OutputFormat::Webp)?;
                     finish_webp(webp::Encoder::from_rgb(rgb.as_raw(), w, h), w, h)
                 }
                 _ => {
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
-                    check_bounds(w, h)?;
+                    check_bounds(w, h, OutputFormat::Webp)?;
                     finish_webp(webp::Encoder::from_rgba(rgba.as_raw(), w, h), w, h)
                 }
             }
@@ -470,18 +477,25 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
             match img {
                 DynamicImage::ImageLuma8(luma) => {
                     let (w, h) = luma.dimensions();
+                    check_bounds(w, h, OutputFormat::Jpeg)?;
                     encoder.write_image(luma.as_raw(), w, h, ExtendedColorType::L8)?;
                 }
                 DynamicImage::ImageRgb8(rgb) => {
                     let (w, h) = rgb.dimensions();
+                    check_bounds(w, h, OutputFormat::Jpeg)?;
                     encoder.write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)?;
                 }
                 _ => {
                     // Composite alpha onto white so transparent images do not turn black in JPEG.
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
+                    check_bounds(w, h, OutputFormat::Jpeg)?;
                     let raw = rgba.as_raw();
-                    let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+                    let cap = (w as usize)
+                        .checked_mul(h as usize)
+                        .and_then(|px| px.checked_mul(3))
+                        .unwrap_or(0);
+                    let mut rgb = Vec::with_capacity(cap);
                     for px in raw.as_chunks::<4>().0 {
                         let a = px[3];
                         if a == 255 {
@@ -507,17 +521,21 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
             match img {
                 DynamicImage::ImageLuma8(luma) => {
                     let (w, h) = luma.dimensions();
+                    check_bounds(w, h, OutputFormat::Png)?;
                     encoder.write_image(luma.as_raw(), w, h, ExtendedColorType::L8)?;
                 }
                 DynamicImage::ImageRgb8(rgb) => {
                     let (w, h) = rgb.dimensions();
+                    check_bounds(w, h, OutputFormat::Png)?;
                     encoder.write_image(rgb.as_raw(), w, h, ExtendedColorType::Rgb8)?;
                 }
                 DynamicImage::ImageLumaA8(la) => {
                     let (w, h) = la.dimensions();
+                    check_bounds(w, h, OutputFormat::Png)?;
                     let raw = la.as_raw();
                     if raw.as_chunks::<2>().0.iter().all(|px| px[1] == 255) {
-                        let mut luma = Vec::with_capacity((w as usize) * (h as usize));
+                        let cap = (w as usize).checked_mul(h as usize).unwrap_or(0);
+                        let mut luma = Vec::with_capacity(cap);
                         for px in raw.as_chunks::<2>().0 {
                             luma.push(px[0]);
                         }
@@ -529,9 +547,14 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                 _ => {
                     let rgba = img.to_rgba8();
                     let (w, h) = rgba.dimensions();
+                    check_bounds(w, h, OutputFormat::Png)?;
                     let raw = rgba.as_raw();
                     if raw.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
-                        let mut rgb = Vec::with_capacity((w as usize) * (h as usize) * 3);
+                        let cap = (w as usize)
+                            .checked_mul(h as usize)
+                            .and_then(|px| px.checked_mul(3))
+                            .unwrap_or(0);
+                        let mut rgb = Vec::with_capacity(cap);
                         for px in raw.as_chunks::<4>().0 {
                             rgb.push(px[0]);
                             rgb.push(px[1]);
@@ -594,7 +617,15 @@ pub(crate) fn convert_entries_spooled(
                 format!("Reading spooled entry {name}: {e}"),
             ))
         })?;
-        let meta_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        let meta_len = file
+            .metadata()
+            .map_err(|e| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::Io,
+                    format!("Reading spooled entry {name}: {e}"),
+                ))
+            })?
+            .len();
         if meta_len > crate::pipeline::MAX_ZIP_ENTRY_BYTES {
             return Err(NuflowError::new(
                 ErrorCode::UnsafeArchive,
@@ -651,7 +682,15 @@ pub(crate) fn convert_entries_spooled(
                     format!("Reading spooled entry {name}: {e}"),
                 ))
             })?;
-            let meta_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+            let meta_len = file
+                .metadata()
+                .map_err(|e| {
+                    anyhow::Error::new(NuflowError::new(
+                        ErrorCode::Io,
+                        format!("Reading spooled entry {name}: {e}"),
+                    ))
+                })?
+                .len();
             if meta_len > crate::pipeline::MAX_ZIP_ENTRY_BYTES {
                 return Err(NuflowError::new(
                     ErrorCode::UnsafeArchive,
@@ -888,18 +927,7 @@ pub(crate) fn convert_entries_spooled(
     let results: Vec<JobOutcome> = if threads <= 1 {
         jobs.iter().map(run_job).collect()
     } else if let Some(pool) = shared_image_pool() {
-        let mut out = Vec::with_capacity(jobs.len());
-        pool.install(|| {
-            for chunk in jobs.chunks(threads) {
-                if aborted.load(std::sync::atomic::Ordering::Relaxed) {
-                    out.extend((0..chunk.len()).map(|_| JobOutcome::Aborted));
-                    continue;
-                }
-                let chunk_res: Vec<JobOutcome> = chunk.par_iter().map(run_job).collect();
-                out.extend(chunk_res);
-            }
-        });
-        out
+        pool.install(|| jobs.par_iter().map(run_job).collect())
     } else {
         jobs.iter().map(run_job).collect()
     };
@@ -954,6 +982,7 @@ pub(crate) fn convert_entries_spooled(
         }
         if job.target != job.name {
             refs.insert(job.name.clone(), job.target.clone());
+            names.remove(&job.name);
             names.insert(job.target.clone());
             entry.0 = job.target;
         }

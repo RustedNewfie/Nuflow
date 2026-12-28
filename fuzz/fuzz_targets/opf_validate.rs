@@ -110,5 +110,6 @@ fuzz_target!(|data: &[u8]| {
             let _ = f.write_all(&zip_bytes);
         }
         let _ = validate(&*path, OutputFormat::Webp);
+        let _ = fs::remove_file(&*path);
     });
 });
