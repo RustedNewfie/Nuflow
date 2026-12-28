@@ -5,6 +5,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.11.0] - Unreleased
 
 ### Fixed
+- **macOS "Open With" cold launch:** claim the open-documents event during `finishLaunching` via an `NSApplicationWillFinishLaunchingNotification` observer that re-registers the Apple Event handler and injects `application:openFiles:`/`application:openFile:` into winit's delegate class (`class_addMethod`); AppKit decides odoc dispatch before `App::new`, so cold launches still showed "cannot open files in the EPUB publication format" while warm opens worked. Mirrors Nufolio PR #58.
 - **macOS copy/paste:** removed the predefined Cut/Copy/Paste/Select All menu items; they dispatched AppKit selectors the egui view does not implement and swallowed Cmd+X/C/V/A, breaking copy/paste in all text fields. Shortcuts now reach egui directly.
 - **macOS "Open With" timing:** re-register the `kAEOpenDocuments` handler in `App::new` (after NSApp launch) in addition to `main()`; AppKit overwrites a handler registered before launch, so Finder opened the app but showed "cannot open files in the EPUB publication format" (diagnosed on Iwo's Mac with Nufolio, PR #52). Also declare `CFBundleTypeExtensions: [epub]` alongside the UTI in `Info.plist`.
 - **macOS build fix:** enabled `objc2-foundation`'s `objc2-core-services` feature; without it `paramDescriptorForKeyword` and `setEventHandler_andSelector_forEventClass_andEventID` are cfg-gated out and `src/macos_open.rs` fails with E0599.
