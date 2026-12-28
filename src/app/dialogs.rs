@@ -273,14 +273,26 @@ impl App {
                                 .height(260.0)
                                 .selected_text(self.settings_lang.native_name())
                                 .show_ui(ui, |ui| {
+                                    // Rows must fill the popup width; otherwise the
+                                    // scroll area sizes to the widest label and its
+                                    // scrollbar floats inside the wider popup.
+                                    let row_width = ui.available_width();
                                     for candidate in i18n::Language::ALL {
                                         let selected = self.settings_lang == candidate;
                                         let clicked = ui
                                             .horizontal(|ui| {
+                                                ui.set_min_width(row_width);
                                                 paint_flag_icon(ui, candidate);
-                                                ui.selectable_label(
-                                                    selected,
-                                                    candidate.native_name(),
+                                                let label_width = (row_width
+                                                    - 18.0
+                                                    - ui.spacing().item_spacing.x)
+                                                    .max(0.0);
+                                                ui.add_sized(
+                                                    [label_width, ui.spacing().interact_size.y],
+                                                    egui::Button::selectable(
+                                                        selected,
+                                                        candidate.native_name(),
+                                                    ),
                                                 )
                                                 .clicked()
                                             })
