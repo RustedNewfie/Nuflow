@@ -168,7 +168,9 @@ pub(super) fn for_each_tag_attr_raw(tag: &str, mut f: impl FnMut(&str, &str)) {
     let len = bytes.len();
     let mut i = 0usize;
     if bytes.first() == Some(&b'<') {
-        i = 1;
+        // Processing instructions (<?xml-stylesheet ...?>) carry attributes
+        // after the PI target name; skip the '?' so they are parsed too.
+        i = if bytes.get(1) == Some(&b'?') { 2 } else { 1 };
         while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/' | b'?')
         {
             i += 1;

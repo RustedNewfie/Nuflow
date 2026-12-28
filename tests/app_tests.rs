@@ -1655,10 +1655,12 @@ fn round7_settings_reopen_guard_busy_drop_warning_icon_cache_and_ci_checks() {
     app.attach_worker(rx);
     app.handle_incoming_paths(vec![epub], false);
     assert!(app.files.is_empty());
-    assert!(app
-        .log_lines()
-        .iter()
-        .any(|l| l.kind == LogKind::Warning && l.text.contains(i18n::Language::En.msg_drop_busy())));
+    assert!(
+        app.log_lines()
+            .iter()
+            .any(|l| l.kind == LogKind::Warning
+                && l.text.contains(i18n::Language::En.msg_drop_busy()))
+    );
 
     let ci = include_str!("../.github/workflows/ci.yml");
     assert!(
@@ -1701,7 +1703,7 @@ fn r06_r16_r17_deferred_drops_canonical_dedup_and_log_truncation_notice() {
     let non_canon = tmp.path().join(".").join("book.epub");
     let report = app.add_with_report(vec![non_canon]);
     assert_eq!(report.added, 0);
-    assert_eq!(report.duplicates, 1);
+    assert_eq!(report.skipped_duplicate, 1);
     assert_eq!(app.files.len(), 1);
 
     // R-17: truncated log hover notice is localized and includes the count.

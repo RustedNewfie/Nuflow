@@ -239,7 +239,8 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
             if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
                 let tiff = &payload[6..];
                 let mut tiff_cursor = Cursor::new(tiff);
-                if let Some((little_endian, ifd_offset)) = parse_tiff_header_reader(&mut tiff_cursor)
+                if let Some((little_endian, ifd_offset)) =
+                    parse_tiff_header_reader(&mut tiff_cursor)
                 {
                     let _ = visit_tiff_ifd_entries_reader(
                         &mut tiff_cursor,
@@ -248,7 +249,8 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
                         little_endian,
                         |tag, field_type, count, val_or_off, _| {
                             if tag == 0x0112 && field_type == 3 && count == 1 {
-                                if let Some(orient) = read_u16_slice(&val_or_off[0..2], little_endian)
+                                if let Some(orient) =
+                                    read_u16_slice(&val_or_off[0..2], little_endian)
                                 {
                                     if (1..=8).contains(&orient) {
                                         orientation = orient as u8;
@@ -623,13 +625,6 @@ pub(crate) fn convert_entries_spooled(
         }
         Ok(out)
     };
-    let load = |name: &str, bytes: &[u8]| -> Result<Vec<u8>> {
-        match spool.as_deref().and_then(|map| map.get(name)) {
-            Some(path) => read_spooled_bounded(path, name),
-            None => Ok(bytes.to_vec()),
-        }
-    };
-
     struct Job {
         idx: usize,
         name: String,
@@ -792,11 +787,10 @@ pub(crate) fn convert_entries_spooled(
         })
         .max()
         .unwrap_or(0);
-    let by_memory = if peak_per_worker == 0 {
-        8
-    } else {
-        (512 * 1024 * 1024u64 / peak_per_worker).clamp(1, 8) as usize
-    };
+    let by_memory = (512 * 1024 * 1024u64)
+        .checked_div(peak_per_worker)
+        .map(|v| v.clamp(1, 8) as usize)
+        .unwrap_or(8);
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
@@ -1126,7 +1120,7 @@ fn detect_gif_reader<R: Read + Seek>(r: &mut R) -> (ImageTraits, Option<(u32, u3
     if r.seek(SeekFrom::Start(0)).is_err() {
         return (ImageTraits::default(), None);
     }
-    let mut reader = ImageReader::new(&mut *r);
+    let mut reader = ImageReader::new(BufReader::new(&mut *r));
     reader.set_format(ImageFormat::Gif);
     reader.limits(image_limits());
     let Ok(dims) = reader.into_dimensions() else {
@@ -1360,7 +1354,7 @@ fn detect_tiff_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
         );
         pages += 1;
         let _ = read_any_entry;
-        ifd = next_ifd.unwrap_or(0);
+        ifd = next_ifd.flatten().unwrap_or(0);
     }
     traits.multi_page = pages > 1;
     traits

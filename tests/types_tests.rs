@@ -573,6 +573,6 @@ fn collision_key_vietnamese_multi_mark_and_canonical_ordering() {
     );
     assert_eq!(
         collision_key("Thượng.epub"),
-        collision_key("thu\u{323}\u{31b}o\u{323}\u{31b}ng.epub")
+        collision_key("thu\u{31b}o\u{323}\u{31b}ng.epub")
     );
 }

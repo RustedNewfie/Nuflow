@@ -755,7 +755,8 @@ fn collect_refs(base: &str, text: &str) -> HashSet<String> {
                 let inner_start = open_end + 1;
                 let inner_end = i + close_rel;
                 if inner_start <= inner_end {
-                    let clean = crate::css_cleanup::strip_css_comments(&text[inner_start..inner_end]);
+                    let clean =
+                        crate::css_cleanup::strip_css_comments(&text[inner_start..inner_end]);
                     crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
                         if let Some(path) = resolve(base, &clean[start..end]) {
                             found.insert(path);
@@ -1121,25 +1122,24 @@ pub(crate) fn optimize_spooled(
     } else {
         Vec::new()
     };
-    let basename_matcher: Option<(regex::RegexSet, Vec<usize>)> = if unused
-        && !candidate_basenames.is_empty()
-    {
-        let mut patterns = Vec::with_capacity(candidate_basenames.len());
-        let mut pat_to_cand = Vec::with_capacity(candidate_basenames.len());
-        for (idx, (base, encoded)) in candidate_basenames.iter().enumerate() {
-            patterns.push(regex::escape(base));
-            pat_to_cand.push(idx);
-            if encoded != base {
-                patterns.push(regex::escape(encoded));
+    let basename_matcher: Option<(regex::RegexSet, Vec<usize>)> =
+        if unused && !candidate_basenames.is_empty() {
+            let mut patterns = Vec::with_capacity(candidate_basenames.len());
+            let mut pat_to_cand = Vec::with_capacity(candidate_basenames.len());
+            for (idx, (base, encoded)) in candidate_basenames.iter().enumerate() {
+                patterns.push(regex::escape(base));
                 pat_to_cand.push(idx);
+                if encoded != base {
+                    patterns.push(regex::escape(encoded));
+                    pat_to_cand.push(idx);
+                }
             }
-        }
-        regex::RegexSet::new(&patterns)
-            .ok()
-            .map(|set| (set, pat_to_cand))
-    } else {
-        None
-    };
+            regex::RegexSet::new(&patterns)
+                .ok()
+                .map(|set| (set, pat_to_cand))
+        } else {
+            None
+        };
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_text(name) || is_opf_file(name) {
             continue;
@@ -1461,7 +1461,8 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                         }
                     };
                     ids.insert(new_id.clone());
-                    updated_item = upsert_tag_attr(&updated_item, "id", &format!("id=\"{new_id}\""));
+                    updated_item =
+                        upsert_tag_attr(&updated_item, "id", &format!("id=\"{new_id}\""));
                 }
                 updated_item = upsert_tag_attr(&updated_item, "media-type", &media_attr);
                 if updated_item != item {

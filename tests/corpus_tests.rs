@@ -249,8 +249,12 @@ fn test_corpus_remove_unused_css_sample() {
             format: OutputFormat::Png,
             ..Default::default()
         };
-        let (dst_book, _) = process(book_path, settings, &out_dir)
-            .unwrap_or_else(|e| panic!("Process with remove_unused_css failed on {:?}: {e:#}", book_path));
+        let (dst_book, _) = process(book_path, settings, &out_dir).unwrap_or_else(|e| {
+            panic!(
+                "Process with remove_unused_css failed on {:?}: {e:#}",
+                book_path
+            )
+        });
         validate(&dst_book, OutputFormat::Png)
             .unwrap_or_else(|e| panic!("Validation failed on {:?}: {e:#}", dst_book));
     }

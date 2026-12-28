@@ -16,15 +16,16 @@ thread_local! {
 
 fuzz_target!(|data: &[u8]| {
     WORK_DIRS.with(|cell| {
-        let (input, out) = cell.borrow();
-        if let Ok(entries) = fs::read_dir(&*out) {
+        let borrowed = cell.borrow();
+        let (input, out) = &*borrowed;
+        if let Ok(entries) = fs::read_dir(out) {
             for entry in entries.flatten() {
                 let _ = fs::remove_file(entry.path());
             }
         }
-        if let Ok(mut f) = fs::File::create(&*input) {
+        if let Ok(mut f) = fs::File::create(input) {
             let _ = f.write_all(data);
         }
-        let _ = process(&*input, Settings::default(), &*out);
+        let _ = process(input, Settings::default(), out);
     });
 });

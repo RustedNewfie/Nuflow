@@ -767,8 +767,11 @@ impl<'a> OpfValidationState<'a> {
 
     fn finish(self) -> Result<()> {
         // NF-09: required OPF metadata (EPUB spec: title, identifier, language).
-        for missing in self.dc.missing() {
-            bail!("OPF {} missing required metadata <{missing}>", self.opf_path);
+        if let Some(missing) = self.dc.missing().into_iter().next() {
+            bail!(
+                "OPF {} missing required metadata <{missing}>",
+                self.opf_path
+            );
         }
         if !self.spine_present || self.spine_idrefs.is_empty() {
             bail!("OPF {} has missing or empty <spine>", self.opf_path);
