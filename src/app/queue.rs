@@ -198,7 +198,11 @@ impl App {
         } else if let Some(idx) = remove_idx {
             let removed = self.files.remove(idx);
             self.file_keys.remove(&Self::normalize_queue_key(&removed));
-            self.file_keys = self.files.iter().map(|p| Self::normalize_queue_key(p)).collect();
+            self.file_keys = self
+                .files
+                .iter()
+                .map(|p| Self::normalize_queue_key(p))
+                .collect();
             self.file_sizes.remove(&removed);
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;

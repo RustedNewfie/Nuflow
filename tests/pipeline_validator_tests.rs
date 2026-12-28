@@ -824,7 +824,7 @@ fn validate_accepts_legacy_a_name_anchor_fragment_links() {
             ),
             (
                 "OEBPS/ch1.xhtml",
-                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><a href="#sec1">Go to Sec 1</a><p><a name="sec1"/>Section 1 Content</p></body></html>"#,
+                br##"<html xmlns="http://www.w3.org/1999/xhtml"><body><a href="#sec1">Go to Sec 1</a><p><a name="sec1"/>Section 1 Content</p></body></html>"##,
             ),
         ],
     );
@@ -850,4 +850,3 @@ fn validate_accepts_dtbook_spine_media_type() {
     );
     assert!(validate(&epub, OutputFormat::Webp).is_ok());
 }
-

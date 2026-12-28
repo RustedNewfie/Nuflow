@@ -466,7 +466,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.11.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 222 integration + 4 inline unit = 226 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.11.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 235 integration + 4 inline unit = 239 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -490,7 +490,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 222 integration + 4 inline unit = 226 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 235 integration + 4 inline unit = 239 tests.',
   },
   {
     path: 'scripts/build-universal.sh',

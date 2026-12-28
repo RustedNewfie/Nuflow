@@ -1743,7 +1743,9 @@ fn app_clear_queue_also_clears_activity_log() {
     std::fs::write(&epub, b"epub").unwrap();
 
     let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
-    app.add_with_report(vec![epub]);
+    app.add_with_report(vec![epub.clone()]);
+    let duplicate = app.add_with_report(vec![epub]);
+    app.log_add_report(duplicate);
     assert!(!app.files.is_empty());
     assert!(!app.log_lines().is_empty());
 
@@ -1769,10 +1771,13 @@ fn app_queue_remove_item_resyncs_file_keys() {
 
     let removed = app.files.remove(0);
     app.file_keys.remove(&App::normalize_queue_key(&removed));
-    app.file_keys = app.files.iter().map(|p| App::normalize_queue_key(p)).collect();
+    app.file_keys = app
+        .files
+        .iter()
+        .map(|p| App::normalize_queue_key(p))
+        .collect();
     assert_eq!(app.files.len(), 1);
     assert_eq!(app.file_keys.len(), 1);
     assert!(app.file_keys.contains(&App::normalize_queue_key(&epub_b)));
     assert!(!app.file_keys.contains(&App::normalize_queue_key(&epub_a)));
 }
-

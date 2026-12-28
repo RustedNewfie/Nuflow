@@ -57,8 +57,8 @@ pub struct AddReport {
 
 pub struct App {
     pub files: Vec<PathBuf>,
-    file_keys: HashSet<PathBuf>,
-    file_sizes: HashMap<PathBuf, Option<u64>>,
+    pub file_keys: HashSet<PathBuf>,
+    pub file_sizes: HashMap<PathBuf, Option<u64>>,
     queue_rev: u64,
     collision_cache: CollisionCache,
     confirm_clear_queue: bool,
@@ -262,7 +262,7 @@ impl App {
             .join("\n")
     }
 
-    pub(super) fn normalize_queue_key(path: &Path) -> PathBuf {
+    pub fn normalize_queue_key(path: &Path) -> PathBuf {
         std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
     }
 
@@ -617,7 +617,7 @@ impl App {
         report
     }
 
-    pub(super) fn log_add_report(&mut self, report: AddReport) {
+    pub fn log_add_report(&mut self, report: AddReport) {
         if report.skipped_unsupported > 0 || report.skipped_duplicate > 0 {
             self.push_log(LogLine {
                 kind: LogKind::Warning,
@@ -633,7 +633,7 @@ impl App {
         }
     }
 
-    pub(super) fn clear_log(&mut self) {
+    pub fn clear_log(&mut self) {
         self.log.clear();
         self.log_text_cache.clear();
         self.log_dirty = false;
