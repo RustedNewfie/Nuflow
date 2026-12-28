@@ -95,17 +95,12 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
         }
     }
 
-    let edit_submenu = Submenu::with_items(
-        tr.menu_edit,
-        true,
-        &[
-            &PredefinedMenuItem::cut(None),
-            &PredefinedMenuItem::copy(None),
-            &PredefinedMenuItem::paste(None),
-            &PredefinedMenuItem::select_all(None),
-        ],
-    )
-    .ok();
+    // NOTE: no Edit menu with predefined Cut/Copy/Paste/Select All items.
+    // Those dispatch AppKit selectors (cut:/copy:/paste:/selectAll:) that
+    // the egui/winit view does not implement, so AppKit swallows
+    // Cmd+X/C/V/A before egui sees them and copy/paste breaks in every
+    // text field. Without the menu items the key equivalents reach egui,
+    // which handles clipboard shortcuts itself.
 
     let window_submenu = Submenu::with_items(
         tr.menu_window,
@@ -119,11 +114,6 @@ pub fn setup_macos_menu(ctx: &egui::Context, tr: &crate::i18n::Translations) -> 
 
     if let Err(err) = menu.append(&app_submenu) {
         eprintln!("macOS menu: failed to append app submenu: {err}");
-    }
-    if let Some(edit) = edit_submenu {
-        if let Err(err) = menu.append(&edit) {
-            eprintln!("macOS menu: failed to append edit submenu: {err}");
-        }
     }
     if let Some(win) = window_submenu {
         if let Err(err) = menu.append(&win) {

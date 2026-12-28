@@ -5,6 +5,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.11.0] - Unreleased
 
 ### Fixed
+- **macOS copy/paste:** removed the predefined Cut/Copy/Paste/Select All menu items; they dispatched AppKit selectors the egui view does not implement and swallowed Cmd+X/C/V/A, breaking copy/paste in all text fields. Shortcuts now reach egui directly.
 - **macOS "Open With" timing:** re-register the `kAEOpenDocuments` handler in `App::new` (after NSApp launch) in addition to `main()`; AppKit overwrites a handler registered before launch, so Finder opened the app but showed "cannot open files in the EPUB publication format" (diagnosed on Iwo's Mac with Nufolio, PR #52). Also declare `CFBundleTypeExtensions: [epub]` alongside the UTI in `Info.plist`.
 - **macOS build fix:** enabled `objc2-foundation`'s `objc2-core-services` feature; without it `paramDescriptorForKeyword` and `setEventHandler_andSelector_forEventClass_andEventID` are cfg-gated out and `src/macos_open.rs` fails with E0599.
 - **Dropdown scrollbar alignment:** Settings language rows and reader-preset rows now fill the popup width, so the scroll area matches the popup and its scrollbar sits at the right edge instead of floating inside it; the selected-item highlight spans the full row. Mirrors Nufolio PR #49.
