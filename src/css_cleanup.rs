@@ -14,6 +14,8 @@ pub(crate) use scanner::{
 };
 pub use shared::is_css_file;
 pub(crate) use shared::{
-    decode_xml_entities_basic, is_dynamic_script_ext, skip_markup_ignored, transform_style_blocks,
+    decode_xml_entities_basic, find_pi_end, is_dynamic_script_ext, skip_markup_ignored,
+    skip_markup_ignored_or_pi, transform_style_blocks,
 };
+pub(crate) use unused::has_dynamic_script;
 pub use unused::remove_unused_css;

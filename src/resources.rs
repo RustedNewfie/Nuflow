@@ -1,17 +1,41 @@
 //! URI-aware reference processing and OPF manifest reconciliation.
 //! Conservative: unrecognized references never justify deletion.
-use crate::types::{Entry, OutputFormat};
-use anyhow::{bail, Result};
+use crate::{
+    errors::{ErrorCode, NuflowError},
+    types::{CancelToken, Entry, OutputFormat},
+};
+use anyhow::Result;
 use quick_xml::{
     events::{attributes::Attribute, Event},
     Reader, XmlVersion,
 };
-use regex::{Captures, Regex};
+use regex::Regex;
 use std::{
     collections::{hash_map::DefaultHasher, HashMap, HashSet},
     hash::Hasher,
     sync::OnceLock,
 };
+
+pub(crate) fn decode_percent_lossy(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'%' && i + 2 < bytes.len() {
+            if let (Some(hi), Some(lo)) = (
+                crate::html_cleanup::hex_nibble(bytes[i + 1]),
+                crate::html_cleanup::hex_nibble(bytes[i + 2]),
+            ) {
+                out.push((hi << 4) | lo);
+                i += 3;
+                continue;
+            }
+        }
+        out.push(bytes[i]);
+        i += 1;
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
 
 fn decode_percent(s: &str) -> Option<String> {
     let b = s.as_bytes();
@@ -221,35 +245,6 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
     }
 }
 
-fn rewrite_outside_comments(text: &str, mut f: impl FnMut(&str) -> String) -> String {
-    if !text.contains("<!--") && !text.contains("<![CDATA[") {
-        return f(text);
-    }
-    let bytes = text.as_bytes();
-    let len = bytes.len();
-    let mut out = String::with_capacity(len);
-    let mut last = 0usize;
-    let mut i = 0usize;
-    while i < len {
-        if bytes[i] == b'<' {
-            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
-                if last < i {
-                    out.push_str(&f(&text[last..i]));
-                }
-                out.push_str(&text[i..next]);
-                i = next;
-                last = next;
-                continue;
-            }
-        }
-        i += 1;
-    }
-    if last < len {
-        out.push_str(&f(&text[last..]));
-    }
-    out
-}
-
 fn rewrite_outside_css_comments(css: &str, mut f: impl FnMut(&str) -> String) -> String {
     if !css.contains("/*") {
         return f(css);
@@ -297,54 +292,17 @@ fn rewrite_outside_css_comments(css: &str, mut f: impl FnMut(&str) -> String) ->
     out
 }
 
-fn uri_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(
-            r#"(?i)(?:(?:^|[\s"'/])(?:href|src|poster|xlink:href|data|srcset)\s*=\s*|\burl\(\s*)["']([^"']+)["']"#,
-        )
-        .unwrap()
-    })
-}
-
-fn attr_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(
-            r#"(?i)((?:^|[\s"'/])(?:href|src|poster|xlink:href|data)\s*=\s*|\burl\(\s*)(["'])([^"']+)(["'])"#,
-        )
-        .unwrap()
-    })
-}
-
-fn unquoted_url_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(\burl\(\s*)([^"'\s)][^)\s]*)(\s*\))"#).unwrap())
-}
-
-fn css_import_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(@import\s+)(["'])([^"']+)(["'])"#).unwrap())
-}
-
-fn srcset_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?i)((?:^|[\s"'/])srcset\s*=\s*)(["'])([^"']+)(["'])"#).unwrap()
-    })
-}
-
 fn href_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])href\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|\s)href\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
 fn id_attr_regex() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s"'/])id\s*=\s*["']([^"']+)["']"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|\s)id\s*=\s*["']([^"']+)["']"#).unwrap())
 }
 
-fn replace_media_type_attr(item: &str, media_attr: &str) -> String {
+fn upsert_tag_attr(item: &str, attr_name: &str, attr_literal: &str) -> String {
     let bytes = item.as_bytes();
     let len = bytes.len();
     let mut i = 1usize;
@@ -364,7 +322,7 @@ fn replace_media_type_attr(item: &str, media_attr: &str) -> String {
             i += 1;
         }
         let name_end = i;
-        let is_media_type = item[name_start..name_end].eq_ignore_ascii_case("media-type");
+        let is_target = item[name_start..name_end].eq_ignore_ascii_case(attr_name);
         while i < len && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
@@ -395,19 +353,19 @@ fn replace_media_type_attr(item: &str, media_attr: &str) -> String {
             }
             p
         };
-        if is_media_type {
-            let mut out = String::with_capacity(len);
+        if is_target {
+            let mut out = String::with_capacity(len + attr_literal.len());
             out.push_str(&item[..name_start]);
-            out.push_str(media_attr);
+            out.push_str(attr_literal);
             out.push_str(&item[after_val..]);
             return out;
         }
         i = after_val;
     }
     if let Some(prefix) = item.strip_suffix("/>") {
-        format!("{prefix} {media_attr}/>")
+        format!("{prefix} {attr_literal}/>")
     } else if let Some(prefix) = item.strip_suffix('>') {
-        format!("{prefix} {media_attr}>")
+        format!("{prefix} {attr_literal}>")
     } else {
         item.to_owned()
     }
@@ -456,109 +414,239 @@ fn rewrite_css_segment(base: &str, seg: &str, map: &HashMap<String, String>) -> 
     out
 }
 
-fn rewrite_segment(base: &str, text: &str, map: &HashMap<String, String>) -> String {
-    let updated_attrs = attr_regex()
-        .replace_all(text, |c: &Captures| {
-            format!(
-                "{}{}{}{}",
-                &c[1],
-                &c[2],
-                rewrite_uri(base, &c[3], map, true),
-                &c[4]
-            )
-        })
-        .into_owned();
-    let updated_unquoted = unquoted_url_regex()
-        .replace_all(&updated_attrs, |c: &Captures| {
-            format!("{}{}{}", &c[1], rewrite_uri(base, &c[2], map, true), &c[3])
-        })
-        .into_owned();
-    let updated_imports = css_import_regex()
-        .replace_all(&updated_unquoted, |c: &Captures| {
-            format!(
-                "{}{}{}{}",
-                &c[1],
-                &c[2],
-                rewrite_uri(base, &c[3], map, true),
-                &c[4]
-            )
-        })
-        .into_owned();
-    srcset_regex()
-        .replace_all(&updated_imports, |c: &Captures| {
-            let values = c[3]
-                .split(',')
-                .map(|part| {
-                    let trimmed = part.trim();
-                    let mut it = trimmed.splitn(2, char::is_whitespace);
-                    let url = it.next().unwrap_or("");
-                    let desc = it.next().unwrap_or("");
-                    format!(
-                        "{}{}{}",
-                        rewrite_uri(base, url, map, true),
-                        if desc.is_empty() { "" } else { " " },
-                        desc
-                    )
-                })
-                .collect::<Vec<_>>()
-                .join(", ");
-            format!("{}{}{}{}", &c[1], &c[2], values, &c[4])
-        })
-        .into_owned()
+fn for_each_tag_attr(tag: &str, mut f: impl FnMut(&str, usize, usize)) {
+    let bytes = tag.as_bytes();
+    let len = bytes.len();
+    let mut i = 1usize;
+    while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/') {
+        i += 1;
+    }
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || matches!(bytes[i], b'>' | b'/') {
+            break;
+        }
+        let name_start = i;
+        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'=' | b'>' | b'/')
+        {
+            i += 1;
+        }
+        let name_end = i;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            let val_start = i + 1;
+            let mut p = val_start;
+            while p < len && bytes[p] != q {
+                p += 1;
+            }
+            if p >= len {
+                break;
+            }
+            f(&tag[name_start..name_end], val_start, p);
+            i = p + 1;
+        } else {
+            let val_start = i;
+            let mut p = val_start;
+            while p < len
+                && !bytes[p].is_ascii_whitespace()
+                && bytes[p] != b'>'
+                && !(bytes[p] == b'/' && tag[p + 1..].trim_start() == ">")
+            {
+                p += 1;
+            }
+            f(&tag[name_start..name_end], val_start, p);
+            i = p;
+        }
+    }
 }
 
-fn rewrite_markup_with_styles(base: &str, text: &str, map: &HashMap<String, String>) -> String {
+fn rewrite_srcset_value(base: &str, value: &str, map: &HashMap<String, String>) -> String {
+    value
+        .split(',')
+        .map(|part| {
+            let trimmed = part.trim();
+            let mut it = trimmed.splitn(2, char::is_whitespace);
+            let url = it.next().unwrap_or("");
+            let desc = it.next().unwrap_or("");
+            format!(
+                "{}{}{}",
+                rewrite_uri(base, url, map, true),
+                if desc.is_empty() { "" } else { " " },
+                desc
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn is_uri_attr_name(name: &str) -> bool {
+    name.eq_ignore_ascii_case("href")
+        || name.eq_ignore_ascii_case("src")
+        || name.eq_ignore_ascii_case("poster")
+        || name.eq_ignore_ascii_case("xlink:href")
+        || name.eq_ignore_ascii_case("data")
+}
+
+fn rewrite_tag_attrs(
+    base: &str,
+    tag: &str,
+    map: &HashMap<String, String>,
+    treat_style_as_css: bool,
+) -> Option<String> {
+    let mut out = String::new();
+    let mut last = 0usize;
+    for_each_tag_attr(tag, |name, val_start, val_end| {
+        let orig = &tag[val_start..val_end];
+        let rewritten = if is_uri_attr_name(name) {
+            Some(rewrite_uri(base, orig, map, true))
+        } else if name.eq_ignore_ascii_case("srcset") {
+            Some(rewrite_srcset_value(base, orig, map))
+        } else if treat_style_as_css && name.eq_ignore_ascii_case("style") {
+            Some(rewrite_outside_css_comments(orig, |seg| {
+                rewrite_css_segment(base, seg, map)
+            }))
+        } else {
+            None
+        };
+        if let Some(updated) = rewritten {
+            if updated != orig {
+                if out.is_empty() {
+                    out.reserve(tag.len());
+                }
+                out.push_str(&tag[last..val_start]);
+                out.push_str(&updated);
+                last = val_end;
+            }
+        }
+    });
+    if last == 0 {
+        None
+    } else {
+        out.push_str(&tag[last..]);
+        Some(out)
+    }
+}
+
+fn rewrite_markup(
+    base: &str,
+    text: &str,
+    map: &HashMap<String, String>,
+    treat_style_as_css: bool,
+) -> String {
     if !text.contains('<') {
-        return rewrite_segment(base, text, map);
+        return text.to_owned();
     }
     let bytes = text.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
     let mut last = 0usize;
     let mut i = 0usize;
+
     while i < len {
-        if bytes[i] == b'<' {
-            if let Some(next) = crate::css_cleanup::skip_markup_ignored(text, i) {
-                if last < i {
-                    out.push_str(&rewrite_segment(base, &text[last..i], map));
-                }
-                out.push_str(&text[i..next]);
-                i = next;
-                last = next;
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = crate::css_cleanup::skip_markup_ignored_or_pi(text, i) {
+            i = next;
+            continue;
+        }
+        let rest = &text[i..];
+        if crate::html_cleanup::starts_with_tag_ci(rest, "script") {
+            let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 7) else {
+                break;
+            };
+            let open_tag = &text[i..=open_end];
+            if let Some(updated_tag) = rewrite_tag_attrs(base, open_tag, map, treat_style_as_css) {
+                out.push_str(&text[last..i]);
+                out.push_str(&updated_tag);
+                last = open_end + 1;
+            }
+            if open_tag.trim_end().ends_with("/>") {
+                i = open_end + 1;
+            } else if let Some(close_end) = crate::html_cleanup::find_closing_tag_ci(rest, "script")
+            {
+                i += close_end;
+            } else {
+                break;
+            }
+            continue;
+        }
+        if treat_style_as_css && crate::html_cleanup::starts_with_tag_ci(rest, "style") {
+            let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 6) else {
+                break;
+            };
+            let open_tag = &text[i..=open_end];
+            if let Some(updated_tag) = rewrite_tag_attrs(base, open_tag, map, treat_style_as_css) {
+                out.push_str(&text[last..i]);
+                out.push_str(&updated_tag);
+                last = open_end + 1;
+            }
+            if open_tag.trim_end().ends_with("/>") {
+                i = open_end + 1;
                 continue;
             }
-            let rest = &text[i..];
-            if crate::html_cleanup::starts_with_tag_ci(rest, "style") {
-                if let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 6) {
-                    if text[i..=open_end].trim_end().ends_with("/>") {
-                        i = open_end + 1;
-                        continue;
+            if let Some((close_rel, close_end_rel)) =
+                crate::html_cleanup::find_closing_tag_bounds_ci(rest, "style")
+            {
+                let inner_start = open_end + 1;
+                let inner_end = i + close_rel;
+                if inner_start <= inner_end {
+                    let inner_css = &text[inner_start..inner_end];
+                    let rewritten_css = rewrite_outside_css_comments(inner_css, |seg| {
+                        rewrite_css_segment(base, seg, map)
+                    });
+                    if rewritten_css != inner_css {
+                        out.push_str(&text[last..inner_start]);
+                        out.push_str(&rewritten_css);
+                        last = inner_end;
                     }
-                    if let Some((close_rel, close_end_rel)) =
-                        crate::html_cleanup::find_closing_tag_bounds_ci(rest, "style")
-                    {
-                        let inner_start = open_end + 1;
-                        let inner_end = i + close_rel;
-                        if inner_start <= inner_end {
-                            out.push_str(&rewrite_segment(base, &text[last..inner_start], map));
-                            let inner_css = &text[inner_start..inner_end];
-                            let rewritten_css = rewrite_outside_css_comments(inner_css, |seg| {
-                                rewrite_css_segment(base, seg, map)
-                            });
-                            out.push_str(&rewritten_css);
-                            last = inner_end;
-                            i += close_end_rel;
-                            continue;
-                        }
-                    }
+                    i += close_end_rel;
+                    continue;
                 }
+            }
+            break;
+        }
+        if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            if let Some(tag_end) = crate::html_cleanup::find_tag_end(text, i + 1) {
+                let tag = &text[i..=tag_end];
+                if let Some(updated_tag) = rewrite_tag_attrs(base, tag, map, treat_style_as_css) {
+                    out.push_str(&text[last..i]);
+                    out.push_str(&updated_tag);
+                    last = tag_end + 1;
+                }
+                i = tag_end + 1;
+                continue;
+            }
+        }
+        if matches!(bytes.get(i + 1), Some(b'/') | Some(b'!')) {
+            if let Some(tag_end) = find_xml_tag_end(text, i + 2) {
+                i = tag_end;
+                continue;
             }
         }
         i += 1;
     }
-    if last < len {
-        out.push_str(&rewrite_segment(base, &text[last..], map));
+
+    if last == 0 {
+        return text.to_owned();
     }
+    out.push_str(&text[last..]);
     out
 }
 
@@ -569,41 +657,42 @@ pub fn rewrite(base: &str, text: &str, map: &HashMap<String, String>) -> String 
     if crate::css_cleanup::is_css_file(base) {
         return rewrite_outside_css_comments(text, |seg| rewrite_css_segment(base, seg, map));
     }
-    if crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg") {
-        return rewrite_markup_with_styles(base, text, map);
-    }
-    rewrite_outside_comments(text, |seg| rewrite_segment(base, seg, map))
+    let treat_style_as_css =
+        crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg");
+    rewrite_markup(base, text, map, treat_style_as_css)
 }
 
-fn collect_refs_in_markup_seg(base: &str, text: &str, found: &mut HashSet<String>) {
-    for c in uri_regex().captures_iter(text) {
-        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[1]);
-        if let Some(path) = resolve(base, &decoded) {
-            found.insert(path);
-        }
-    }
-    for c in unquoted_url_regex().captures_iter(text) {
-        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[2]);
-        if let Some(path) = resolve(base, &decoded) {
-            found.insert(path);
-        }
-    }
-    for c in css_import_regex().captures_iter(text) {
-        let decoded = crate::css_cleanup::decode_xml_entities_basic(&c[3]);
-        if let Some(path) = resolve(base, &decoded) {
-            found.insert(path);
-        }
-    }
-    for c in srcset_regex().captures_iter(text) {
-        for item in c[3].split(',') {
-            if let Some(url) = item.split_whitespace().next() {
-                let decoded = crate::css_cleanup::decode_xml_entities_basic(url);
-                if let Some(path) = resolve(base, &decoded) {
-                    found.insert(path);
+fn collect_refs_in_tag(
+    base: &str,
+    tag: &str,
+    treat_style_as_css: bool,
+    found: &mut HashSet<String>,
+) {
+    for_each_tag_attr(tag, |name, val_start, val_end| {
+        let val = &tag[val_start..val_end];
+        if is_uri_attr_name(name) {
+            let decoded = crate::css_cleanup::decode_xml_entities_basic(val);
+            if let Some(path) = resolve(base, &decoded) {
+                found.insert(path);
+            }
+        } else if name.eq_ignore_ascii_case("srcset") {
+            for item in val.split(',') {
+                if let Some(url) = item.split_whitespace().next() {
+                    let decoded = crate::css_cleanup::decode_xml_entities_basic(url);
+                    if let Some(path) = resolve(base, &decoded) {
+                        found.insert(path);
+                    }
                 }
             }
+        } else if treat_style_as_css && name.eq_ignore_ascii_case("style") {
+            let clean = crate::css_cleanup::strip_css_comments(val);
+            crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
+                if let Some(path) = resolve(base, &clean[start..end]) {
+                    found.insert(path);
+                }
+            });
         }
-    }
+    });
 }
 
 fn collect_refs(base: &str, text: &str) -> HashSet<String> {
@@ -617,20 +706,83 @@ fn collect_refs(base: &str, text: &str) -> HashSet<String> {
         });
         return found;
     }
-    if crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg") {
-        let stripped = crate::css_cleanup::transform_style_blocks(text, |css| {
-            let clean = crate::css_cleanup::strip_css_comments(css);
-            crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
-                if let Some(path) = resolve(base, &clean[start..end]) {
-                    found.insert(path);
+
+    let treat_style_as_css =
+        crate::html_cleanup::is_html_file(base) || base.to_ascii_lowercase().ends_with(".svg");
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = crate::css_cleanup::skip_markup_ignored_or_pi(text, i) {
+            i = next;
+            continue;
+        }
+        let rest = &text[i..];
+        if crate::html_cleanup::starts_with_tag_ci(rest, "script") {
+            let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 7) else {
+                break;
+            };
+            let open_tag = &text[i..=open_end];
+            collect_refs_in_tag(base, open_tag, treat_style_as_css, &mut found);
+            if open_tag.trim_end().ends_with("/>") {
+                i = open_end + 1;
+            } else if let Some(close_end) = crate::html_cleanup::find_closing_tag_ci(rest, "script")
+            {
+                i += close_end;
+            } else {
+                break;
+            }
+            continue;
+        }
+        if treat_style_as_css && crate::html_cleanup::starts_with_tag_ci(rest, "style") {
+            let Some(open_end) = crate::html_cleanup::find_tag_end(text, i + 6) else {
+                break;
+            };
+            let open_tag = &text[i..=open_end];
+            collect_refs_in_tag(base, open_tag, treat_style_as_css, &mut found);
+            if open_tag.trim_end().ends_with("/>") {
+                i = open_end + 1;
+                continue;
+            }
+            if let Some((close_rel, close_end_rel)) =
+                crate::html_cleanup::find_closing_tag_bounds_ci(rest, "style")
+            {
+                let inner_start = open_end + 1;
+                let inner_end = i + close_rel;
+                if inner_start <= inner_end {
+                    let clean = crate::css_cleanup::strip_css_comments(&text[inner_start..inner_end]);
+                    crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
+                        if let Some(path) = resolve(base, &clean[start..end]) {
+                            found.insert(path);
+                        }
+                    });
+                    i += close_end_rel;
+                    continue;
                 }
-            });
-            String::new()
-        });
-        collect_refs_in_markup_seg(base, &stripped, &mut found);
-        return found;
+            }
+            break;
+        }
+        if bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
+            if let Some(tag_end) = crate::html_cleanup::find_tag_end(text, i + 1) {
+                collect_refs_in_tag(base, &text[i..=tag_end], treat_style_as_css, &mut found);
+                i = tag_end + 1;
+                continue;
+            }
+        }
+        if matches!(bytes.get(i + 1), Some(b'/') | Some(b'!')) {
+            if let Some(tag_end) = find_xml_tag_end(text, i + 2) {
+                i = tag_end;
+                continue;
+            }
+        }
+        i += 1;
     }
-    collect_refs_in_markup_seg(base, text, &mut found);
+
     found
 }
 
@@ -703,7 +855,14 @@ pub fn optimize(
     duplicates: bool,
     unused: bool,
 ) -> Result<(usize, usize)> {
-    optimize_spooled(entries, format, duplicates, unused, &HashMap::new())
+    optimize_spooled(
+        entries,
+        format,
+        duplicates,
+        unused,
+        &HashMap::new(),
+        &CancelToken::new(),
+    )
 }
 
 /// NF-01: duplicate detection hashes/compares spooled entries by streaming
@@ -714,6 +873,7 @@ pub(crate) fn optimize_spooled(
     duplicates: bool,
     unused: bool,
     spool: &HashMap<String, tempfile::TempPath>,
+    cancel: &CancelToken,
 ) -> Result<(usize, usize)> {
     let mut image_paths: Vec<String> = entries
         .iter()
@@ -736,6 +896,7 @@ pub(crate) fn optimize_spooled(
             entries: &[Entry],
             spool: &HashMap<String, tempfile::TempPath>,
             idx: usize,
+            cancel: &CancelToken,
         ) -> Result<(u64, u64)> {
             use std::io::Read;
             let (name, bytes, _) = &entries[idx];
@@ -746,6 +907,7 @@ pub(crate) fn optimize_spooled(
                     let mut buf = [0u8; 64 * 1024];
                     let mut len = 0u64;
                     loop {
+                        cancel.check()?;
                         match reader.read(&mut buf) {
                             Ok(0) => break,
                             Ok(n) => {
@@ -770,6 +932,7 @@ pub(crate) fn optimize_spooled(
             spool: &HashMap<String, tempfile::TempPath>,
             a: usize,
             b: usize,
+            cancel: &CancelToken,
         ) -> Result<bool> {
             use std::io::Read;
             // Only same-length, same-hash candidates reach equality, and
@@ -803,6 +966,7 @@ pub(crate) fn optimize_spooled(
             let mut ba = [0u8; 64 * 1024];
             let mut bb = [0u8; 64 * 1024];
             loop {
+                cancel.check()?;
                 let na_read = read_chunk_full(&mut ra, &mut ba)?;
                 let nb_read = read_chunk_full(&mut rb, &mut bb)?;
                 if na_read != nb_read || ba[..na_read] != bb[..nb_read] {
@@ -815,14 +979,15 @@ pub(crate) fn optimize_spooled(
         }
         let mut buckets: HashMap<(u64, u64), Vec<usize>> = HashMap::new();
         for path in &image_paths {
+            cancel.check()?;
             let Some(&idx) = path_to_idx.get(path.as_str()) else {
                 continue;
             };
-            let key = content_key(entries, spool, idx)?;
+            let key = content_key(entries, spool, idx, cancel)?;
             let bucket = buckets.entry(key).or_default();
             let mut canonical = None;
             for &i in bucket.iter() {
-                if content_equal(entries, spool, i, idx)? {
+                if content_equal(entries, spool, i, idx, cancel)? {
                     canonical = Some(i);
                     break;
                 }
@@ -848,7 +1013,7 @@ pub(crate) fn optimize_spooled(
         })
         .collect();
     if opfs.is_empty() && !uncertain {
-        bail!("Missing OPF manifest");
+        return Err(NuflowError::new(ErrorCode::MissingOpf, "Missing OPF manifest").into());
     }
 
     let mut declared = HashSet::new();
@@ -893,17 +1058,19 @@ pub(crate) fn optimize_spooled(
         }
     }
 
-    // Unknown resource formats or non-UTF-8 text files can contain image references.
-    // Determine uncertainty before rewriting any duplicate references (fail closed).
-    for (name, bytes, dir) in entries.iter() {
-        if *dir {
-            continue;
-        }
-        if crate::css_cleanup::is_dynamic_script_ext(name)
-            || (is_text(name) && std::str::from_utf8(bytes).is_err())
-        {
-            uncertain = true;
-            break;
+    // Unknown resource formats, inline/external scripts, or non-UTF-8 text files can contain
+    // dynamic image references. Determine uncertainty before rewriting duplicate references.
+    if crate::css_cleanup::has_dynamic_script(entries) {
+        uncertain = true;
+    } else {
+        for (name, bytes, dir) in entries.iter() {
+            if *dir {
+                continue;
+            }
+            if is_text(name) && std::str::from_utf8(bytes).is_err() {
+                uncertain = true;
+                break;
+            }
         }
     }
 
@@ -954,10 +1121,30 @@ pub(crate) fn optimize_spooled(
     } else {
         Vec::new()
     };
+    let basename_matcher: Option<(regex::RegexSet, Vec<usize>)> = if unused
+        && !candidate_basenames.is_empty()
+    {
+        let mut patterns = Vec::with_capacity(candidate_basenames.len());
+        let mut pat_to_cand = Vec::with_capacity(candidate_basenames.len());
+        for (idx, (base, encoded)) in candidate_basenames.iter().enumerate() {
+            patterns.push(regex::escape(base));
+            pat_to_cand.push(idx);
+            if encoded != base {
+                patterns.push(regex::escape(encoded));
+                pat_to_cand.push(idx);
+            }
+        }
+        regex::RegexSet::new(&patterns)
+            .ok()
+            .map(|set| (set, pat_to_cand))
+    } else {
+        None
+    };
     for (name, bytes, dir) in entries.iter() {
         if *dir || !is_text(name) || is_opf_file(name) {
             continue;
         }
+        cancel.check()?;
         if let Ok(text) = std::str::from_utf8(bytes) {
             let clean = if crate::css_cleanup::is_css_file(name) {
                 crate::css_cleanup::strip_css_comments(text)
@@ -966,12 +1153,21 @@ pub(crate) fn optimize_spooled(
             };
             referenced.extend(collect_refs(name, &clean));
             if unused && mentioned_basenames.len() < candidate_basenames.len() {
-                for (basename, encoded_basename) in &candidate_basenames {
-                    if !mentioned_basenames.contains(basename.as_str())
-                        && (clean.contains(basename.as_str())
-                            || clean.contains(encoded_basename.as_str()))
-                    {
-                        mentioned_basenames.insert(basename.clone());
+                if let Some((ref set, ref pat_to_cand)) = basename_matcher {
+                    for pat_idx in set.matches(&clean) {
+                        let base = &candidate_basenames[pat_to_cand[pat_idx]].0;
+                        if !mentioned_basenames.contains(base.as_str()) {
+                            mentioned_basenames.insert(base.clone());
+                        }
+                    }
+                } else {
+                    for (basename, encoded_basename) in &candidate_basenames {
+                        if !mentioned_basenames.contains(basename.as_str())
+                            && (clean.contains(basename.as_str())
+                                || clean.contains(encoded_basename.as_str()))
+                        {
+                            mentioned_basenames.insert(basename.clone());
+                        }
                     }
                 }
             }
@@ -1045,9 +1241,12 @@ fn find_opf_tag_spans(
     let mut pos = 0usize;
     while let Some(rel) = text[pos..].find('<') {
         let start = pos + rel;
-        if let Some((_, c_end)) = comments.iter().find(|&&(s, e)| start >= s && start < e) {
-            pos = *c_end;
-            continue;
+        let idx = comments.partition_point(|&(_, e)| e <= start);
+        if let Some(&(c_start, c_end)) = comments.get(idx) {
+            if start >= c_start && start < c_end {
+                pos = c_end;
+                continue;
+            }
         }
         let mut after_lt = start + 1;
         let mut scan = after_lt;
@@ -1095,8 +1294,12 @@ pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) 
             continue;
         }
         let updated = {
-            let text = std::str::from_utf8(bytes)
-                .map_err(|_| anyhow::anyhow!("Invalid UTF-8 in OPF manifest {name}"))?;
+            let text = std::str::from_utf8(bytes).map_err(|_| {
+                NuflowError::new(
+                    ErrorCode::UnsupportedEncoding,
+                    format!("Invalid UTF-8 in OPF manifest {name}"),
+                )
+            })?;
             let comments = comment_ranges(text);
             let mut out = String::with_capacity(text.len());
             let mut last = 0usize;
@@ -1143,7 +1346,7 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
         .map(|(i, _)| i)
         .collect();
     if opfs.is_empty() {
-        bail!("No OPF to reconcile");
+        return Err(NuflowError::new(ErrorCode::MissingOpf, "No OPF to reconcile").into());
     }
 
     let href = href_attr_regex();
@@ -1156,7 +1359,7 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
 
     for index in opfs {
         let name = entries[index].0.clone();
-        let xml = String::from_utf8(entries[index].1.clone())?;
+        let xml = std::str::from_utf8(&entries[index].1)?.to_owned();
         let comments = comment_ranges(&xml);
 
         // Collect referenced cover/toc IDs so duplicate href cleanup never discards an active ID.
@@ -1182,18 +1385,23 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
         let item_spans = find_opf_item_spans(&xml, &comments);
         let mut canonical_item_pos: HashMap<String, (usize, bool)> = HashMap::new();
         let mut ids = HashSet::new();
+        let mut reserved_image_ids = HashSet::new();
         for &(start, end) in &item_spans {
             let item = &xml[start..end];
+            let item_id = extract_decoded_attr_from_tag(item, b"id")
+                .or_else(|| id.captures(item).map(|c| c[1].to_owned()));
             let Some(path) = extract_decoded_attr_from_tag(item, b"href")
                 .or_else(|| href.captures(item).map(|h| h[1].to_owned()))
                 .and_then(|h| resolve(&name, &h))
             else {
+                // Record unresolved/external manifest item IDs so generated IDs never collide.
+                if let Some(key) = item_id {
+                    ids.insert(key);
+                }
                 continue;
             };
-            let item_id = extract_decoded_attr_from_tag(item, b"id")
-                .or_else(|| id.captures(item).map(|c| c[1].to_owned()));
             if !format.matches_path(&path) {
-                // Seed IDs from non-image items first so any colliding image item is dropped and renamed.
+                // Seed IDs from non-image items first so any colliding image item is renamed.
                 if let Some(key) = item_id {
                     ids.insert(key);
                 }
@@ -1201,6 +1409,9 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             }
             if !images.contains(&path) {
                 continue;
+            }
+            if let Some(ref key) = item_id {
+                reserved_image_ids.insert(key.clone());
             }
             let is_preferred = item_id
                 .as_deref()
@@ -1216,6 +1427,7 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                 .or_insert((start, is_preferred));
         }
 
+        let mut next_added_id = 0usize;
         let mut seen = HashSet::new();
         let mut out = String::with_capacity(xml.len());
         let mut last = 0usize;
@@ -1233,14 +1445,25 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
                 if !images.contains(&path)
                     || canonical_item_pos.get(&path).map(|(pos, _)| *pos) != Some(start)
                     || !seen.insert(path.clone())
-                    || item_id.as_ref().is_some_and(|key| !ids.insert(key.clone()))
                 {
                     out.push_str(&xml[last..start]);
                     last = end;
                     continue;
                 }
                 claimed.insert(path);
-                let updated_item = replace_media_type_attr(item, &media_attr);
+                let mut updated_item = item.to_owned();
+                if item_id.as_ref().is_some_and(|key| !ids.insert(key.clone())) {
+                    let new_id = loop {
+                        let candidate = format!("img_added_{next_added_id}");
+                        next_added_id += 1;
+                        if !ids.contains(&candidate) && !reserved_image_ids.contains(&candidate) {
+                            break candidate;
+                        }
+                    };
+                    ids.insert(new_id.clone());
+                    updated_item = upsert_tag_attr(&updated_item, "id", &format!("id=\"{new_id}\""));
+                }
+                updated_item = upsert_tag_attr(&updated_item, "media-type", &media_attr);
                 if updated_item != item {
                     out.push_str(&xml[last..start]);
                     out.push_str(&updated_item);
@@ -1258,14 +1481,13 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
         // subsequent package files retain their own resource inventories.
         let mut additions = String::new();
         if !missing.is_empty() && index == first_opf {
-            for (i, path) in missing.iter().enumerate() {
-                let mut n = i;
+            for path in &missing {
                 let key = loop {
-                    let candidate = format!("img_added_{n}");
-                    if !ids.contains(&candidate) {
+                    let candidate = format!("img_added_{next_added_id}");
+                    next_added_id += 1;
+                    if !ids.contains(&candidate) && !reserved_image_ids.contains(&candidate) {
                         break candidate;
                     }
-                    n += 1;
                 };
                 ids.insert(key.clone());
                 additions.push_str(&format!(
@@ -1281,7 +1503,11 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             out.insert_str(pos, &additions);
             out
         } else {
-            bail!("Missing </manifest> in {name}");
+            return Err(NuflowError::new(
+                ErrorCode::ValidationFailed,
+                format!("Missing </manifest> in {name}"),
+            )
+            .into());
         };
         entries[index].1 = updated.into_bytes();
     }

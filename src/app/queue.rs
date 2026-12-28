@@ -113,8 +113,9 @@ impl App {
                         .max_height(108.0)
                         .auto_shrink([false, true])
                         .scroll_bar_visibility(bar_vis)
-                        .show(ui, |ui| {
-                            for (idx, p) in self.files.iter().enumerate() {
+                        .show_rows(ui, 24.0, self.files.len(), |ui, row_range| {
+                            for idx in row_range {
+                                let p = &self.files[idx];
                                 ui.horizontal(|ui| {
                                     ui.set_width(ui.available_width());
                                     draw_icon(ui, self.icons.as_ref().map(|i| &i.book), 14.0);
@@ -189,13 +190,14 @@ impl App {
             });
         if clear_clicked {
             self.files.clear();
+            self.file_keys.clear();
             self.file_sizes.clear();
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;
             self.show_collision_details = false;
-            self.clear_log();
         } else if let Some(idx) = remove_idx {
             let removed = self.files.remove(idx);
+            self.file_keys.remove(&Self::normalize_queue_key(&removed));
             self.file_sizes.remove(&removed);
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;

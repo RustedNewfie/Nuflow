@@ -387,3 +387,34 @@ fn repair_missing_entities_handles_non_ascii_after_h_prefix_without_panicking() 
     assert!(repaired.contains("and &amp; end"), "{repaired}");
     assert_eq!(details.get("HTML: missing entity semicolon"), Some(&1));
 }
+
+#[test]
+fn html_cleanup_decodes_alt_entities_handles_backslash_newline_and_space_collapse() {
+    // Entity-encoded nbsp/filename alt values are treated as meaningless while real captions stay.
+    let img_html = concat!(
+        r#"<img src="img/a.webp" alt="&nbsp; &#160; &#xA0;"/>"#,
+        r#"<img src="img/a&amp;b.webp" alt="a&amp;b.webp"/>"#,
+        r#"<img src="img/fig.webp" alt="Diagram &amp; Chart"/>"#,
+    );
+    let (cleaned_imgs, removed_alts) = nuflow_epub_optimizer::clean_img_alt(img_html, false);
+    assert_eq!(removed_alts, 2, "{cleaned_imgs}");
+    assert!(cleaned_imgs.contains(r#"alt="Diagram &amp; Chart""#), "{cleaned_imgs}");
+
+    // Trailing backslash before newline in an unterminated JS/CSS quote must not swallow the next line.
+    let multiline_script = "<script>var x = 'unterminated\\\n</script><img src=\"x.webp\" alt=\"x.webp\"/>";
+    let (after_script, removed_script_img) = strip_img_alt(multiline_script);
+    assert_eq!(removed_script_img, 1, "{after_script}");
+    assert!(!after_script.contains(r#"alt="x.webp""#), "{after_script}");
+
+    // Invisible char between single spaces merges into repeated space collapse; single tab stays intact.
+    let settings = Settings {
+        repair: false,
+        clean: true,
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
+        ..Default::default()
+    };
+    let (text_out, counts) = transform_html("<p>a \u{200B} b\tc</p>", settings);
+    assert_eq!(text_out, "<p>a b\tc</p>");
+    assert_eq!(counts.get("U+200B zero-width space"), Some(&1));
+    assert_eq!(counts.get("Repeated spaces/tabs"), Some(&1));
+}

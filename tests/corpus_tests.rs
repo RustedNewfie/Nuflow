@@ -225,3 +225,33 @@ fn test_corpus_eink_grayscale_and_alt_preservation() {
     );
     assert!(text.contains("<img"), "Image tag must remain in ch1.xhtml");
 }
+
+#[test]
+fn test_corpus_remove_unused_css_sample() {
+    let root = corpus_root();
+    let tmp = tempfile::tempdir().unwrap();
+    let sample_langs = ["en", "pl", "de", "uk", "el", "ka"];
+
+    for (i, &lang) in sample_langs.iter().enumerate() {
+        let mut epubs: Vec<_> = fs::read_dir(root.join(lang))
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.path().extension().is_some_and(|ext| ext == "epub"))
+            .map(|e| e.path())
+            .collect();
+        epubs.sort();
+        let book_path = &epubs[0];
+
+        let out_dir = tmp.path().join(format!("unused_css_{i}_{lang}"));
+        fs::create_dir_all(&out_dir).unwrap();
+        let settings = Settings {
+            remove_unused_css: true,
+            format: OutputFormat::Png,
+            ..Default::default()
+        };
+        let (dst_book, _) = process(book_path, settings, &out_dir)
+            .unwrap_or_else(|e| panic!("Process with remove_unused_css failed on {:?}: {e:#}", book_path));
+        validate(&dst_book, OutputFormat::Png)
+            .unwrap_or_else(|e| panic!("Validation failed on {:?}: {e:#}", dst_book));
+    }
+}

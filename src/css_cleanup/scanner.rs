@@ -66,6 +66,7 @@ pub(crate) fn strip_css_comments(css: &str) -> String {
                 i = end;
                 continue;
             }
+            out.push_str(&css[i..]);
             break;
         }
         out.push(b as char);
@@ -195,4 +196,15 @@ pub(super) fn is_css_ident_start(ch: char) -> bool {
 
 pub(crate) fn is_css_ident_char(ch: char) -> bool {
     ch.is_ascii_alphanumeric() || ch == '_' || ch == '-' || ch >= '\u{80}'
+}
+
+#[cfg(test)]
+mod tests {
+    use super::strip_css_comments;
+
+    #[test]
+    fn r07_unclosed_comment_is_preserved() {
+        let css = "p { color: red; } /* unclosed comment";
+        assert_eq!(strip_css_comments(css), css);
+    }
 }

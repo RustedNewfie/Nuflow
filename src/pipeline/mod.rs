@@ -36,10 +36,11 @@ pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
     name.is_empty()
-        || name.contains('\0')
-        || name.starts_with(['/', '\\'])
+        || bytes.iter().any(|&b| b < 0x20 || b == 0x7f)
+        || name.contains('\\')
+        || name.starts_with('/')
         || has_drive_prefix
-        || name.split(['/', '\\']).any(|p| p == "..")
+        || name.split('/').any(|p| p == "..")
 }
 
 pub(crate) fn read_zip_entry_bounded<R: Read>(
@@ -329,8 +330,17 @@ pub(crate) fn process_cancellable_with_dir_keys(
         .into());
     }
     let mut entries: Vec<Entry> = Vec::new();
-    // NF-01: large non-text entries live in temp files, keyed by entry name;
-    // their `entries` payload is an empty placeholder.
+    // NF-01: large non-text entries live in temp files inside a scoped root
+    // dir, keyed by entry name; their `entries` payload is an empty placeholder.
+    let spool_root = tempfile::Builder::new()
+        .prefix(".nuflow-spool-root-")
+        .tempdir_in(output_dir)
+        .map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::Io,
+                format!("Creating spool workspace: {e}"),
+            ))
+        })?;
     let mut spool: HashMap<String, tempfile::TempPath> = HashMap::new();
     let mut names = HashSet::new();
     let mut name_keys = HashSet::new();
@@ -382,7 +392,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
             if prefix_len > SPOOL_THRESHOLD_BYTES {
                 let mut tmp = tempfile::Builder::new()
                     .prefix(".nuflow-spool-")
-                    .tempfile()
+                    .tempfile_in(spool_root.path())
                     .map_err(|e| {
                         anyhow::Error::new(NuflowError::new(
                             ErrorCode::Io,
@@ -456,14 +466,13 @@ pub(crate) fn process_cancellable_with_dir_keys(
     // UTF-16 text entries are transcoded to UTF-8 here.
     preflight(&mut entries)?;
     cancel.check()?;
-    let spool_dir = std::env::temp_dir();
     let refs = imaging::convert_entries_spooled(
         &mut entries,
         &mut names,
         settings,
         &mut stats,
         cancel,
-        Some((&mut spool, spool_dir.as_path())),
+        Some((&mut spool, spool_root.path())),
     )?;
 
     // Rewrite original image names to their new paths across all supported resources.
@@ -501,6 +510,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
         settings.duplicates,
         settings.unused,
         &spool,
+        cancel,
     )?;
     stats.duplicates = duplicates;
     stats.unused = unused;
@@ -561,6 +571,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
         )?;
         writer.write_all(b"application/epub+zip")?;
         for (name, bytes, dir) in &entries {
+            cancel.check()?;
             if name == "mimetype" {
                 continue;
             }
@@ -579,9 +590,25 @@ pub(crate) fn process_cancellable_with_dir_keys(
             } else {
                 writer.start_file(name, opts)?;
                 match spool.get(name) {
-                    // NF-01: stream spooled entries copy-through.
+                    // NF-01: bounded, cancellable stream copy-through for spooled entries.
                     Some(path) => {
-                        std::io::copy(&mut File::open(path)?, &mut writer)?;
+                        let mut file = File::open(path)?;
+                        let copied = copy_bounded_cancellable(
+                            &mut file,
+                            &mut writer,
+                            name,
+                            MAX_ZIP_ENTRY_BYTES.saturating_add(1),
+                            cancel,
+                        )?;
+                        if copied > MAX_ZIP_ENTRY_BYTES {
+                            return Err(NuflowError::new(
+                                ErrorCode::UnsafeArchive,
+                                format!(
+                                    "Spooled entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}"
+                                ),
+                            )
+                            .into());
+                        }
                     }
                     None => writer.write_all(bytes)?,
                 }
@@ -592,6 +619,9 @@ pub(crate) fn process_cancellable_with_dir_keys(
         // truncated EPUB behind (mirrors the settings save in types.rs).
         file.sync_all()?;
     }
+    drop(entries);
+    drop(spool);
+    drop(spool_root);
 
     cancel.check()?;
     validate(tmp.path(), settings.format).map_err(|e| {
@@ -605,8 +635,13 @@ pub(crate) fn process_cancellable_with_dir_keys(
         }
     })?;
     tmp.persist_noclobber(&output).map_err(|e| {
+        let code = if e.error.kind() == std::io::ErrorKind::AlreadyExists {
+            ErrorCode::OutputExists
+        } else {
+            ErrorCode::Io
+        };
         anyhow::Error::new(NuflowError::new(
-            ErrorCode::Io,
+            code,
             format!("Saving EPUB without overwriting: {}", e.error),
         ))
     })?;
@@ -640,6 +675,9 @@ fn xml_decl_encoding_span(text: &str) -> Option<(usize, usize, String)> {
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
+        if i >= bytes.len() {
+            break;
+        }
         let name_start = i;
         while i < bytes.len() && !bytes[i].is_ascii_whitespace() && bytes[i] != b'=' {
             i += 1;
@@ -648,17 +686,29 @@ fn xml_decl_encoding_span(text: &str) -> Option<(usize, usize, String)> {
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
-        if i >= bytes.len() || bytes[i] != b'=' {
+        if i >= bytes.len() {
+            break;
+        }
+        if bytes[i] != b'=' {
+            if attr_name.is_empty() {
+                i += 1;
+            }
             continue;
         }
         i += 1;
         while i < bytes.len() && bytes[i].is_ascii_whitespace() {
             i += 1;
         }
-        let quote = *bytes.get(i)?;
-        if quote != b'"' && quote != b'\'' {
-            return None;
+        let Some(&first) = bytes.get(i) else {
+            break;
+        };
+        if first != b'"' && first != b'\'' {
+            while i < bytes.len() && !bytes[i].is_ascii_whitespace() {
+                i += 1;
+            }
+            continue;
         }
+        let quote = first;
         i += 1;
         let val_start_rel = i;
         while i < bytes.len() && bytes[i] != quote {
@@ -680,7 +730,8 @@ fn xml_decl_encoding_span(text: &str) -> Option<(usize, usize, String)> {
 }
 
 /// Decode a text entry to UTF-8, transcoding UTF-16 (spec-legal in EPUB).
-fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
+/// Returns `(decoded_text, was_transcoded)`.
+fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<(String, bool)> {
     let unsupported = |detail: String| {
         anyhow::Error::new(NuflowError::new(ErrorCode::UnsupportedEncoding, detail))
     };
@@ -731,17 +782,19 @@ fn decode_text_entry(name: &str, bytes: &[u8]) -> Result<String> {
             }
         }
     }
-    Ok(text)
+    Ok((text, is_utf16))
 }
 
-fn normalize_xml_declaration(text: &str) -> String {
+fn normalize_xml_declaration(text: &str, was_transcoded: bool) -> String {
     // After UTF-16 -> UTF-8 transcoding the leading <?xml?> declaration must say UTF-8.
-    if let Some((start, end, _)) = xml_decl_encoding_span(text) {
-        let mut out = String::with_capacity(text.len() + 8);
-        out.push_str(&text[..start]);
-        out.push_str("UTF-8");
-        out.push_str(&text[end..]);
-        return out;
+    if was_transcoded {
+        if let Some((start, end, _)) = xml_decl_encoding_span(text) {
+            let mut out = String::with_capacity(text.len() + 8);
+            out.push_str(&text[..start]);
+            out.push_str("UTF-8");
+            out.push_str(&text[end..]);
+            return out;
+        }
     }
     text.to_owned()
 }
@@ -753,8 +806,8 @@ pub(crate) fn preflight(entries: &mut [Entry]) -> Result<()> {
         if *dir || !crate::resources::is_text(name) {
             continue;
         }
-        let text = decode_text_entry(name, bytes)?;
-        *bytes = normalize_xml_declaration(&text).into_bytes();
+        let (text, was_transcoded) = decode_text_entry(name, bytes)?;
+        *bytes = normalize_xml_declaration(&text, was_transcoded).into_bytes();
     }
     let container = entries
         .iter()

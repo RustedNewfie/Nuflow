@@ -554,3 +554,25 @@ fn collision_key_greek_cyrillic_and_prefs_size_cap() {
     let loaded = load_saved_prefs_from(&oversized);
     assert_eq!(loaded, AppPrefs::default());
 }
+
+#[test]
+fn collision_key_vietnamese_multi_mark_and_canonical_ordering() {
+    use nuflow_epub_optimizer::types::collision_key;
+
+    assert_eq!(
+        collision_key("Tiếng_Việt.epub"),
+        collision_key("Tie\u{302}\u{301}ng_Vie\u{323}\u{302}t.epub")
+    );
+    assert_eq!(
+        collision_key("Tiếng_Việt.epub"),
+        collision_key("Tie\u{302}\u{301}ng_Vie\u{302}\u{323}t.epub")
+    );
+    assert_eq!(
+        collision_key("Ở_Nhà.epub"),
+        collision_key("o\u{309}\u{31b}_nha\u{300}.epub")
+    );
+    assert_eq!(
+        collision_key("Thượng.epub"),
+        collision_key("thu\u{323}\u{31b}o\u{323}\u{31b}ng.epub")
+    );
+}

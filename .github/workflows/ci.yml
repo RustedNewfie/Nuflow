@@ -135,6 +135,9 @@ jobs:
       - name: Run Clippy
         run: cargo clippy --locked --all-targets -- -D warnings
 
+      - name: Check fuzz targets
+        run: cargo check --manifest-path fuzz/Cargo.toml
+
       - name: Validate Linux packaging script, desktop entry & version sync
         run: |
           bash -n scripts/build-linux.sh scripts/check-version-sync.sh

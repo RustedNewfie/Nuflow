@@ -1060,3 +1060,80 @@ fn process_round5_rejects_utf32_le_and_be_boms() {
         );
     }
 }
+
+#[test]
+fn process_round7_rejects_control_char_entry_and_handles_xml_decl_attrs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // RS-07: ZIP entry names containing ASCII control characters must be rejected.
+    let ctrl_epub = tmp.path().join("ctrl_name.epub");
+    write_custom_epub(
+        &ctrl_epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+            ("OEBPS/bad\x07file.txt", b"x"),
+        ],
+    );
+    let err = process(&ctrl_epub, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&err),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsafeArchive),
+        "{err:#}"
+    );
+
+    // RS-19: unquoted attr before encoding='UTF-16' on UTF-8 bytes must still be caught,
+    // while valid UTF-8 lowercase encoding='utf-8' stays untouched (only UTF-16 transcodes rewrite).
+    let unquoted_utf16 = tmp.path().join("unquoted_decl.epub");
+    write_custom_epub(
+        &unquoted_utf16,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<?xml version=1.0 encoding="UTF-16"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>x</p></body></html>"#,
+            ),
+        ],
+    );
+    let enc_err = process(&unquoted_utf16, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(
+        nuflow_epub_optimizer::errors::error_code(&enc_err),
+        Some(nuflow_epub_optimizer::errors::ErrorCode::UnsupportedEncoding),
+        "{enc_err:#}"
+    );
+
+    // Non-transcoded UTF-8 preserves its original lowercase xml encoding attribute.
+    let lowercase_utf8 = tmp.path().join("lower_utf8.epub");
+    write_custom_epub(
+        &lowercase_utf8,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Test</dc:title><dc:identifier>urn:test:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<?xml version="1.0" encoding="utf-8"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+        ],
+    );
+    let (out_epub, _) = process(&lowercase_utf8, Settings::default(), &out_dir).unwrap();
+    let mut zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+    let mut ch1 = String::new();
+    zip.by_name("OEBPS/ch1.xhtml")
+        .unwrap()
+        .read_to_string(&mut ch1)
+        .unwrap();
+    assert!(ch1.contains(r#"encoding="utf-8""#), "{ch1}");
+}

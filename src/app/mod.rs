@@ -28,22 +28,25 @@ use crate::{
 };
 use eframe::egui;
 use std::{
-    collections::{BTreeMap, HashMap},
-    path::PathBuf,
+    collections::{BTreeMap, HashMap, HashSet},
+    path::{Path, PathBuf},
     sync::{
+        atomic::{AtomicBool, Ordering},
         mpsc::{Receiver, TryRecvError},
         Arc,
     },
 };
 use theme::{
-    apply_app_icon, eink_card_frame, load_icon_texture, primary_icon_button, render_app_icon,
+    apply_app_icon, eink_card_frame, load_app_icon_texture, primary_icon_button, render_app_icon,
     secondary_icon_button, AppIcons,
 };
 
 const MAX_LOG_LINES: usize = 2000;
+const MAX_DEFERRED_PATHS: usize = 500;
 
 /// Cached duplicate-output collision groups keyed by queue revision, format and suffix flag.
 type CollisionCache = Option<(u64, OutputFormat, bool, Vec<(String, Vec<PathBuf>)>)>;
+type LogGalleyCache = Option<(u64, u32, bool, u32, Arc<egui::Galley>)>;
 
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub struct AddReport {
@@ -54,16 +57,24 @@ pub struct AddReport {
 
 pub struct App {
     pub files: Vec<PathBuf>,
+    file_keys: HashSet<PathBuf>,
     file_sizes: HashMap<PathBuf, Option<u64>>,
     queue_rev: u64,
     collision_cache: CollisionCache,
     confirm_clear_queue: bool,
     show_collision_details: bool,
+    deferred_paths: Vec<PathBuf>,
     output: Option<PathBuf>,
     log: Vec<LogLine>,
     log_text_cache: String,
     log_dirty: bool,
+    log_rev: u64,
+    log_galley_cache: LogGalleyCache,
+    log_truncated_count: usize,
     rx: Option<Receiver<WorkerEvent>>,
+    worker_handle: Option<std::thread::JoinHandle<()>>,
+    reaping_workers: Vec<std::thread::JoinHandle<()>>,
+    worker_completed: Option<Arc<AtomicBool>>,
     busy: bool,
     cancelling: bool,
     format: OutputFormat,
@@ -108,9 +119,17 @@ pub struct App {
 
 impl Default for App {
     fn default() -> Self {
-        let prefs = types::load_saved_prefs();
+        let (prefs, prefs_warning) = types::load_saved_prefs_with_warning();
         let lang = prefs.language.unwrap_or_else(i18n::detect_system_language);
-        Self::with_prefs(prefs, lang)
+        let mut app = Self::with_prefs(prefs, lang);
+        if let Some(msg) = prefs_warning {
+            app.push_log(LogLine {
+                kind: LogKind::Warning,
+                text: format!("⚠ {msg}"),
+                bold_range: None,
+            });
+        }
+        app
     }
 }
 
@@ -124,16 +143,24 @@ impl App {
         .is_none();
         Self {
             files: vec![],
+            file_keys: HashSet::new(),
             file_sizes: HashMap::new(),
             queue_rev: 0,
             collision_cache: None,
             confirm_clear_queue: false,
             show_collision_details: false,
+            deferred_paths: Vec::new(),
             output: None,
             log: vec![],
             log_text_cache: String::new(),
             log_dirty: false,
+            log_rev: 0,
+            log_galley_cache: None,
+            log_truncated_count: 0,
             rx: None,
+            worker_handle: None,
+            reaping_workers: Vec::new(),
+            worker_completed: None,
             busy: false,
             cancelling: false,
             format: OutputFormat::Jpeg,
@@ -196,7 +223,7 @@ impl App {
             .collect()
     }
 
-    pub fn cached_output_collisions(&mut self, settings: &Settings) -> Vec<(String, Vec<PathBuf>)> {
+    fn ensure_collision_cache(&mut self, settings: &Settings) -> usize {
         let key_rev = self.queue_rev;
         let key_fmt = settings.format;
         let key_suffix = settings.append_format_suffix;
@@ -209,15 +236,96 @@ impl App {
             self.collision_cache = Some((key_rev, key_fmt, key_suffix, computed));
         }
         match &self.collision_cache {
+            Some((_, _, _, list)) => list.len(),
+            None => 0,
+        }
+    }
+
+    pub fn cached_output_collisions(&mut self, settings: &Settings) -> Vec<(String, Vec<PathBuf>)> {
+        let _ = self.ensure_collision_cache(settings);
+        match &self.collision_cache {
             Some((_, _, _, list)) if !list.is_empty() => list.clone(),
             _ => Vec::new(),
         }
     }
 
-    pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
-        if self.busy {
-            self.cancel.cancel();
+    fn format_collision_tip(&self) -> String {
+        let Some((_, _, _, list)) = &self.collision_cache else {
+            return String::new();
+        };
+        list.iter()
+            .map(|(out_name, paths)| {
+                self.lang
+                    .format_duplicate_output_warning(out_name, paths.len())
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    }
+
+    pub(super) fn normalize_queue_key(path: &Path) -> PathBuf {
+        std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
+    }
+
+    fn reap_finished_workers(&mut self) {
+        if self.reaping_workers.is_empty() {
+            return;
         }
+        let mut still_running = Vec::new();
+        for handle in self.reaping_workers.drain(..) {
+            if handle.is_finished() {
+                let _ = handle.join();
+            } else {
+                still_running.push(handle);
+            }
+        }
+        self.reaping_workers = still_running;
+    }
+
+    fn park_worker_handle(&mut self, handle: std::thread::JoinHandle<()>) {
+        if handle.is_finished() {
+            let _ = handle.join();
+        } else {
+            self.reaping_workers.push(handle);
+        }
+    }
+
+    fn finish_worker_cleanup(&mut self) {
+        self.busy = false;
+        self.cancelling = false;
+        self.progress = None;
+        self.current_file = None;
+        self.rx = None;
+        self.worker_completed = None;
+        if let Some(handle) = self.worker_handle.take() {
+            self.park_worker_handle(handle);
+        }
+        self.reap_finished_workers();
+    }
+
+    fn retire_active_worker(&mut self) {
+        self.cancel.cancel();
+        self.rx = None;
+        self.worker_completed = None;
+        if let Some(handle) = self.worker_handle.take() {
+            self.park_worker_handle(handle);
+        }
+        self.reap_finished_workers();
+    }
+
+    fn join_worker(&mut self) {
+        self.cancel.cancel();
+        self.rx = None;
+        self.worker_completed = None;
+        if let Some(handle) = self.worker_handle.take() {
+            let _ = handle.join();
+        }
+        for handle in self.reaping_workers.drain(..) {
+            let _ = handle.join();
+        }
+    }
+
+    pub fn attach_worker(&mut self, rx: Receiver<WorkerEvent>) {
+        self.retire_active_worker();
         self.cancel = types::CancelToken::new();
         self.busy = true;
         self.cancelling = false;
@@ -278,7 +386,12 @@ impl App {
         &self.log
     }
 
+    pub fn log_truncated_count(&self) -> usize {
+        self.log_truncated_count
+    }
+
     pub fn poll_worker_events(&mut self) {
+        self.reap_finished_workers();
         let mut new_logs = Vec::new();
         let mut finished = false;
         let mut disconnected_early = false;
@@ -306,23 +419,21 @@ impl App {
             self.push_log(line);
         }
         if finished {
-            self.busy = false;
-            self.cancelling = false;
-            self.progress = None;
-            self.current_file = None;
-            self.rx = None;
+            self.finish_worker_cleanup();
         } else if disconnected_early {
-            let tr = self.lang.tr();
-            self.push_log(LogLine {
-                kind: LogKind::Error,
-                text: format!("✗ {} ({})", tr.log_failed, self.lang.msg_worker_stopped()),
-                bold_range: None,
-            });
-            self.busy = false;
-            self.cancelling = false;
-            self.progress = None;
-            self.current_file = None;
-            self.rx = None;
+            let completed_cleanly = self
+                .worker_completed
+                .as_ref()
+                .is_some_and(|c| c.load(Ordering::Acquire));
+            if !completed_cleanly {
+                let tr = self.lang.tr();
+                self.push_log(LogLine {
+                    kind: LogKind::Error,
+                    text: format!("✗ {} ({})", tr.log_failed, self.lang.msg_worker_stopped()),
+                    bold_range: None,
+                });
+            }
+            self.finish_worker_cleanup();
         }
     }
 
@@ -408,11 +519,7 @@ impl App {
             style.spacing.scroll.bar_width = 10.0;
         });
 
-        let app_icon_texture = Some(load_icon_texture(
-            &cc.egui_ctx,
-            "app_icon_default",
-            DEFAULT_APP_ICON_BYTES,
-        ));
+        let app_icon_texture = Some(load_app_icon_texture(&cc.egui_ctx));
 
         // App implements Drop, so struct-update syntax cannot move out of
         // Self::default(); assign the overridden fields instead.
@@ -473,11 +580,13 @@ impl App {
                             report.skipped_unsupported += 1;
                             continue;
                         }
-                        if self.files.contains(&f) {
+                        let key = Self::normalize_queue_key(&f);
+                        if self.file_keys.contains(&key) {
                             report.skipped_duplicate += 1;
                         } else {
                             let size = std::fs::metadata(&f).ok().map(|m| m.len());
                             self.file_sizes.insert(f.clone(), size);
+                            self.file_keys.insert(key);
                             self.files.push(f);
                             report.added += 1;
                         }
@@ -487,11 +596,13 @@ impl App {
                 && p.extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
             {
-                if self.files.contains(&p) {
+                let key = Self::normalize_queue_key(&p);
+                if self.file_keys.contains(&key) {
                     report.skipped_duplicate += 1;
                 } else {
                     let size = std::fs::metadata(&p).ok().map(|m| m.len());
                     self.file_sizes.insert(p.clone(), size);
+                    self.file_keys.insert(key);
                     self.files.push(p);
                     report.added += 1;
                 }
@@ -526,15 +637,20 @@ impl App {
         self.log.clear();
         self.log_text_cache.clear();
         self.log_dirty = false;
+        self.log_rev = self.log_rev.wrapping_add(1);
+        self.log_galley_cache = None;
+        self.log_truncated_count = 0;
     }
 
     fn push_log(&mut self, line: LogLine) {
         if self.log.len() >= MAX_LOG_LINES {
             let drop_count = self.log.len() + 1 - MAX_LOG_LINES;
             self.log.drain(..drop_count);
+            self.log_truncated_count = self.log_truncated_count.saturating_add(drop_count);
         }
         self.log.push(line);
         self.log_dirty = true;
+        self.log_rev = self.log_rev.wrapping_add(1);
     }
 
     fn sync_log_cache(&mut self) {
@@ -570,6 +686,7 @@ impl App {
         mode: BatchMode,
         on_event: Option<RepaintCallback>,
     ) {
+        self.retire_active_worker();
         self.busy = true;
         self.cancelling = false;
         self.confirm_clear_queue = false;
@@ -590,17 +707,21 @@ impl App {
         }
         self.cancel = types::CancelToken::new();
         self.progress = Some((0, self.files.len()));
-        self.rx = Some(spawn_batch_worker_with_repaint(
+        let (rx, handle, completed) = worker::spawn_batch_worker_with_handle(
             self.files.clone(),
             settings,
             self.lang,
             mode,
             self.cancel.clone(),
             on_event,
-        ));
+        );
+        self.rx = Some(rx);
+        self.worker_handle = Some(handle);
+        self.worker_completed = Some(completed);
     }
 
     pub fn open_settings(&mut self) {
+        self.confirm_clear_queue = false;
         self.settings_width = self.default_width.to_string();
         self.settings_height = self.default_height.to_string();
         self.settings_user_defined =
@@ -611,6 +732,42 @@ impl App {
         self.settings_status = None;
         self.confirm_reset_defaults = false;
         self.show_settings = true;
+    }
+
+    pub fn handle_menu_settings(&mut self) {
+        if !self.show_settings {
+            self.open_settings();
+        }
+    }
+
+    pub fn handle_incoming_paths(&mut self, paths: Vec<PathBuf>, modal_open: bool) {
+        if paths.is_empty() {
+            return;
+        }
+        if self.busy {
+            self.push_log(LogLine {
+                kind: LogKind::Warning,
+                text: format!("⚠ {}", self.lang.msg_drop_busy()),
+                bold_range: None,
+            });
+        } else if modal_open {
+            // Defer drops arriving while Settings/About is open instead of discarding them.
+            let room = MAX_DEFERRED_PATHS.saturating_sub(self.deferred_paths.len());
+            if room > 0 {
+                self.deferred_paths.extend(paths.into_iter().take(room));
+            }
+        } else {
+            let report = self.add_with_report(paths);
+            self.log_add_report(report);
+        }
+    }
+
+    pub fn flush_deferred_paths(&mut self, modal_open: bool) {
+        if !modal_open && !self.busy && !self.deferred_paths.is_empty() {
+            let pending = std::mem::take(&mut self.deferred_paths);
+            let report = self.add_with_report(pending);
+            self.log_add_report(report);
+        }
     }
 
     pub fn apply_and_save_settings(
@@ -688,7 +845,7 @@ impl App {
 
 impl Drop for App {
     fn drop(&mut self) {
-        self.cancel.cancel();
+        self.join_worker();
     }
 }
 
@@ -699,8 +856,11 @@ impl eframe::App for App {
         if let Some(menu) = &self.native_menu {
             for action in menu.poll_actions() {
                 match action {
-                    menu::MenuAction::About => self.show_about = true,
-                    menu::MenuAction::Settings => self.open_settings(),
+                    menu::MenuAction::About => {
+                        self.confirm_clear_queue = false;
+                        self.show_about = true;
+                    }
+                    menu::MenuAction::Settings => self.handle_menu_settings(),
                 }
             }
         }
@@ -708,13 +868,16 @@ impl eframe::App for App {
         let modal_open = self.show_about || self.show_settings;
 
         if !modal_open {
+            if self.confirm_clear_queue && ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
+                self.confirm_clear_queue = false;
+            }
             #[cfg(not(target_os = "macos"))]
             let open_settings_shortcut =
                 ctx.input(|i| i.modifiers.ctrl && i.key_pressed(egui::Key::Comma));
             #[cfg(target_os = "macos")]
             let open_settings_shortcut = false;
-            if open_settings_shortcut && !self.show_settings {
-                self.open_settings();
+            if open_settings_shortcut {
+                self.handle_menu_settings();
             }
 
             if !self.busy && ctx.input(|i| i.modifiers.command && i.key_pressed(egui::Key::O)) {
@@ -728,35 +891,33 @@ impl eframe::App for App {
             }
         }
 
-        if !self.busy && !modal_open {
-            let dropped: Vec<PathBuf> = ctx.input(|i| {
-                if i.raw.dropped_files.is_empty() {
-                    Vec::new()
-                } else {
-                    i.raw
-                        .dropped_files
-                        .iter()
-                        .map(|f| f.path().to_path_buf())
-                        .collect()
-                }
-            });
-            if !dropped.is_empty() {
-                let report = self.add_with_report(dropped);
-                self.log_add_report(report);
+        let dropped: Vec<PathBuf> = ctx.input(|i| {
+            if i.raw.dropped_files.is_empty() {
+                Vec::new()
+            } else {
+                i.raw
+                    .dropped_files
+                    .iter()
+                    .map(|f| f.path().to_path_buf())
+                    .collect()
             }
-            // EPUBs opened via Finder "Open With" arrive as an Apple Event
-            // (macOS only); queue them like dropped files.
-            #[cfg(target_os = "macos")]
-            {
-                let opened = crate::macos_open::take_pending();
-                if !opened.is_empty() {
-                    let report = self.add_with_report(opened);
-                    self.log_add_report(report);
-                }
+        });
+        if !dropped.is_empty() {
+            self.handle_incoming_paths(dropped, modal_open);
+        }
+        // EPUBs opened via Finder "Open With" arrive as an Apple Event
+        // (macOS only); drain them even while busy/modal so pending paths
+        // do not pile up silently and apply later.
+        #[cfg(target_os = "macos")]
+        {
+            let opened = crate::macos_open::take_pending();
+            if !opened.is_empty() {
+                self.handle_incoming_paths(opened, modal_open);
             }
         }
 
         self.poll_worker_events();
+        self.flush_deferred_paths(modal_open);
 
         let tr = self.lang.tr();
 
@@ -836,6 +997,7 @@ impl eframe::App for App {
                             .on_hover_text(tr.tooltip_about)
                             .clicked()
                         {
+                            self.confirm_clear_queue = false;
                             self.show_about = true;
                         }
                         if ui
@@ -847,9 +1009,8 @@ impl eframe::App for App {
                             ))
                             .on_hover_text(tr.tooltip_settings)
                             .clicked()
-                            && !self.show_settings
                         {
-                            self.open_settings();
+                            self.handle_menu_settings();
                         }
                     });
                 });
@@ -864,10 +1025,10 @@ impl eframe::App for App {
                 let ready = !self.busy && !self.files.is_empty() && limits.is_some();
                 let convert_ready = ready && self.output.is_some();
                 let preview_settings = self.build_settings(limits);
-                let collisions = if !self.busy && !self.files.is_empty() {
-                    self.cached_output_collisions(&preview_settings)
+                let collision_count = if !self.busy && !self.files.is_empty() {
+                    self.ensure_collision_cache(&preview_settings)
                 } else {
-                    Vec::new()
+                    0
                 };
 
                 self.render_options_columns(ui, &dim_result);
@@ -901,20 +1062,13 @@ impl eframe::App for App {
                         }
                     }
 
-                    if !collisions.is_empty() {
-                        let tip = collisions
-                            .iter()
-                            .map(|(out_name, paths)| {
-                                self.lang
-                                    .format_duplicate_output_warning(out_name, paths.len())
-                            })
-                            .collect::<Vec<_>>()
-                            .join("\n");
+                    if collision_count > 0 {
+                        let tip = self.format_collision_tip();
                         let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
                         let badge_resp = ui
                             .add(
                                 egui::Button::new(
-                                    egui::RichText::new(format!("⚠ {}", collisions.len()))
+                                    egui::RichText::new(format!("⚠ {collision_count}"))
                                         .color(warn_color),
                                 )
                                 .min_size(egui::vec2(38.0, 24.0)),
@@ -928,9 +1082,8 @@ impl eframe::App for App {
                                 egui::Role::Button,
                                 true,
                                 format!(
-                                    "{} ({})",
-                                    self.lang.label_collisions_convert_note(),
-                                    collisions.len()
+                                    "{} ({collision_count})",
+                                    self.lang.label_collisions_convert_note()
                                 ),
                             )
                         });
@@ -987,22 +1140,27 @@ impl eframe::App for App {
                     }
                 });
 
-                if self.show_collision_details && !collisions.is_empty() {
-                    ui.add_space(4.0);
-                    let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
-                    egui::Frame::NONE
-                        .fill(ui.visuals().panel_fill)
-                        .stroke(egui::Stroke::new(1.0_f32, warn_color))
-                        .inner_margin(egui::Margin::symmetric(8, 6))
-                        .show(ui, |ui| {
-                            ui.colored_label(warn_color, self.lang.label_collisions_convert_note());
-                            for (out_name, paths) in &collisions {
-                                ui.small(
-                                    self.lang
-                                        .format_duplicate_output_warning(out_name, paths.len()),
+                if self.show_collision_details && collision_count > 0 {
+                    if let Some((_, _, _, collisions)) = &self.collision_cache {
+                        ui.add_space(4.0);
+                        let warn_color = log_line_color(LogKind::Warning, self.theme.is_dark());
+                        egui::Frame::NONE
+                            .fill(ui.visuals().panel_fill)
+                            .stroke(egui::Stroke::new(1.0_f32, warn_color))
+                            .inner_margin(egui::Margin::symmetric(8, 6))
+                            .show(ui, |ui| {
+                                ui.colored_label(
+                                    warn_color,
+                                    self.lang.label_collisions_convert_note(),
                                 );
-                            }
-                        });
+                                for (out_name, paths) in collisions {
+                                    ui.small(
+                                        self.lang
+                                            .format_duplicate_output_warning(out_name, paths.len()),
+                                    );
+                                }
+                            });
+                    }
                 }
 
                 if self.busy {
@@ -1060,9 +1218,20 @@ impl eframe::App for App {
                     ui.set_min_width(ui.available_width());
 
                     let is_dark = self.theme.is_dark();
+                    if self.log_truncated_count > 0 {
+                        let notice = self.lang.log_truncated_notice(self.log_truncated_count);
+                        ui.colored_label(
+                            log_line_color(LogKind::Warning, is_dark),
+                            format!("… +{}", self.log_truncated_count),
+                        )
+                        .on_hover_text(notice);
+                        ui.add_space(2.0);
+                    }
                     let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);
                     let full_log = self.log_text_cache.as_str();
                     let log_lines = &self.log;
+                    let log_rev = self.log_rev;
+                    let log_galley_cache = &mut self.log_galley_cache;
 
                     egui::ScrollArea::vertical()
                         .id_salt("console_log_scroll")
@@ -1071,13 +1240,33 @@ impl eframe::App for App {
                             let mut log_slice: &str = full_log;
                             let mut layouter =
                                 |ui: &egui::Ui, _text: &dyn egui::TextBuffer, wrap_width: f32| {
+                                    let wrap_bits = wrap_width.to_bits();
+                                    let size_bits = font_id.size.to_bits();
+                                    if let Some((rev, wb, dark, sb, ref galley)) = *log_galley_cache
+                                    {
+                                        if rev == log_rev
+                                            && wb == wrap_bits
+                                            && dark == is_dark
+                                            && sb == size_bits
+                                        {
+                                            return Arc::clone(galley);
+                                        }
+                                    }
                                     let job = build_log_layout_job(
                                         log_lines,
                                         font_id.clone(),
                                         wrap_width,
                                         is_dark,
                                     );
-                                    ui.fonts_mut(|f| f.layout_job(job))
+                                    let galley = ui.fonts_mut(|f| f.layout_job(job));
+                                    *log_galley_cache = Some((
+                                        log_rev,
+                                        wrap_bits,
+                                        is_dark,
+                                        size_bits,
+                                        Arc::clone(&galley),
+                                    ));
+                                    galley
                                 };
                             ui.add(
                                 egui::TextEdit::multiline(&mut log_slice)

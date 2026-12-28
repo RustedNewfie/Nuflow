@@ -1,6 +1,5 @@
 use crate::types::Settings;
-use regex::Regex;
-use std::{collections::BTreeMap, sync::OnceLock};
+use std::collections::BTreeMap;
 
 pub fn is_html_file(name: &str) -> bool {
     matches!(
@@ -36,23 +35,9 @@ pub fn clean_img_alt(source: &str, strip_all: bool) -> (String, usize) {
             continue;
         }
 
-        // Skip HTML comments verbatim
-        if source[i..].starts_with("<!--") {
-            if let Some(end) = source[i + 4..].find("-->") {
-                i = i + 4 + end + 3;
-            } else {
-                break;
-            }
-            continue;
-        }
-
-        // Skip CDATA sections verbatim
-        if source[i..].starts_with("<![CDATA[") {
-            if let Some(end) = source[i + 9..].find("]]>") {
-                i = i + 9 + end + 3;
-            } else {
-                break;
-            }
+        // Skip HTML comments, CDATA sections, and processing instructions verbatim
+        if let Some(next) = crate::css_cleanup::skip_markup_ignored_or_pi(source, i) {
+            i = next;
             continue;
         }
 
@@ -144,7 +129,10 @@ pub(crate) fn find_closing_tag_bounds_ci(slice: &str, tag: &str) -> Option<(usiz
             let b = bytes[j];
             if let Some(q) = quote {
                 if b == b'\\' {
-                    j += 2;
+                    j += 1;
+                    if j < bytes.len() && bytes[j] != b'\n' {
+                        j += 1;
+                    }
                     continue;
                 }
                 // Single/double-quoted JS/CSS strings cannot span lines; an
@@ -248,27 +236,19 @@ pub(crate) fn hex_nibble(b: u8) -> Option<u8> {
     }
 }
 
-fn percent_decode(input: &str) -> String {
-    let bytes = input.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (hex_nibble(bytes[i + 1]), hex_nibble(bytes[i + 2])) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
+fn decode_html_attr_value(raw: &str) -> String {
+    let decoded = crate::css_cleanup::decode_xml_entities_basic(raw);
+    if decoded.contains("&nbsp;") {
+        decoded.replace("&nbsp;", "\u{00A0}")
+    } else {
+        decoded
     }
-    String::from_utf8_lossy(&out).into_owned()
 }
 
 /// Empty or filename-like alt carries no accessibility information.
 fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
-    let alt = alt.trim();
+    let alt_decoded = decode_html_attr_value(alt);
+    let alt = alt_decoded.trim();
     if alt.is_empty() {
         return true;
     }
@@ -282,10 +262,14 @@ fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
         return true;
     }
     if let Some(src) = src {
-        let base = src.rsplit(['/', '\\']).next().unwrap_or(src);
+        let src_decoded = decode_html_attr_value(src);
+        let base = src_decoded
+            .rsplit(['/', '\\'])
+            .next()
+            .unwrap_or(&src_decoded);
         let stem = base.rsplit_once('.').map(|(s, _)| s).unwrap_or(base);
-        let decoded_base = percent_decode(base);
-        let decoded_stem = percent_decode(stem);
+        let decoded_base = crate::resources::decode_percent_lossy(base);
+        let decoded_stem = crate::resources::decode_percent_lossy(stem);
         if alt.eq_ignore_ascii_case(base)
             || alt.eq_ignore_ascii_case(stem)
             || alt.eq_ignore_ascii_case(&decoded_base)
@@ -404,12 +388,10 @@ fn strip_alt_from_img_inner(inner: &str, strip_all: bool) -> Option<(String, usi
     Some((rebuilt, alt_count))
 }
 
-fn spaced_regex() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"[ \t]{2,}").unwrap())
-}
-
-fn repair_missing_entities(input: &str) -> (String, usize) {
+fn repair_missing_entities(input: &str) -> (std::borrow::Cow<'_, str>, usize) {
+    if !input.contains('&') {
+        return (std::borrow::Cow::Borrowed(input), 0);
+    }
     const NAMES: &[&str] = &["nbsp", "amp", "lt", "gt", "quot", "apos"];
     let bytes = input.as_bytes();
     let len = bytes.len();
@@ -474,113 +456,188 @@ fn repair_missing_entities(input: &str) -> (String, usize) {
             i += ch.len_utf8();
         }
     }
-    (out, count)
+    if count == 0 {
+        (std::borrow::Cow::Borrowed(input), 0)
+    } else {
+        (std::borrow::Cow::Owned(out), count)
+    }
 }
 
 fn transform_text_node(
     part: &str,
     settings: Settings,
-    spaced: &Regex,
     counts: &mut BTreeMap<String, usize>,
 ) -> String {
-    let mut text = part.to_owned();
-    if settings.repair {
-        let (repaired, n) = repair_missing_entities(&text);
+    let repaired = if settings.repair {
+        let (rep, n) = repair_missing_entities(part);
         if n > 0 {
             *counts
                 .entry("HTML: missing entity semicolon".to_string())
                 .or_insert(0) += n;
-            text = repaired;
         }
+        rep
+    } else {
+        std::borrow::Cow::Borrowed(part)
+    };
+    if !settings.clean {
+        return repaired.into_owned();
     }
-    if settings.clean {
-        if settings.categories.invisible {
-            for (ch, label) in [
-                ('\u{200B}', "U+200B zero-width space"),
-                ('\u{200C}', "U+200C zero-width non-joiner"),
-                ('\u{200D}', "U+200D zero-width joiner"),
-                ('\u{2060}', "U+2060 word joiner"),
-                ('\u{FEFF}', "U+FEFF BOM"),
-            ] {
-                let n = text.matches(ch).count();
-                if n > 0 {
-                    *counts.entry(label.to_string()).or_insert(0) += n;
-                    text = text.replace(ch, "");
+
+    let cats = settings.categories;
+    if !cats.invisible && !cats.soft_hyphen && !cats.ligatures && !cats.repeated_spaces && !cats.nbsp
+    {
+        return repaired.into_owned();
+    }
+
+    let src = repaired.as_ref();
+    let mut out: Option<String> = None;
+    let mut hspace_count = 0usize;
+    let mut hspace_start = 0usize;
+    let mut first_hspace = ' ';
+
+    let flush_hspace = |out: &mut String,
+                        hspace_count: &mut usize,
+                        first_hspace: char,
+                        counts: &mut BTreeMap<String, usize>| {
+        if *hspace_count >= 2 {
+            *counts
+                .entry("Repeated spaces/tabs".to_string())
+                .or_insert(0) += 1;
+            out.push(' ');
+        } else if *hspace_count == 1 {
+            out.push(first_hspace);
+        }
+        *hspace_count = 0;
+    };
+
+    for (idx, ch) in src.char_indices() {
+        if cats.invisible {
+            let label = match ch {
+                '\u{200B}' => Some("U+200B zero-width space"),
+                '\u{200C}' => Some("U+200C zero-width non-joiner"),
+                '\u{200D}' => Some("U+200D zero-width joiner"),
+                '\u{2060}' => Some("U+2060 word joiner"),
+                '\u{FEFF}' => Some("U+FEFF BOM"),
+                _ => None,
+            };
+            if let Some(label) = label {
+                *counts.entry(label.to_string()).or_insert(0) += 1;
+                if out.is_none() {
+                    let prefix_end = if hspace_count > 0 { hspace_start } else { idx };
+                    let mut buf = String::with_capacity(src.len());
+                    buf.push_str(&src[..prefix_end]);
+                    out = Some(buf);
+                }
+                continue;
+            }
+        }
+        if cats.soft_hyphen && ch == '\u{00AD}' {
+            *counts.entry("U+00AD soft hyphen".to_string()).or_insert(0) += 1;
+            if out.is_none() {
+                let prefix_end = if hspace_count > 0 { hspace_start } else { idx };
+                let mut buf = String::with_capacity(src.len());
+                buf.push_str(&src[..prefix_end]);
+                out = Some(buf);
+            }
+            continue;
+        }
+        if cats.repeated_spaces && (ch == ' ' || ch == '\t') {
+            if hspace_count == 0 {
+                hspace_start = idx;
+                first_hspace = ch;
+                hspace_count = 1;
+            } else {
+                hspace_count += 1;
+                if out.is_none() {
+                    let mut buf = String::with_capacity(src.len());
+                    buf.push_str(&src[..hspace_start]);
+                    out = Some(buf);
                 }
             }
+            continue;
         }
-        if settings.categories.soft_hyphen {
-            let ch = '\u{00AD}';
-            let n = text.matches(ch).count();
-            if n > 0 {
-                *counts.entry("U+00AD soft hyphen".to_string()).or_insert(0) += n;
-                text = text.replace(ch, "");
+
+        let ligature = if cats.ligatures {
+            match ch {
+                'ﬁ' => Some(("Ligature ﬁ → fi", "fi")),
+                'ﬂ' => Some(("Ligature ﬂ → fl", "fl")),
+                'ﬀ' => Some(("Ligature ﬀ → ff", "ff")),
+                'ﬃ' => Some(("Ligature ﬃ → ffi", "ffi")),
+                'ﬄ' => Some(("Ligature ﬄ → ffl", "ffl")),
+                'ﬅ' => Some(("Ligature ﬅ → st", "st")),
+                'ﬆ' => Some(("Ligature ﬆ → st", "st")),
+                _ => None,
             }
+        } else {
+            None
+        };
+        if let Some((label, replacement)) = ligature {
+            *counts.entry(label.to_string()).or_insert(0) += 1;
+            let buf = out.get_or_insert_with(|| {
+                let prefix_end = if hspace_count > 0 { hspace_start } else { idx };
+                let mut b = String::with_capacity(src.len());
+                b.push_str(&src[..prefix_end]);
+                b
+            });
+            flush_hspace(buf, &mut hspace_count, first_hspace, counts);
+            buf.push_str(replacement);
+            continue;
         }
-        if settings.categories.ligatures {
-            for (from, to) in [
-                ("ﬁ", "fi"),
-                ("ﬂ", "fl"),
-                ("ﬀ", "ff"),
-                ("ﬃ", "ffi"),
-                ("ﬄ", "ffl"),
-                ("ﬅ", "st"),
-                ("ﬆ", "st"),
-            ] {
-                let n = text.matches(from).count();
-                if n > 0 {
-                    *counts.entry(format!("Ligature {from} → {to}")).or_insert(0) += n;
-                    text = text.replace(from, to);
-                }
-            }
+
+        if cats.nbsp && ch == '\u{00A0}' {
+            *counts
+                .entry("U+00A0 non-breaking space".to_string())
+                .or_insert(0) += 1;
+            let buf = out.get_or_insert_with(|| {
+                let prefix_end = if hspace_count > 0 { hspace_start } else { idx };
+                let mut b = String::with_capacity(src.len());
+                b.push_str(&src[..prefix_end]);
+                b
+            });
+            flush_hspace(buf, &mut hspace_count, first_hspace, counts);
+            buf.push(' ');
+            continue;
         }
-        if settings.categories.repeated_spaces {
-            let n = spaced.find_iter(&text).count();
-            if n > 0 {
-                *counts
-                    .entry("Repeated spaces/tabs".to_string())
-                    .or_insert(0) += n;
-                text = spaced.replace_all(&text, " ").into_owned();
-            }
-        }
-        if settings.categories.nbsp {
-            let ch = '\u{00A0}';
-            let n = text.matches(ch).count();
-            if n > 0 {
-                *counts
-                    .entry("U+00A0 non-breaking space".to_string())
-                    .or_insert(0) += n;
-                text = text.replace(ch, " ");
-            }
+
+        if let Some(buf) = out.as_mut() {
+            flush_hspace(buf, &mut hspace_count, first_hspace, counts);
+            buf.push(ch);
+        } else {
+            hspace_count = 0;
         }
     }
-    text
+
+    if let Some(mut buf) = out {
+        flush_hspace(&mut buf, &mut hspace_count, first_hspace, counts);
+        buf
+    } else {
+        repaired.into_owned()
+    }
 }
 
 /// Experimental text-node cleanup: operates on text nodes only, preserving tags,
 /// attributes, HTML comments, CDATA sections, `<script>`/`<style>` raw blocks,
 /// and nested `<pre>`/`<code>` elements.
 pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<String, usize>) {
-    let spaced = spaced_regex();
     let bytes = source.as_bytes();
     let len = bytes.len();
     let mut result = String::with_capacity(len);
     let mut counts = BTreeMap::new();
     let mut i = 0usize;
     let mut text_start = 0usize;
-    let mut protected_depth = 0usize;
+    let mut protected_stack: Vec<u8> = Vec::new();
 
     let flush_text = |end: usize,
                       start: &mut usize,
-                      depth: usize,
+                      is_protected: bool,
                       out: &mut String,
                       cnts: &mut BTreeMap<String, usize>| {
         if *start < end {
             let slice = &source[*start..end];
-            if depth > 0 {
+            if is_protected {
                 out.push_str(slice);
             } else {
-                out.push_str(&transform_text_node(slice, settings, spaced, cnts));
+                out.push_str(&transform_text_node(slice, settings, cnts));
             }
             *start = end;
         }
@@ -598,7 +655,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             flush_text(
                 i,
                 &mut text_start,
-                protected_depth,
+                !protected_stack.is_empty(),
                 &mut result,
                 &mut counts,
             );
@@ -618,7 +675,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             flush_text(
                 i,
                 &mut text_start,
-                protected_depth,
+                !protected_stack.is_empty(),
                 &mut result,
                 &mut counts,
             );
@@ -639,7 +696,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                 flush_text(
                     i,
                     &mut text_start,
-                    protected_depth,
+                    !protected_stack.is_empty(),
                     &mut result,
                     &mut counts,
                 );
@@ -662,7 +719,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                 flush_text(
                     i,
                     &mut text_start,
-                    protected_depth,
+                    !protected_stack.is_empty(),
                     &mut result,
                     &mut counts,
                 );
@@ -691,20 +748,30 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                 flush_text(
                     i,
                     &mut text_start,
-                    protected_depth,
+                    !protected_stack.is_empty(),
                     &mut result,
                     &mut counts,
                 );
                 let tag = &source[i..=tag_end];
-                if starts_with_closing_tag_ci(tag, "pre") || starts_with_closing_tag_ci(tag, "code")
-                {
-                    protected_depth = protected_depth.saturating_sub(1);
+                let close_kind = if starts_with_closing_tag_ci(tag, "pre") {
+                    Some(b'p')
+                } else if starts_with_closing_tag_ci(tag, "code") {
+                    Some(b'c')
+                } else {
+                    None
+                };
+                if let Some(kind) = close_kind {
+                    if let Some(pos) = protected_stack.iter().rposition(|&k| k == kind) {
+                        protected_stack.remove(pos);
+                    }
                 }
                 result.push_str(tag);
-                if (starts_with_tag_ci(tag, "pre") || starts_with_tag_ci(tag, "code"))
-                    && !tag.trim_end().ends_with("/>")
-                {
-                    protected_depth += 1;
+                if !tag.trim_end().ends_with("/>") {
+                    if starts_with_tag_ci(tag, "pre") {
+                        protected_stack.push(b'p');
+                    } else if starts_with_tag_ci(tag, "code") {
+                        protected_stack.push(b'c');
+                    }
                 }
                 i = tag_end + 1;
                 text_start = i;
@@ -718,7 +785,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
     flush_text(
         len,
         &mut text_start,
-        protected_depth,
+        !protected_stack.is_empty(),
         &mut result,
         &mut counts,
     );

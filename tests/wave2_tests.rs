@@ -3,10 +3,13 @@ mod common;
 use common::tiny_png;
 use nuflow_epub_optimizer::{
     app::{format_error_localized, spawn_batch_worker_cancellable, BatchMode, WorkerEvent},
-    clean_img_alt, convert_entries, detect_image_traits,
+    clean_img_alt, convert_entries, detect_image_traits, drop_unsupported_layout, encode_image,
     errors::{error_code, ErrorCode},
     i18n::Language,
+    optimize,
     pipeline::{process, validate},
+    reconcile_manifest, remove_embedded_fonts, remove_unused_css, strip_unsupported_layout_css,
+    transform_html,
     types::{CancelToken, CleanCategories, OutputFormat, Settings, Stats},
 };
 use std::{collections::HashSet, fs::File, io::Write, path::Path};
@@ -348,3 +351,240 @@ fn r2_15_extra_localization_helpers_non_empty() {
         assert!(warn.contains('2'), "{lang:?}: {warn}");
     }
 }
+
+#[test]
+fn r03_inline_script_protects_unreferenced_image() {
+    let mut entries = vec![
+        ("OEBPS/package.opf".to_string(), OPF.to_vec(), false),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><script>var p = "img/" + "a.png";</script></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/a.png".to_string(), tiny_png(1, 2, 3, 255), false),
+    ];
+    let (dups, unused) = optimize(&mut entries, OutputFormat::Png, true, true).unwrap();
+    assert_eq!((dups, unused), (0, 0));
+    assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/a.png"));
+}
+
+#[test]
+fn r04_validator_handles_html_void_tags_xml_id_and_query_fragments() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("html_ids.epub");
+    let opf = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r04</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.html" media-type="text/html"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    write_epub(
+        &src,
+        opf,
+        &[
+            (
+                "OEBPS/ch.html",
+                br##"<html><body><div><br><span xml:id="target">ok</span></div><a href="#target?v=1">go</a><img src="img/a.png"></body></html>"##,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(2, 2, 2, 255)),
+        ],
+    );
+    validate(&src, OutputFormat::Png).unwrap();
+}
+
+#[test]
+fn r05_remove_embedded_fonts_ignores_quoted_font_family_and_keeps_parens() {
+    let css = concat!(
+        "@font-face { font-family: 'CustomFace'; src: url(\"fonts/a.woff2\") format(\"woff2\"); }\n",
+        "@font-face { font-family: 'KeepRemote'; src: url(\"https://example.com/font-family:Fake.woff2\"); }\n",
+        "body { font-family: 'CustomFace', \"Fallback\", serif; }\n",
+        "p { content: \"font-family: CustomFace;\"; }\n",
+    );
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".to_string(),
+            br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r05</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="css" href="style.css" media-type="text/css"/><item id="f" href="fonts/a.woff2" media-type="font/woff2"/></manifest><spine/></package>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/style.css".to_string(), css.as_bytes().to_vec(), false),
+        ("OEBPS/fonts/a.woff2".to_string(), b"wOF2".to_vec(), false),
+    ];
+    let removed = remove_embedded_fonts(&mut entries).unwrap();
+    assert_eq!(removed, 1);
+    let out_css = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|(n, _, _)| n == "OEBPS/style.css")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(!out_css.contains("'CustomFace'"), "{out_css}");
+    assert!(out_css.contains("\"Fallback\", serif"), "{out_css}");
+    assert!(out_css.contains("KeepRemote"), "{out_css}");
+    assert!(out_css.contains("content: \"font-family: CustomFace;\""), "{out_css}");
+}
+
+#[test]
+fn r08_remove_unused_css_decodes_xml_entities_in_class_and_id() {
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".to_string(),
+            br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r08</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="css" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="ch"/></spine></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><head><link rel="stylesheet" href="style.css"/></head><body><p class="&#x66;oo" id="&#x62;ar">hi</p></body></html>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/style.css".to_string(),
+            b".foo { color: red; } #bar { margin: 0; } .unused { color: blue; }".to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.rules_removed, 1);
+    let out_css = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|(n, _, _)| n == "OEBPS/style.css")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(out_css.contains(".foo"), "{out_css}");
+    assert!(out_css.contains("#bar"), "{out_css}");
+    assert!(!out_css.contains(".unused"), "{out_css}");
+}
+
+#[test]
+fn r09_reconcile_manifest_avoids_id_collision_with_external_item() {
+    let opf = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r09</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="img_added_0" href="https://example.com/remote.png" media-type="image/png"/><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    let mut entries = vec![
+        ("OEBPS/package.opf".to_string(), opf.to_vec(), false),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><img src="img/new.png"/></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/new.png".to_string(), tiny_png(4, 5, 6, 255), false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Png).unwrap();
+    let out_opf = std::str::from_utf8(&entries[0].1).unwrap();
+    assert_eq!(out_opf.matches(r#"id="img_added_0""#).count(), 1, "{out_opf}");
+    assert!(out_opf.contains(r#"href="img/new.png""#), "{out_opf}");
+}
+
+#[test]
+fn r10_layout_cleanup_tracks_parens_brackets_and_strips_svg_styles() {
+    let css = "p[data-x=\"{ }\"] { position: fixed; color: black; }";
+    let (cleaned, removed) = strip_unsupported_layout_css(css, false);
+    assert_eq!(removed, 1);
+    assert!(cleaned.contains("color: black"), "{cleaned}");
+    assert!(!cleaned.contains("position: fixed"), "{cleaned}");
+
+    let mut entries = vec![(
+        "OEBPS/fig.svg".to_string(),
+        br#"<svg xmlns="http://www.w3.org/2000/svg"><style>.a { display: flex; fill: black; }</style></svg>"#.to_vec(),
+        false,
+    )];
+    let removed_svg = drop_unsupported_layout(&mut entries);
+    assert_eq!(removed_svg, 1);
+    let out_svg = std::str::from_utf8(&entries[0].1).unwrap();
+    assert!(!out_svg.contains("display: flex"), "{out_svg}");
+    assert!(out_svg.contains("fill: black"), "{out_svg}");
+}
+
+#[test]
+fn r11_protected_stack_and_pi_skipping() {
+    let settings = Settings {
+        clean: true,
+        categories: CleanCategories::ALL,
+        ..Default::default()
+    };
+    let html = "<pre>keep</code>\u{200B}inside</pre><p>out\u{200B}side</p>";
+    let (out, _) = transform_html(html, settings);
+    assert!(out.contains("<pre>keep</code>\u{200B}inside</pre>"), "{out}");
+    assert!(out.contains("<p>outside</p>"), "{out}");
+
+    let with_pi = r#"<?pi img alt="keepme"?><img src="a.png" alt="a.png"/>"#;
+    let (alt_out, removed) = clean_img_alt(with_pi, true);
+    assert_eq!(removed, 1);
+    assert!(alt_out.contains(r#"<?pi img alt="keepme"?>"#), "{alt_out}");
+    assert!(!alt_out.contains(r#"alt="a.png""#), "{alt_out}");
+}
+
+#[test]
+fn r18_typed_error_codes_for_missing_opf_nan_quality_and_existing_output() {
+    let mut entries = vec![(
+        "OEBPS/ch.xhtml".to_string(),
+        br#"<html><body>x</body></html>"#.to_vec(),
+        false,
+    )];
+    let err = optimize(&mut entries, OutputFormat::Png, true, true).unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::MissingOpf));
+
+    let img = image::DynamicImage::ImageRgba8(image::RgbaImage::from_pixel(
+        2,
+        2,
+        image::Rgba([0, 0, 0, 255]),
+    ));
+    let nan_err = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Jpeg,
+            quality: f32::NAN,
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert_eq!(error_code(&nan_err), Some(ErrorCode::InvalidSettings));
+
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("book.epub");
+    write_epub(
+        &src,
+        OPF,
+        &[
+            (
+                "OEBPS/ch.xhtml",
+                br#"<html><body><img src="img/a.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(1, 2, 3, 255)),
+        ],
+    );
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let (out_path, _) = process(&src, Settings::default(), &out_dir).unwrap();
+    assert!(out_path.exists());
+    let exists_err = process(&src, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(error_code(&exists_err), Some(ErrorCode::OutputExists));
+}
+
+#[test]
+fn r20b_encryption_xml_preserves_comment_before_encrypted_data() {
+    let enc_xml = concat!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+        r#"<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">"#,
+        r#"<!-- keep-comment -->"#,
+        r#"<EncryptedData><CipherData><CipherReference URI="OEBPS/fonts/a.woff2"/></CipherData></EncryptedData>"#,
+        r#"<EncryptedData><CipherData><CipherReference URI="OEBPS/secret.bin"/></CipherData></EncryptedData>"#,
+        r#"</encryption>"#,
+    );
+    let mut entries = vec![
+        ("META-INF/encryption.xml".to_string(), enc_xml.as_bytes().to_vec(), false),
+        ("OEBPS/fonts/a.woff2".to_string(), b"wOF2".to_vec(), false),
+        ("OEBPS/secret.bin".to_string(), b"sec".to_vec(), false),
+    ];
+    let removed = remove_embedded_fonts(&mut entries).unwrap();
+    assert_eq!(removed, 1);
+    let cleaned = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|(n, _, _)| n == "META-INF/encryption.xml")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(cleaned.contains("<!-- keep-comment -->"), "{cleaned}");
+    assert!(!cleaned.contains("OEBPS/fonts/a.woff2"), "{cleaned}");
+    assert!(cleaned.contains("OEBPS/secret.bin"), "{cleaned}");
+}
+

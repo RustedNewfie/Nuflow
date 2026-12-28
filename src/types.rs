@@ -17,128 +17,215 @@ pub const DIMENSION_RANGE_INFO: &str = "Allowed range: width 240–4,320 px, hei
 /// mark so NFC and NFD spellings of the same name collide, matching the behaviour
 /// of case-insensitive, normalization-insensitive filesystems (default macOS and
 /// Windows volumes). Scripts outside the decomposition table are case-folded only.
-fn decompose_collision_char(ch: char) -> Option<(char, char)> {
-    // Exact Unicode NFD pairs for U+00C0..U+017F, U+0386..U+03CF and U+0400..U+044F (lowercase forms).
+fn decompose_collision_char(ch: char) -> Option<&'static str> {
+    // Exact Unicode NFD decompositions for Latin (including Vietnamese),
+    // Greek, and Cyrillic lowercase forms so NFC/NFD filenames collide cleanly.
     Some(match ch {
-        '\u{e0}' => ('a', '\u{300}'),
-        '\u{e1}' => ('a', '\u{301}'),
-        '\u{e2}' => ('a', '\u{302}'),
-        '\u{e3}' => ('a', '\u{303}'),
-        '\u{e4}' => ('a', '\u{308}'),
-        '\u{e5}' => ('a', '\u{30a}'),
-        '\u{e7}' => ('c', '\u{327}'),
-        '\u{e8}' => ('e', '\u{300}'),
-        '\u{e9}' => ('e', '\u{301}'),
-        '\u{ea}' => ('e', '\u{302}'),
-        '\u{eb}' => ('e', '\u{308}'),
-        '\u{ec}' => ('i', '\u{300}'),
-        '\u{ed}' => ('i', '\u{301}'),
-        '\u{ee}' => ('i', '\u{302}'),
-        '\u{ef}' => ('i', '\u{308}'),
-        '\u{f1}' => ('n', '\u{303}'),
-        '\u{f2}' => ('o', '\u{300}'),
-        '\u{f3}' => ('o', '\u{301}'),
-        '\u{f4}' => ('o', '\u{302}'),
-        '\u{f5}' => ('o', '\u{303}'),
-        '\u{f6}' => ('o', '\u{308}'),
-        '\u{f9}' => ('u', '\u{300}'),
-        '\u{fa}' => ('u', '\u{301}'),
-        '\u{fb}' => ('u', '\u{302}'),
-        '\u{fc}' => ('u', '\u{308}'),
-        '\u{fd}' => ('y', '\u{301}'),
-        '\u{ff}' => ('y', '\u{308}'),
-        '\u{101}' => ('a', '\u{304}'),
-        '\u{103}' => ('a', '\u{306}'),
-        '\u{105}' => ('a', '\u{328}'),
-        '\u{107}' => ('c', '\u{301}'),
-        '\u{109}' => ('c', '\u{302}'),
-        '\u{10b}' => ('c', '\u{307}'),
-        '\u{10d}' => ('c', '\u{30c}'),
-        '\u{10f}' => ('d', '\u{30c}'),
-        '\u{113}' => ('e', '\u{304}'),
-        '\u{115}' => ('e', '\u{306}'),
-        '\u{117}' => ('e', '\u{307}'),
-        '\u{119}' => ('e', '\u{328}'),
-        '\u{11b}' => ('e', '\u{30c}'),
-        '\u{11d}' => ('g', '\u{302}'),
-        '\u{11f}' => ('g', '\u{306}'),
-        '\u{121}' => ('g', '\u{307}'),
-        '\u{123}' => ('g', '\u{327}'),
-        '\u{125}' => ('h', '\u{302}'),
-        '\u{129}' => ('i', '\u{303}'),
-        '\u{12b}' => ('i', '\u{304}'),
-        '\u{12d}' => ('i', '\u{306}'),
-        '\u{12f}' => ('i', '\u{328}'),
-        '\u{135}' => ('j', '\u{302}'),
-        '\u{137}' => ('k', '\u{327}'),
-        '\u{13a}' => ('l', '\u{301}'),
-        '\u{13c}' => ('l', '\u{327}'),
-        '\u{13e}' => ('l', '\u{30c}'),
-        '\u{144}' => ('n', '\u{301}'),
-        '\u{146}' => ('n', '\u{327}'),
-        '\u{148}' => ('n', '\u{30c}'),
-        '\u{14d}' => ('o', '\u{304}'),
-        '\u{14f}' => ('o', '\u{306}'),
-        '\u{151}' => ('o', '\u{30b}'),
-        '\u{155}' => ('r', '\u{301}'),
-        '\u{157}' => ('r', '\u{327}'),
-        '\u{159}' => ('r', '\u{30c}'),
-        '\u{15b}' => ('s', '\u{301}'),
-        '\u{15d}' => ('s', '\u{302}'),
-        '\u{15f}' => ('s', '\u{327}'),
-        '\u{161}' => ('s', '\u{30c}'),
-        '\u{163}' => ('t', '\u{327}'),
-        '\u{165}' => ('t', '\u{30c}'),
-        '\u{169}' => ('u', '\u{303}'),
-        '\u{16b}' => ('u', '\u{304}'),
-        '\u{16d}' => ('u', '\u{306}'),
-        '\u{16f}' => ('u', '\u{30a}'),
-        '\u{171}' => ('u', '\u{30b}'),
-        '\u{173}' => ('u', '\u{328}'),
-        '\u{175}' => ('w', '\u{302}'),
-        '\u{177}' => ('y', '\u{302}'),
-        '\u{17a}' => ('z', '\u{301}'),
-        '\u{17c}' => ('z', '\u{307}'),
-        '\u{17e}' => ('z', '\u{30c}'),
-        '\u{3ac}' => ('\u{3b1}', '\u{301}'),
-        '\u{3ad}' => ('\u{3b5}', '\u{301}'),
-        '\u{3ae}' => ('\u{3b7}', '\u{301}'),
-        '\u{3af}' => ('\u{3b9}', '\u{301}'),
-        '\u{3cc}' => ('\u{3bf}', '\u{301}'),
-        '\u{3cd}' => ('\u{3c5}', '\u{301}'),
-        '\u{3ce}' => ('\u{3c9}', '\u{301}'),
-        '\u{3ca}' => ('\u{3b9}', '\u{308}'),
-        '\u{3cb}' => ('\u{3c5}', '\u{308}'),
-        '\u{450}' => ('\u{435}', '\u{300}'),
-        '\u{451}' => ('\u{435}', '\u{308}'),
-        '\u{453}' => ('\u{433}', '\u{301}'),
-        '\u{457}' => ('\u{456}', '\u{308}'),
-        '\u{45c}' => ('\u{43a}', '\u{301}'),
-        '\u{45d}' => ('\u{438}', '\u{300}'),
-        '\u{45e}' => ('\u{443}', '\u{306}'),
-        '\u{439}' => ('\u{438}', '\u{306}'),
+        '\u{e0}' => "a\u{300}",
+        '\u{e1}' => "a\u{301}",
+        '\u{e2}' => "a\u{302}",
+        '\u{e3}' => "a\u{303}",
+        '\u{e4}' => "a\u{308}",
+        '\u{e5}' => "a\u{30a}",
+        '\u{e7}' => "c\u{327}",
+        '\u{e8}' => "e\u{300}",
+        '\u{e9}' => "e\u{301}",
+        '\u{ea}' => "e\u{302}",
+        '\u{eb}' => "e\u{308}",
+        '\u{ec}' => "i\u{300}",
+        '\u{ed}' => "i\u{301}",
+        '\u{ee}' => "i\u{302}",
+        '\u{ef}' => "i\u{308}",
+        '\u{f1}' => "n\u{303}",
+        '\u{f2}' => "o\u{300}",
+        '\u{f3}' => "o\u{301}",
+        '\u{f4}' => "o\u{302}",
+        '\u{f5}' => "o\u{303}",
+        '\u{f6}' => "o\u{308}",
+        '\u{f9}' => "u\u{300}",
+        '\u{fa}' => "u\u{301}",
+        '\u{fb}' => "u\u{302}",
+        '\u{fc}' => "u\u{308}",
+        '\u{fd}' => "y\u{301}",
+        '\u{ff}' => "y\u{308}",
+        '\u{101}' => "a\u{304}",
+        '\u{103}' => "a\u{306}",
+        '\u{105}' => "a\u{328}",
+        '\u{107}' => "c\u{301}",
+        '\u{109}' => "c\u{302}",
+        '\u{10b}' => "c\u{307}",
+        '\u{10d}' => "c\u{30c}",
+        '\u{10f}' => "d\u{30c}",
+        '\u{113}' => "e\u{304}",
+        '\u{115}' => "e\u{306}",
+        '\u{117}' => "e\u{307}",
+        '\u{119}' => "e\u{328}",
+        '\u{11b}' => "e\u{30c}",
+        '\u{11d}' => "g\u{302}",
+        '\u{11f}' => "g\u{306}",
+        '\u{121}' => "g\u{307}",
+        '\u{123}' => "g\u{327}",
+        '\u{125}' => "h\u{302}",
+        '\u{129}' => "i\u{303}",
+        '\u{12b}' => "i\u{304}",
+        '\u{12d}' => "i\u{306}",
+        '\u{12f}' => "i\u{328}",
+        '\u{135}' => "j\u{302}",
+        '\u{137}' => "k\u{327}",
+        '\u{13a}' => "l\u{301}",
+        '\u{13c}' => "l\u{327}",
+        '\u{13e}' => "l\u{30c}",
+        '\u{144}' => "n\u{301}",
+        '\u{146}' => "n\u{327}",
+        '\u{148}' => "n\u{30c}",
+        '\u{14d}' => "o\u{304}",
+        '\u{14f}' => "o\u{306}",
+        '\u{151}' => "o\u{30b}",
+        '\u{155}' => "r\u{301}",
+        '\u{157}' => "r\u{327}",
+        '\u{159}' => "r\u{30c}",
+        '\u{15b}' => "s\u{301}",
+        '\u{15d}' => "s\u{302}",
+        '\u{15f}' => "s\u{327}",
+        '\u{161}' => "s\u{30c}",
+        '\u{163}' => "t\u{327}",
+        '\u{165}' => "t\u{30c}",
+        '\u{169}' => "u\u{303}",
+        '\u{16b}' => "u\u{304}",
+        '\u{16d}' => "u\u{306}",
+        '\u{16f}' => "u\u{30a}",
+        '\u{171}' => "u\u{30b}",
+        '\u{173}' => "u\u{328}",
+        '\u{175}' => "w\u{302}",
+        '\u{177}' => "y\u{302}",
+        '\u{17a}' => "z\u{301}",
+        '\u{17c}' => "z\u{307}",
+        '\u{17e}' => "z\u{30c}",
+        '\u{1a1}' => "o\u{31b}",
+        '\u{1b0}' => "u\u{31b}",
+        '\u{3ac}' => "\u{3b1}\u{301}",
+        '\u{3ad}' => "\u{3b5}\u{301}",
+        '\u{3ae}' => "\u{3b7}\u{301}",
+        '\u{3af}' => "\u{3b9}\u{301}",
+        '\u{3cc}' => "\u{3bf}\u{301}",
+        '\u{3cd}' => "\u{3c5}\u{301}",
+        '\u{3ce}' => "\u{3c9}\u{301}",
+        '\u{3ca}' => "\u{3b9}\u{308}",
+        '\u{3cb}' => "\u{3c5}\u{308}",
+        '\u{450}' => "\u{435}\u{300}",
+        '\u{451}' => "\u{435}\u{308}",
+        '\u{453}' => "\u{433}\u{301}",
+        '\u{457}' => "\u{456}\u{308}",
+        '\u{45c}' => "\u{43a}\u{301}",
+        '\u{45d}' => "\u{438}\u{300}",
+        '\u{45e}' => "\u{443}\u{306}",
+        '\u{439}' => "\u{438}\u{306}",
+        '\u{1ea1}' => "a\u{323}",
+        '\u{1ea3}' => "a\u{309}",
+        '\u{1ea5}' => "a\u{302}\u{301}",
+        '\u{1ea7}' => "a\u{302}\u{300}",
+        '\u{1ea9}' => "a\u{302}\u{309}",
+        '\u{1eab}' => "a\u{302}\u{303}",
+        '\u{1ead}' => "a\u{323}\u{302}",
+        '\u{1eaf}' => "a\u{306}\u{301}",
+        '\u{1eb1}' => "a\u{306}\u{300}",
+        '\u{1eb3}' => "a\u{306}\u{309}",
+        '\u{1eb5}' => "a\u{306}\u{303}",
+        '\u{1eb7}' => "a\u{323}\u{306}",
+        '\u{1eb9}' => "e\u{323}",
+        '\u{1ebb}' => "e\u{309}",
+        '\u{1ebd}' => "e\u{303}",
+        '\u{1ebf}' => "e\u{302}\u{301}",
+        '\u{1ec1}' => "e\u{302}\u{300}",
+        '\u{1ec3}' => "e\u{302}\u{309}",
+        '\u{1ec5}' => "e\u{302}\u{303}",
+        '\u{1ec7}' => "e\u{323}\u{302}",
+        '\u{1ec9}' => "i\u{309}",
+        '\u{1ecb}' => "i\u{323}",
+        '\u{1ecd}' => "o\u{323}",
+        '\u{1ecf}' => "o\u{309}",
+        '\u{1ed1}' => "o\u{302}\u{301}",
+        '\u{1ed3}' => "o\u{302}\u{300}",
+        '\u{1ed5}' => "o\u{302}\u{309}",
+        '\u{1ed7}' => "o\u{302}\u{303}",
+        '\u{1ed9}' => "o\u{323}\u{302}",
+        '\u{1edb}' => "o\u{31b}\u{301}",
+        '\u{1edd}' => "o\u{31b}\u{300}",
+        '\u{1edf}' => "o\u{31b}\u{309}",
+        '\u{1ee1}' => "o\u{31b}\u{303}",
+        '\u{1ee3}' => "o\u{31b}\u{323}",
+        '\u{1ee5}' => "u\u{323}",
+        '\u{1ee7}' => "u\u{309}",
+        '\u{1ee9}' => "u\u{31b}\u{301}",
+        '\u{1eeb}' => "u\u{31b}\u{300}",
+        '\u{1eed}' => "u\u{31b}\u{309}",
+        '\u{1eef}' => "u\u{31b}\u{303}",
+        '\u{1ef1}' => "u\u{31b}\u{323}",
+        '\u{1ef3}' => "y\u{300}",
+        '\u{1ef5}' => "y\u{323}",
+        '\u{1ef7}' => "y\u{309}",
+        '\u{1ef9}' => "y\u{303}",
         _ => return None,
     })
 }
 
+fn canonical_combining_class(ch: char) -> u8 {
+    match ch {
+        '\u{334}'..='\u{338}' => 1,
+        '\u{321}'..='\u{322}' | '\u{327}'..='\u{328}' => 202,
+        '\u{31b}' => 216,
+        '\u{316}'..='\u{319}'
+        | '\u{31c}'..='\u{320}'
+        | '\u{323}'..='\u{326}'
+        | '\u{329}'..='\u{333}'
+        | '\u{339}'..='\u{33c}'
+        | '\u{347}'..='\u{349}'
+        | '\u{34d}'..='\u{34e}'
+        | '\u{353}'..='\u{356}'
+        | '\u{359}'..='\u{35a}' => 220,
+        '\u{300}'..='\u{314}'
+        | '\u{33d}'..='\u{344}'
+        | '\u{346}'
+        | '\u{34a}'..='\u{34c}'
+        | '\u{350}'..='\u{352}'
+        | '\u{357}'
+        | '\u{35b}'
+        | '\u{363}'..='\u{36f}' => 230,
+        '\u{315}' | '\u{31a}' | '\u{358}' => 232,
+        '\u{35c}' | '\u{35f}' | '\u{362}' => 233,
+        '\u{35d}'..='\u{35e}' | '\u{360}'..='\u{361}' => 234,
+        '\u{345}' => 240,
+        _ => 0,
+    }
+}
+
 pub fn collision_key(name: &str) -> String {
-    let mut key = String::with_capacity(name.len());
+    let mut chars: Vec<char> = Vec::with_capacity(name.len());
     for ch in name.chars() {
         for lower in ch.to_lowercase() {
             match lower {
-                'ß' => key.push_str("ss"),
-                'ς' => key.push('σ'),
+                'ß' => chars.extend(['s', 's']),
+                'ς' => chars.push('σ'),
                 _ => match decompose_collision_char(lower) {
-                    Some((base, mark)) => {
-                        key.push(base);
-                        key.push(mark);
-                    }
-                    None => key.push(lower),
+                    Some(expanded) => chars.extend(expanded.chars()),
+                    None => chars.push(lower),
                 },
             }
         }
     }
-    key
+    let mut i = 0;
+    while i < chars.len() {
+        if canonical_combining_class(chars[i]) == 0 {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && canonical_combining_class(chars[i]) != 0 {
+            i += 1;
+        }
+        chars[start..i].sort_by_key(|&c| canonical_combining_class(c));
+    }
+    chars.into_iter().collect()
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -849,60 +936,130 @@ pub fn default_settings_path() -> Option<PathBuf> {
     )
 }
 
-pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
+pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Option<String>) {
     use std::io::Read;
     const MAX_PREFS_BYTES: u64 = 64 * 1024;
-    let Ok(file) = std::fs::File::open(path) else {
-        return AppPrefs::default();
+    let file = match std::fs::File::open(path) {
+        Ok(file) => file,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return (AppPrefs::default(), None);
+        }
+        Err(e) => {
+            return (
+                AppPrefs::default(),
+                Some(format!("Ignoring unreadable settings file {}: {e}", path.display())),
+            );
+        }
     };
     let mut buf = Vec::new();
-    if file
-        .take(MAX_PREFS_BYTES + 1)
-        .read_to_end(&mut buf)
-        .is_err()
-        || buf.len() as u64 > MAX_PREFS_BYTES
-    {
-        return AppPrefs::default();
+    match file.take(MAX_PREFS_BYTES + 1).read_to_end(&mut buf) {
+        Ok(_) if buf.len() as u64 > MAX_PREFS_BYTES => {
+            return (
+                AppPrefs::default(),
+                Some(format!(
+                    "Ignoring oversized settings file {} (> {MAX_PREFS_BYTES} bytes)",
+                    path.display()
+                )),
+            );
+        }
+        Ok(_) => {}
+        Err(e) => {
+            return (
+                AppPrefs::default(),
+                Some(format!("Ignoring unreadable settings file {}: {e}", path.display())),
+            );
+        }
     }
     let Ok(content) = String::from_utf8(buf) else {
-        return AppPrefs::default();
+        return (
+            AppPrefs::default(),
+            Some(format!("Ignoring non-UTF-8 settings file {}", path.display())),
+        );
     };
     let mut w_str = None;
     let mut h_str = None;
     let mut lang = None;
     let mut theme = None;
     let mut append_format_suffix = true;
+    let mut issues: Vec<&'static str> = Vec::new();
     for line in content.lines() {
-        let Some((k, v)) = line.split_once('=') else {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
+            issues.push("malformed entry");
             continue;
         };
-        match k.trim() {
-            "default_width" => w_str = Some(v.trim()),
-            "default_height" => h_str = Some(v.trim()),
-            "language" => lang = Language::from_locale(v.trim()),
-            "theme" => theme = AppTheme::from_key(v.trim()),
+        let key = k.trim();
+        let val = v.trim();
+        match key {
+            "default_width" => w_str = Some(val),
+            "default_height" => h_str = Some(val),
+            "language" => {
+                lang = Language::from_locale(val);
+                if lang.is_none() {
+                    issues.push("invalid language");
+                }
+            }
+            "theme" => {
+                theme = AppTheme::from_key(val);
+                if theme.is_none() {
+                    issues.push("invalid theme");
+                }
+            }
             "append_format_suffix" => {
-                append_format_suffix = match v.trim().to_ascii_lowercase().as_str() {
+                append_format_suffix = match val.to_ascii_lowercase().as_str() {
                     "false" | "0" | "no" | "off" => false,
                     "true" | "1" | "yes" | "on" => true,
-                    _ => true,
+                    _ => {
+                        issues.push("invalid append_format_suffix");
+                        true
+                    }
                 };
             }
-            _ => {}
+            _ => issues.push("unknown key"),
         }
     }
     let (default_width, default_height) = match (w_str, h_str) {
-        (Some(w), Some(h)) => validate_dimensions_localized(w, h, Language::En.tr())
-            .unwrap_or((DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT)),
-        _ => (DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT),
+        (Some(w), Some(h)) => match validate_dimensions_localized(w, h, Language::En.tr()) {
+            Ok(dims) => dims,
+            Err(_) => {
+                issues.push("out-of-range dimensions");
+                (DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT)
+            }
+        },
+        (Some(_), None) | (None, Some(_)) => {
+            issues.push("incomplete dimensions");
+            (DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT)
+        }
+        (None, None) => (DEFAULT_MAX_WIDTH, DEFAULT_MAX_HEIGHT),
     };
-    AppPrefs {
-        default_width,
-        default_height,
-        language: lang,
-        theme,
-        append_format_suffix,
-    }
+    let warning = if issues.is_empty() {
+        None
+    } else {
+        issues.sort_unstable();
+        issues.dedup();
+        Some(format!(
+            "Ignored invalid entries in {}: {}",
+            path.display(),
+            issues.join(", ")
+        ))
+    };
+    (
+        AppPrefs {
+            default_width,
+            default_height,
+            language: lang,
+            theme,
+            append_format_suffix,
+        },
+        warning,
+    )
+}
+
+pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
+    load_saved_prefs_with_warning_from(path).0
 }
 
 pub fn save_prefs_to(
@@ -950,11 +1107,15 @@ pub fn save_prefs_to(
     })
 }
 
-pub fn load_saved_prefs() -> AppPrefs {
+pub(crate) fn load_saved_prefs_with_warning() -> (AppPrefs, Option<String>) {
     default_settings_path()
         .as_deref()
-        .map(load_saved_prefs_from)
-        .unwrap_or_default()
+        .map(load_saved_prefs_with_warning_from)
+        .unwrap_or((AppPrefs::default(), None))
+}
+
+pub fn load_saved_prefs() -> AppPrefs {
+    load_saved_prefs_with_warning().0
 }
 
 pub fn save_prefs(

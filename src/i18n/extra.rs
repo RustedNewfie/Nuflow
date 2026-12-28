@@ -2917,4 +2917,53 @@ impl Language {
             })
         }
     }
+
+    pub fn log_truncated_notice(self, count: usize) -> String {
+        lang_match!(self, {
+            En => format!("{count} older log line(s) were trimmed to limit memory usage."),
+            Es => format!("Se recortaron {count} línea(s) antigua(s) del registro para limitar la memoria."),
+            Fr => format!("{count} ancienne(s) ligne(s) du journal ont été retirées pour limiter la mémoire."),
+            Pt => format!("{count} linha(s) antiga(s) do log foram removidas para limitar a memória."),
+            De => format!("{count} ältere Protokollzeile(n) wurden zur Speicherbegrenzung entfernt."),
+            Tr => format!("Bellek kullanımını sınırlamak için {count} eski günlük satırı kırpıldı."),
+            Pl => format!("Usunięto {count} starszych wierszy dziennika, aby ograniczyć zużycie pamięci."),
+            Cs => format!("Pro omezení paměti bylo odstraněno {count} starších řádků protokolu."),
+            Sv => format!("{count} äldre loggrad(er) togs bort för att begränsa minnesanvändningen."),
+            Fi => format!("{count} vanhaa lokiriviä poistettiin muistin käytön rajoittamiseksi."),
+            Nb => format!("{count} eldre logglinje(r) ble fjernet for å begrense minnebruken."),
+            Da => format!("{count} ældre loglinje(r) blev fjernet for at begrænse hukommelsesforbruget."),
+            Sk => format!("Na obmedzenie pamäte bolo odstránených {count} starších riadkov denníka."),
+            Sl => format!("Zaradi omejitve pomnilnika je bilo odstranjenih {count} starejših vrstic dnevnika."),
+            Hr => format!("Uklonjeno je {count} starijih redaka dnevnika radi ograničenja memorije."),
+            It => format!("{count} righe di log meno recenti sono state rimosse per limitare la memoria."),
+            Nl => format!("{count} oudere logregel(s) verwijderd om het geheugengebruik te beperken."),
+            Hu => format!("A memóriahasználat korlátozásához {count} régebbi naplósor el lett távolítva."),
+            Ro => format!("{count} linii vechi din jurnal au fost eliminate pentru a limita memoria."),
+            Lt => format!("Pašalinta {count} senesnių žurnalo eilučių, siekiant apriboti atmintį."),
+            Lv => format!("Noņemtas {count} vecākas žurnāla rindas, lai ierobežotu atmiņas lietojumu."),
+            Et => format!("Mälu kasutuse piiramiseks eemaldati {count} vanemat logirida."),
+            Is => format!("{count} eldri annálalínur voru fjarlægðar til að takmarka minnisnotkun."),
+            Ca => format!("S'han retallat {count} línia(es) antiga(es) del registre per limitar la memòria."),
+            Eu => format!("Memoria mugatzeko erregistroko {count} lerro zahar kendu dira."),
+            Gl => format!("Recortáronse {count} liña(s) antiga(s) do rexistro para limitar a memoria."),
+            Cy => format!("Tociwyd {count} llinell gofnod hŷn i gyfyngu defnydd cof."),
+            Ga => format!("Bearradh {count} líne loga níos sine chun úsáid chuimhne a theorannú."),
+            Mt => format!("{count} linja(i) eqdem tar-reġistru ġew imneħħija biex tiġi limitata l-memorja."),
+            Sq => format!("U hoqën {count} rreshta të vjetër të regjistrit për të kufizuar memorien."),
+            Vi => format!("Đã cắt bớt {count} dòng nhật ký cũ để giới hạn bộ nhớ."),
+            Id => format!("{count} baris log lama dipangkas untuk membatasi penggunaan memori."),
+            Ms => format!("{count} baris log lama dipangkas untuk mengehadkan penggunaan memori."),
+            Fil => format!("{count} mas lumang linya ng log ang tinanggal upang limitahan ang memory."),
+            Sw => format!("Mistari {count} ya zamani ya kumbukumbu iliondolewa ili kupunguza kumbukumbu."),
+            Uk => format!("Видалено {count} старіших рядків журналу для обмеження пам'яті."),
+            Bg => format!("Премахнати са {count} по-стари реда от журнала за ограничаване на паметта."),
+            Sr => format!("Уклоњено је {count} старијих редова дневника ради ограничења меморије."),
+            Ru => format!("Удалено {count} более старых строк журнала для ограничения памяти."),
+            Be => format!("Выдалена {count} старых радкоў часопіса для абмежавання памяці."),
+            Mk => format!("Отстранети се {count} постари линии од дневникот за ограничување на меморијата."),
+            El => format!("Αφαιρέθηκαν {count} παλαιότερες γραμμές καταγραφής για περιορισμό μνήμης."),
+            Hy => format!("Հիշողությունը սահմանափակելու համար հեռացվել է {count} հին գրանցման տող։"),
+            Ka => format!("მეხსიერების შესაზღუდად წაიშალა ჟურნალის {count} ძველი ხაზი."),
+        })
+    }
 }

@@ -1353,6 +1353,7 @@ fn worker_cancels_on_receiver_drop_and_app_caps_log_lines() {
     app.poll_worker_events();
     assert!(!app.is_busy());
     assert_eq!(app.log_lines().len(), 2000);
+    assert_eq!(app.log_truncated_count(), 500);
     assert_eq!(app.log_lines().first().unwrap().text, "line 500");
     assert_eq!(app.log_lines().last().unwrap().text, "line 2499");
 }
@@ -1621,4 +1622,92 @@ fn spawn_batch_worker_clears_file_on_post_file_progress() {
             .any(|(done, total, file)| *done == 1 && *total == 1 && file.is_empty()),
         "expected final progress event with empty filename, got: {progress_events:?}"
     );
+}
+
+#[test]
+fn round7_settings_reopen_guard_busy_drop_warning_icon_cache_and_ci_checks() {
+    let icon_a = load_app_icon_data();
+    let icon_b = load_app_icon_data();
+    assert!(
+        std::sync::Arc::ptr_eq(&icon_a, &icon_b),
+        "load_app_icon_data should cache decoded pixels in OnceLock"
+    );
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.settings_width = "9999".into();
+    app.handle_menu_settings();
+    assert_eq!(
+        app.settings_width,
+        app.default_width.to_string(),
+        "opening settings via menu when closed must sync width from default_width"
+    );
+    app.settings_width = "1234".into();
+    app.handle_menu_settings();
+    assert_eq!(
+        app.settings_width, "1234",
+        "re-invoking settings while open must preserve unsaved edits"
+    );
+
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("queued.epub");
+    std::fs::write(&epub, b"epub").unwrap();
+    let (_tx, rx) = std::sync::mpsc::channel::<WorkerEvent>();
+    app.attach_worker(rx);
+    app.handle_incoming_paths(vec![epub], false);
+    assert!(app.files.is_empty());
+    assert!(app
+        .log_lines()
+        .iter()
+        .any(|l| l.kind == LogKind::Warning && l.text.contains(i18n::Language::En.msg_drop_busy())));
+
+    let ci = include_str!("../.github/workflows/ci.yml");
+    assert!(
+        ci.contains("cargo check --manifest-path fuzz/Cargo.toml"),
+        "ci.yml must compile-check fuzz targets"
+    );
+    let universal = include_str!("../scripts/build-universal.sh");
+    assert!(
+        universal.contains("SKIP_CARGO_TEST"),
+        "build-universal.sh must support SKIP_CARGO_TEST"
+    );
+    let release = include_str!("../.github/workflows/release.yml");
+    assert!(
+        release.contains("SKIP_CARGO_TEST: \"1\""),
+        "release.yml build-macos must skip duplicate test run"
+    );
+    let audit = include_str!("../.cargo/audit.toml");
+    assert!(
+        audit.contains("Review"),
+        ".cargo/audit.toml must document review cadence"
+    );
+}
+
+#[test]
+fn r06_r16_r17_deferred_drops_canonical_dedup_and_log_truncation_notice() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("book.epub");
+    std::fs::write(&epub, b"epub").unwrap();
+
+    // R-06: defer drops while a modal is open when idle, then flush when closed.
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.handle_incoming_paths(vec![epub.clone()], true);
+    assert!(app.files.is_empty());
+    app.flush_deferred_paths(true);
+    assert!(app.files.is_empty());
+    app.flush_deferred_paths(false);
+    assert_eq!(app.files.len(), 1);
+
+    // R-16: deduplicate non-canonical duplicate paths pointing to the same file.
+    let non_canon = tmp.path().join(".").join("book.epub");
+    let report = app.add_with_report(vec![non_canon]);
+    assert_eq!(report.added, 0);
+    assert_eq!(report.duplicates, 1);
+    assert_eq!(app.files.len(), 1);
+
+    // R-17: truncated log hover notice is localized and includes the count.
+    for lang in i18n::Language::ALL {
+        let notice = lang.log_truncated_notice(3);
+        assert!(!notice.is_empty(), "{lang:?}");
+        assert!(notice.contains('3'), "{lang:?}: {notice}");
+    }
 }

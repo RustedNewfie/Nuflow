@@ -44,6 +44,48 @@ pub(crate) fn skip_markup_ignored(markup: &str, i: usize) -> Option<usize> {
     None
 }
 
+pub(crate) fn find_pi_end(text: &str, start: usize) -> Option<usize> {
+    let bytes = text.as_bytes();
+    let len = bytes.len();
+    let mut i = start;
+    let mut quote: Option<u8> = None;
+    while i < len {
+        let b = bytes[i];
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'?' && bytes.get(i + 1) == Some(&b'>') => return Some(i + 2),
+            None => {}
+        }
+        i += 1;
+    }
+    None
+}
+
+pub(crate) fn skip_markup_ignored_or_pi(markup: &str, i: usize) -> Option<usize> {
+    if let Some(next) = skip_markup_ignored(markup, i) {
+        return Some(next);
+    }
+    if markup.as_bytes().get(i) == Some(&b'<') && markup.as_bytes().get(i + 1) == Some(&b'?') {
+        return Some(find_pi_end(markup, i + 2).unwrap_or(markup.len()));
+    }
+    None
+}
+
+pub(super) fn skip_raw_tag_end(markup: &str, i: usize, tag: &str) -> Option<usize> {
+    let open_end = html_cleanup::find_tag_end(markup, i + 1 + tag.len())?;
+    if markup[i..=open_end].trim_end().ends_with("/>") {
+        Some(open_end + 1)
+    } else {
+        Some(
+            html_cleanup::find_closing_tag_ci(&markup[i..], tag)
+                .map(|rel| i + rel)
+                .unwrap_or(markup.len()),
+        )
+    }
+}
+
 pub(crate) fn decode_xml_entities_basic(input: &str) -> String {
     if !input.contains('&') {
         return input.to_owned();
@@ -97,7 +139,7 @@ pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usi
             i += 1;
             continue;
         }
-        if let Some(next) = skip_markup_ignored(markup, i) {
+        if let Some(next) = skip_markup_ignored_or_pi(markup, i) {
             i = next;
             continue;
         }
@@ -121,6 +163,77 @@ pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usi
     spans
 }
 
+pub(super) fn for_each_tag_attr_raw(tag: &str, mut f: impl FnMut(&str, &str)) {
+    let bytes = tag.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    if bytes.first() == Some(&b'<') {
+        i = 1;
+        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/' | b'?')
+        {
+            i += 1;
+        }
+    }
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || matches!(bytes[i], b'>' | b'/' | b'?') {
+            break;
+        }
+        let name_start = i;
+        while i < len
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/' | b'?')
+        {
+            i += 1;
+        }
+        let name_end = i;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            let val_start = i + 1;
+            let mut p = val_start;
+            while p < len && bytes[p] != q {
+                p += 1;
+            }
+            if p >= len {
+                break;
+            }
+            if name_end > name_start {
+                f(&tag[name_start..name_end], &tag[val_start..p]);
+            }
+            i = p + 1;
+        } else {
+            let val_start = i;
+            let mut p = val_start;
+            while p < len
+                && !bytes[p].is_ascii_whitespace()
+                && !matches!(bytes[p], b'>' | b'?')
+                && !(bytes[p] == b'/' && tag[p + 1..].trim_start() == ">")
+            {
+                p += 1;
+            }
+            if name_end > name_start {
+                f(&tag[name_start..name_end], &tag[val_start..p]);
+            }
+            i = p;
+        }
+    }
+}
+
 /// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,
 /// and `<script>` blocks, replacing each block's inner CSS with the value returned by `f`.
 pub(crate) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> String) -> String {
@@ -132,20 +245,14 @@ pub(crate) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> St
 
     while i < len {
         if bytes[i] == b'<' {
-            if let Some(next) = skip_markup_ignored(markup, i) {
+            if let Some(next) = skip_markup_ignored_or_pi(markup, i) {
                 i = next;
                 continue;
             }
             let rest = &markup[i..];
             if html_cleanup::starts_with_tag_ci(rest, "script") {
-                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 7) {
-                    if markup[i..=open_end].trim_end().ends_with("/>") {
-                        i = open_end + 1;
-                    } else {
-                        i = html_cleanup::find_closing_tag_ci(rest, "script")
-                            .map(|rel| i + rel)
-                            .unwrap_or(len);
-                    }
+                if let Some(next) = skip_raw_tag_end(markup, i, "script") {
+                    i = next;
                     continue;
                 }
             }
@@ -171,6 +278,8 @@ pub(crate) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> St
                             continue;
                         }
                     }
+                    // Fail closed on unclosed <style> block.
+                    break;
                 }
             }
         }
@@ -303,20 +412,14 @@ where
             i += 1;
             continue;
         }
-        if let Some(next) = skip_markup_ignored(html, i) {
+        if let Some(next) = skip_markup_ignored_or_pi(html, i) {
             i = next;
             continue;
         }
         let rest = &html[i..];
         if html_cleanup::starts_with_tag_ci(rest, "script") {
-            if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 7) {
-                if html[i..=tag_end].trim_end().ends_with("/>") {
-                    i = tag_end + 1;
-                } else {
-                    i = html_cleanup::find_closing_tag_ci(rest, "script")
-                        .map(|rel| i + rel)
-                        .unwrap_or(len);
-                }
+            if let Some(next) = skip_raw_tag_end(html, i, "script") {
+                i = next;
                 continue;
             }
         }
@@ -383,32 +486,20 @@ where
             i += 1;
             continue;
         }
-        if let Some(next) = skip_markup_ignored(html, i) {
+        if let Some(next) = skip_markup_ignored_or_pi(html, i) {
             i = next;
             continue;
         }
         let rest = &html[i..];
         if html_cleanup::starts_with_tag_ci(rest, "script") {
-            if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 7) {
-                if html[i..=tag_end].trim_end().ends_with("/>") {
-                    i = tag_end + 1;
-                } else {
-                    i = html_cleanup::find_closing_tag_ci(rest, "script")
-                        .map(|rel| i + rel)
-                        .unwrap_or(len);
-                }
+            if let Some(next) = skip_raw_tag_end(html, i, "script") {
+                i = next;
                 continue;
             }
         }
         if html_cleanup::starts_with_tag_ci(rest, "style") {
-            if let Some(tag_end) = html_cleanup::find_tag_end(html, i + 6) {
-                if html[i..=tag_end].trim_end().ends_with("/>") {
-                    i = tag_end + 1;
-                } else {
-                    i = html_cleanup::find_closing_tag_ci(rest, "style")
-                        .map(|rel| i + rel)
-                        .unwrap_or(len);
-                }
+            if let Some(next) = skip_raw_tag_end(html, i, "style") {
+                i = next;
                 continue;
             }
         }

@@ -22,11 +22,6 @@ pub fn is_font_file(path: &str) -> bool {
     )
 }
 
-fn font_family_decl_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)\bfont-family\s*:\s*([^;}{]+)"#).unwrap())
-}
-
 fn font_face_url_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| {
@@ -61,9 +56,36 @@ fn is_external_or_data_font_only(clean_body: &str) -> bool {
     clean_body.to_ascii_lowercase().contains("local(")
 }
 
+fn cipher_reference_matches_removed(
+    e: &quick_xml::events::BytesStart<'_>,
+    removed_fonts: &HashSet<String>,
+) -> bool {
+    for attr in e.attributes().flatten() {
+        if attr
+            .key
+            .local_name()
+            .as_ref()
+            .as_bytes()
+            .eq_ignore_ascii_case(b"URI")
+        {
+            if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
+                let uri = val.as_ref();
+                let root_match = resources::resolve("", uri)
+                    .is_some_and(|p| removed_fonts.contains(&p));
+                let meta_match = resources::resolve("META-INF/encryption.xml", uri)
+                    .is_some_and(|p| removed_fonts.contains(&p));
+                if root_match || meta_match {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
 fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Option<String>> {
     let mut reader = Reader::from_str(xml);
-    reader.config_mut().check_end_names = false;
+    reader.config_mut().check_end_names = true;
     let mut depth = 0usize;
     let mut block_start = 0usize;
     let mut drop_block = false;
@@ -81,10 +103,21 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                     .eq_ignore_ascii_case(b"EncryptedData")
                 {
                     if depth == 0 {
-                        block_start = xml[before..]
-                            .find('<')
-                            .map(|r| before + r)
-                            .unwrap_or(before);
+                        let mut p = before;
+                        while p < xml.len() {
+                            if let Some(rel) = xml[p..].find('<') {
+                                let lt = p + rel;
+                                if let Some(next) = super::shared::skip_markup_ignored_or_pi(xml, lt)
+                                {
+                                    p = next;
+                                    continue;
+                                }
+                                block_start = lt;
+                                break;
+                            }
+                            block_start = before;
+                            break;
+                        }
                         drop_block = false;
                     }
                     depth += 1;
@@ -93,27 +126,9 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         .as_ref()
                         .as_bytes()
                         .eq_ignore_ascii_case(b"CipherReference")
+                    && cipher_reference_matches_removed(&e, removed_fonts)
                 {
-                    for attr in e.attributes().flatten() {
-                        if attr
-                            .key
-                            .local_name()
-                            .as_ref()
-                            .as_bytes()
-                            .eq_ignore_ascii_case(b"URI")
-                        {
-                            if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
-                                let uri = val.as_ref();
-                                let root_match = resources::resolve("", uri)
-                                    .is_some_and(|p| removed_fonts.contains(&p));
-                                let meta_match = resources::resolve("META-INF/encryption.xml", uri)
-                                    .is_some_and(|p| removed_fonts.contains(&p));
-                                if root_match || meta_match {
-                                    drop_block = true;
-                                }
-                            }
-                        }
-                    }
+                    drop_block = true;
                 }
             }
             Ok(Event::Empty(e)) => {
@@ -130,27 +145,9 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         .as_ref()
                         .as_bytes()
                         .eq_ignore_ascii_case(b"CipherReference")
+                    && cipher_reference_matches_removed(&e, removed_fonts)
                 {
-                    for attr in e.attributes().flatten() {
-                        if attr
-                            .key
-                            .local_name()
-                            .as_ref()
-                            .as_bytes()
-                            .eq_ignore_ascii_case(b"URI")
-                        {
-                            if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
-                                let uri = val.as_ref();
-                                let root_match = resources::resolve("", uri)
-                                    .is_some_and(|p| removed_fonts.contains(&p));
-                                let meta_match = resources::resolve("META-INF/encryption.xml", uri)
-                                    .is_some_and(|p| removed_fonts.contains(&p));
-                                if root_match || meta_match {
-                                    drop_block = true;
-                                }
-                            }
-                        }
-                    }
+                    drop_block = true;
                 }
             }
             Ok(Event::End(e)) => {
@@ -194,7 +191,6 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
 }
 
 fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> String {
-    let family_re = font_family_decl_re();
     let bytes = css.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
@@ -264,13 +260,25 @@ fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> 
                 }
                 if let Some(bs) = brace_start {
                     if let Some(brace_end) = find_matching_brace(css, bs) {
-                        let clean_body = strip_css_comments(&css[bs + 1..brace_end]);
+                        let raw_body = &css[bs + 1..brace_end];
+                        let clean_body = strip_css_comments(raw_body);
                         if is_external_or_data_font_only(&clean_body) {
                             i = brace_end + 1;
                             continue;
                         }
-                        for cap in family_re.captures_iter(&clean_body) {
-                            for fam in cap[1].split(',') {
+                        for decl in super::layout::split_declarations(raw_body) {
+                            let Some((prop, val)) = decl.split_once(':') else {
+                                continue;
+                            };
+                            if !strip_css_comments(prop)
+                                .trim()
+                                .eq_ignore_ascii_case("font-family")
+                            {
+                                continue;
+                            }
+                            let clean_val = strip_css_comments(val);
+                            let val_no_imp = important_suffix_re().replace(&clean_val, "");
+                            for fam in split_css_commas(&val_no_imp) {
                                 let cleaned = fam
                                     .trim()
                                     .trim_matches(|c| c == '"' || c == '\'')
@@ -305,6 +313,7 @@ fn split_css_commas(value: &str) -> Vec<&str> {
     let mut parts = Vec::new();
     let mut start = 0usize;
     let mut i = 0usize;
+    let mut paren = 0usize;
     while i < len {
         let b = bytes[i];
         if b >= 0x80 {
@@ -328,9 +337,14 @@ fn split_css_commas(value: &str) -> Vec<&str> {
             }
             break;
         }
-        if b == b',' {
-            parts.push(&value[start..i]);
-            start = i + 1;
+        match b {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b',' if paren == 0 => {
+                parts.push(&value[start..i]);
+                start = i + 1;
+            }
+            _ => {}
         }
         i += 1;
     }
@@ -385,6 +399,7 @@ fn clean_removed_font_families(css: &str, removed_families: &HashSet<String>) ->
                     let val_start = scan + 1;
                     let mut v_end = val_start;
                     let mut has_semi = false;
+                    let mut paren = 0usize;
                     while v_end < len {
                         let vb = bytes[v_end];
                         if vb >= 0x80 {
@@ -402,12 +417,15 @@ fn clean_removed_font_families(css: &str, removed_families: &HashSet<String>) ->
                             v_end = skip_quoted_string(css, v_end).unwrap_or(len);
                             continue;
                         }
-                        if vb == b';' {
-                            has_semi = true;
-                            break;
-                        }
-                        if vb == b'}' || vb == b'{' {
-                            break;
+                        match vb {
+                            b'(' => paren += 1,
+                            b')' => paren = paren.saturating_sub(1),
+                            b';' if paren == 0 => {
+                                has_semi = true;
+                                break;
+                            }
+                            b'}' | b'{' if paren == 0 => break,
+                            _ => {}
                         }
                         v_end += 1;
                     }

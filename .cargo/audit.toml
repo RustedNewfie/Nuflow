@@ -3,5 +3,6 @@
 # header field can cut a program off from D-Bus. zbus is transitive only
 # (eframe -> accesskit_unix -> zbus) for Linux accessibility; the patched
 # zbus >=6.9.0 is not yet reachable through upstream accesskit_unix/eframe.
-# Remove this ignore once upstream allows zbus >=6.9.0.
+# Review on every dependency bump / quarterly release check: remove this ignore
+# once upstream accesskit_unix/eframe allows zbus >=6.9.0.
 ignore = ["RUSTSEC-2026-0724"]

@@ -999,3 +999,70 @@ fn resources_round6_media_type_cdata_style_guide_and_css_entities() {
         r#"<img src="img/x%26y.webp"/>"#
     );
 }
+
+#[test]
+fn resources_skip_script_bodies_text_nodes_and_rename_colliding_ids_in_place() {
+    // RS-02 & RS-09: rewrite() must leave <script> bodies, plain text nodes, and
+    // unrelated attributes containing url(...)/src=.../@import untouched while
+    // updating real markup attributes and <style>/style="" CSS.
+    let map = HashMap::from([
+        ("OPS/img/a.jpg".into(), "OPS/img/a.webp".into()),
+        ("OPS/styles/base.css".into(), "OPS/styles/new.css".into()),
+    ]);
+    let xhtml = concat!(
+        r#"<html><head><style>.bg{background:url(img/a.jpg)}</style>"#,
+        r#"<script>var s = '<img src="img/a.jpg"/>'; var u = "url(img/a.jpg)";</script>"#,
+        r#"</head><body title='Example src="img/a.jpg" url(img/a.jpg)'>"#,
+        r#"<p>Literal text: src="img/a.jpg" url(img/a.jpg) @import "styles/base.css";</p>"#,
+        r#"<div style="background: url('img/a.jpg')"><img src="img/a.jpg"/></div>"#,
+        r#"</body></html>"#,
+    );
+    let rewritten = rewrite("OPS/ch.xhtml", xhtml, &map);
+    assert!(
+        rewritten.contains(r#"<script>var s = '<img src="img/a.jpg"/>'; var u = "url(img/a.jpg)";</script>"#),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains(r#"title='Example src="img/a.jpg" url(img/a.jpg)'"#),
+        "{rewritten}"
+    );
+    assert!(
+        rewritten.contains(r#"<p>Literal text: src="img/a.jpg" url(img/a.jpg) @import "styles/base.css";</p>"#),
+        "{rewritten}"
+    );
+    assert!(rewritten.contains("background:url(img/a.webp)"), "{rewritten}");
+    assert!(
+        rewritten.contains(r#"style="background: url('img/a.webp')""#),
+        "{rewritten}"
+    );
+    assert!(rewritten.contains(r#"<img src="img/a.webp"/>"#), "{rewritten}");
+
+    // RS-03: colliding non-image ID renames the image item's id in-place while
+    // preserving properties="cover-image", avoiding future img_added_N IDs, and
+    // keeping manifest order.
+    let mut entries = vec![
+        (
+            "OPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="dup" href="images/cover.webp" media-type="image/jpeg" properties="cover-image"/><item id="img_added_0" href="images/fig.webp" media-type="image/webp"/><item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/images/cover.webp".into(), vec![1, 2], false),
+        ("OPS/images/fig.webp".into(), vec![3, 4], false),
+        ("OPS/text/ch1.xhtml".into(), br#"<html/>"#.to_vec(), false),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+    let opf = String::from_utf8(entries[0].1.clone()).unwrap();
+    assert!(
+        opf.contains(r#"<item id="img_added_1" href="images/cover.webp" media-type="image/webp" properties="cover-image"/>"#),
+        "{opf}"
+    );
+    assert!(
+        opf.contains(r#"<item id="img_added_0" href="images/fig.webp" media-type="image/webp"/>"#),
+        "{opf}"
+    );
+    assert!(
+        opf.contains(r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#),
+        "{opf}"
+    );
+}

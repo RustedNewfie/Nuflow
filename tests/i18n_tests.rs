@@ -344,3 +344,9 @@ fn detect_language_from_candidates_priority_and_fallback() {
     );
     assert_eq!(detect_language_from_candidates(&[]), None);
 }
+
+#[test]
+fn detect_system_language_resolves_supported_language() {
+    let detected = nuflow_epub_optimizer::i18n::detect_system_language();
+    assert!(Language::ALL.contains(&detected));
+}

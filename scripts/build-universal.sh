@@ -27,7 +27,9 @@ hdiutil_clean() {
 }
 
 rustup target add aarch64-apple-darwin x86_64-apple-darwin
-cargo test --locked
+if [[ "${SKIP_CARGO_TEST:-0}" != "1" ]]; then
+  cargo test --locked
+fi
 
 arm_bin="target/aarch64-apple-darwin/release/nuflow-epub-optimizer"
 intel_bin="target/x86_64-apple-darwin/release/nuflow-epub-optimizer"

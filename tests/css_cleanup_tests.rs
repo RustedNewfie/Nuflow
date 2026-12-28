@@ -1072,3 +1072,67 @@ fn css_cleanup_round6_style_attr_cdata_import_comment_and_local_font() {
     assert!(!css_out.contains("Fonts/Emb.ttf"), "{css_out}");
     assert!(css_out.contains(r#"local("Georgia")"#), "{css_out}");
 }
+
+#[test]
+fn css_cleanup_round7_xml_stylesheet_quoted_attrs_css_parens_and_position_cascade() {
+    // RS-09: <?xml-stylesheet?> with '?' inside href query string must still keep theme.css,
+    // quoted class/id inside other attributes must not suppress pruning, and ';' / '{' inside
+    // CSS url(...) / [...] must not corrupt unused rule pruning.
+    let mut entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<?xml version="1.0"?><?xml-stylesheet type="text/css" href="theme.css?v=1"?><html xmlns="http://www.w3.org/1999/xhtml"><body><p title='class="dead" id="ghost"' class="live">hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/theme.css".into(),
+            br#".live { background: url("data:image/svg+xml;charset=utf8,<svg/>"); color: #111; } .dead[data-x="{"] { color: red; }"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/orphan.css".into(),
+            br#".unused { color: blue; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 1);
+    assert_eq!(stats.rules_removed, 1);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/theme.css"));
+    assert!(!entries.iter().any(|e| e.0 == "OEBPS/orphan.css"));
+    let theme_css = String::from_utf8(
+        entries
+            .iter()
+            .find(|e| e.0 == "OEBPS/theme.css")
+            .unwrap()
+            .1
+            .clone(),
+    )
+    .unwrap();
+    assert!(theme_css.contains(".live"), "{theme_css}");
+    assert!(theme_css.contains("data:image/svg+xml;charset=utf8"), "{theme_css}");
+    assert!(!theme_css.contains(".dead"), "{theme_css}");
+
+    // RS-14: final effective position after cascade & !important governs offset/z-index pruning.
+    let (overridden_rel, count1) = strip_unsupported_layout_css(
+        ".badge { position: fixed; position: relative; top: 4px; z-index: 2; color: #222; }",
+        false,
+    );
+    assert_eq!(count1, 1);
+    assert!(!overridden_rel.contains("position: fixed"), "{overridden_rel}");
+    assert!(overridden_rel.contains("position: relative"), "{overridden_rel}");
+    assert!(overridden_rel.contains("top: 4px"), "{overridden_rel}");
+    assert!(overridden_rel.contains("z-index: 2"), "{overridden_rel}");
+
+    let (important_fixed, count2) = strip_unsupported_layout_css(
+        ".pin { position: fixed !important; position: relative; top: 4px; color: #222; }",
+        false,
+    );
+    assert_eq!(count2, 1);
+    assert!(!important_fixed.contains("position: fixed"), "{important_fixed}");
+    assert!(!important_fixed.contains("top: 4px"), "{important_fixed}");
+    assert!(important_fixed.contains("position: relative"), "{important_fixed}");
+    assert!(important_fixed.contains("color: #222"), "{important_fixed}");
+}

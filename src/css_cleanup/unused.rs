@@ -4,17 +4,14 @@ use super::{
         skip_quoted_string, split_leading_ws_and_comments, split_selector_list, strip_css_comments,
     },
     shared::{
-        decode_xml_entities_basic, find_tag_spans_ci, is_css_file, is_dynamic_script_ext,
-        is_markup_for_css, skip_markup_ignored, transform_style_blocks,
+        decode_xml_entities_basic, find_pi_end, find_tag_spans_ci, for_each_tag_attr_raw,
+        is_css_file, is_dynamic_script_ext, is_markup_for_css, skip_markup_ignored,
+        skip_markup_ignored_or_pi, skip_raw_tag_end, transform_style_blocks,
     },
 };
 use crate::{html_cleanup, resources, types::Entry};
 use anyhow::Result;
-use regex::{Captures, Regex};
-use std::{
-    collections::{HashMap, HashSet},
-    sync::OnceLock,
-};
+use std::collections::{HashMap, HashSet};
 
 #[derive(Default, Debug, Clone, Copy, PartialEq, Eq)]
 pub struct UnusedCssStats {
@@ -49,21 +46,35 @@ fn strip_comments_and_cdata(markup: &str) -> String {
     out
 }
 
-fn xml_stylesheet_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)<\?xml-stylesheet\b[^?]*\?>"#).unwrap())
-}
-
-fn rel_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)(?:^|[\s"'/])rel\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap())
-}
-
-fn href_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)(?:^|[\s"'/])href\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
-    })
+fn find_xml_stylesheet_pi_spans(markup: &str) -> Vec<(usize, usize)> {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut spans = Vec::new();
+    let mut i = 0usize;
+    while i < len {
+        if bytes[i] != b'<' {
+            i += 1;
+            continue;
+        }
+        if let Some(next) = skip_markup_ignored(markup, i) {
+            i = next;
+            continue;
+        }
+        let prefix = b"<?xml-stylesheet";
+        if i + prefix.len() < len
+            && bytes[i..i + prefix.len()].eq_ignore_ascii_case(prefix)
+            && bytes[i + prefix.len()].is_ascii_whitespace()
+        {
+            if let Some(pi_end) = find_pi_end(markup, i + prefix.len()) {
+                spans.push((i, pi_end));
+                i = pi_end;
+                continue;
+            }
+            break;
+        }
+        i += 1;
+    }
+    spans
 }
 
 fn css_import_url_target(css: &str, start: usize) -> Option<(usize, usize, usize)> {
@@ -111,20 +122,6 @@ fn css_import_url_target(css: &str, start: usize) -> Option<(usize, usize, usize
     None
 }
 
-fn class_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)(?:^|[\s"'/])class\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
-    })
-}
-
-fn id_attr_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"(?is)(?:^|[\s"'/])(?:xml:)?id\s*=\s*(?:"([^"]*)"|'([^']*)')"#).unwrap()
-    })
-}
-
 fn markup_has_script_tag(markup: &str) -> bool {
     let bytes = markup.as_bytes();
     let len = bytes.len();
@@ -134,7 +131,7 @@ fn markup_has_script_tag(markup: &str) -> bool {
             i += 1;
             continue;
         }
-        if let Some(next) = skip_markup_ignored(markup, i) {
+        if let Some(next) = skip_markup_ignored_or_pi(markup, i) {
             i = next;
             continue;
         }
@@ -143,14 +140,8 @@ fn markup_has_script_tag(markup: &str) -> bool {
             return true;
         }
         if html_cleanup::starts_with_tag_ci(rest, "style") {
-            if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 6) {
-                if markup[i..=open_end].trim_end().ends_with("/>") {
-                    i = open_end + 1;
-                } else {
-                    i = html_cleanup::find_closing_tag_ci(rest, "style")
-                        .map(|rel| i + rel)
-                        .unwrap_or(len);
-                }
+            if let Some(next) = skip_raw_tag_end(markup, i, "style") {
+                i = next;
                 continue;
             }
         }
@@ -165,7 +156,7 @@ fn markup_has_script_tag(markup: &str) -> bool {
     false
 }
 
-fn has_dynamic_script(entries: &[Entry]) -> bool {
+pub(crate) fn has_dynamic_script(entries: &[Entry]) -> bool {
     for (name, bytes, dir) in entries {
         if *dir {
             continue;
@@ -194,12 +185,6 @@ fn is_external_css_ref(raw: &str) -> bool {
         || lower.starts_with("https://")
         || lower.starts_with("//")
         || lower.starts_with("data:")
-}
-
-fn capture_first_group<'a>(cap: &Captures<'a>, indices: &[usize]) -> Option<&'a str> {
-    indices
-        .iter()
-        .find_map(|&idx| cap.get(idx).map(|m| m.as_str()))
 }
 
 fn record_css_ref(
@@ -395,6 +380,8 @@ fn prune_unused_css_rules(
     let mut i = 0usize;
     let mut seg_start = 0usize;
     let mut rules_removed = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
 
     while i < len {
         let b = bytes[i];
@@ -419,69 +406,76 @@ fn prune_unused_css_rules(
             }
             break;
         }
-        if b == b';' {
-            out.push_str(&css[seg_start..=i]);
-            i += 1;
-            seg_start = i;
-            continue;
-        }
-        if b == b'{' {
-            if let Some(end_brace) = find_matching_brace(css, i) {
-                let prelude = &css[seg_start..i];
-                let body = &css[i + 1..end_brace];
-                let (leading, sel_part) = split_leading_ws_and_comments(prelude);
-                let clean_header = strip_css_comments(sel_part);
-                let header_trim = clean_header.trim();
+        match b {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b';' if paren == 0 && bracket == 0 => {
+                out.push_str(&css[seg_start..=i]);
+                i += 1;
+                seg_start = i;
+                continue;
+            }
+            b'{' if paren == 0 && bracket == 0 => {
+                if let Some(end_brace) = find_matching_brace(css, i) {
+                    let prelude = &css[seg_start..i];
+                    let body = &css[i + 1..end_brace];
+                    let (leading, sel_part) = split_leading_ws_and_comments(prelude);
+                    let clean_header = strip_css_comments(sel_part);
+                    let header_trim = clean_header.trim();
 
-                if header_trim.starts_with('@') {
-                    if is_conditional_grouping_at_rule(header_trim) {
-                        let (inner_out, inner_removed) =
-                            prune_unused_css_rules(body, used_classes, used_ids);
-                        rules_removed += inner_removed;
-                        if inner_removed > 0 {
-                            if !strip_css_comments(&inner_out).trim().is_empty() {
-                                out.push_str(prelude);
-                                out.push('{');
-                                out.push_str(&inner_out);
-                                out.push('}');
+                    if header_trim.starts_with('@') {
+                        if is_conditional_grouping_at_rule(header_trim) {
+                            let (inner_out, inner_removed) =
+                                prune_unused_css_rules(body, used_classes, used_ids);
+                            rules_removed += inner_removed;
+                            if inner_removed > 0 {
+                                if !strip_css_comments(&inner_out).trim().is_empty() {
+                                    out.push_str(prelude);
+                                    out.push('{');
+                                    out.push_str(&inner_out);
+                                    out.push('}');
+                                }
+                            } else {
+                                out.push_str(&css[seg_start..=end_brace]);
                             }
                         } else {
                             out.push_str(&css[seg_start..=end_brace]);
                         }
                     } else {
-                        out.push_str(&css[seg_start..=end_brace]);
-                    }
-                } else {
-                    let selectors = split_selector_list(sel_part);
-                    let mut kept = Vec::new();
-                    let mut dropped_any = false;
-                    for sel in selectors {
-                        if selector_is_potentially_used(sel, used_classes, used_ids) {
-                            kept.push(sel.trim());
+                        let selectors = split_selector_list(sel_part);
+                        let mut kept = Vec::new();
+                        let mut dropped_any = false;
+                        for sel in selectors {
+                            if selector_is_potentially_used(sel, used_classes, used_ids) {
+                                kept.push(sel.trim());
+                            } else {
+                                dropped_any = true;
+                            }
+                        }
+                        if !dropped_any {
+                            out.push_str(&css[seg_start..=end_brace]);
+                        } else if kept.is_empty() {
+                            rules_removed += 1;
                         } else {
-                            dropped_any = true;
+                            rules_removed += 1;
+                            out.push_str(leading);
+                            out.push_str(&kept.join(", "));
+                            out.push_str(" {");
+                            out.push_str(body);
+                            out.push('}');
                         }
                     }
-                    if !dropped_any {
-                        out.push_str(&css[seg_start..=end_brace]);
-                    } else if kept.is_empty() {
-                        rules_removed += 1;
-                    } else {
-                        rules_removed += 1;
-                        out.push_str(leading);
-                        out.push_str(&kept.join(", "));
-                        out.push_str(" {");
-                        out.push_str(body);
-                        out.push('}');
-                    }
-                }
 
-                i = end_brace + 1;
-                seg_start = i;
-                continue;
+                    i = end_brace + 1;
+                    seg_start = i;
+                    continue;
+                }
+                // Unbalanced brace: emit remainder untouched to stay safe.
+                break;
             }
-            // Unbalanced brace: emit remainder untouched to stay safe.
-            break;
+            _ => {}
         }
         i += 1;
     }
@@ -495,8 +489,6 @@ fn prune_unused_css_rules(
 fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mut HashSet<String>) {
     let no_comments = strip_comments_and_cdata(markup);
     let no_styles = transform_style_blocks(&no_comments, |_| String::new());
-    let class_re = class_attr_re();
-    let id_re = id_attr_re();
     let bytes = no_styles.as_bytes();
     let len = bytes.len();
     let mut i = 0usize;
@@ -505,23 +497,24 @@ fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mu
         if bytes[i] == b'<' && bytes.get(i + 1).is_some_and(|b| b.is_ascii_alphabetic()) {
             if let Some(tag_end) = html_cleanup::find_tag_end(&no_styles, i + 1) {
                 let tag = &no_styles[i..=tag_end];
-                for cap in class_re.captures_iter(tag) {
-                    if let Some(val) = capture_first_group(&cap, &[1, 2]) {
-                        for tok in val.split_whitespace() {
+                for_each_tag_attr_raw(tag, |name, val| {
+                    if name.eq_ignore_ascii_case("class") {
+                        let decoded = decode_xml_entities_basic(val);
+                        for tok in decoded.split_whitespace() {
                             if !tok.is_empty() {
                                 classes.insert(tok.to_owned());
                             }
                         }
-                    }
-                }
-                for cap in id_re.captures_iter(tag) {
-                    if let Some(val) = capture_first_group(&cap, &[1, 2]) {
-                        let tok = val.trim();
+                    } else if name.eq_ignore_ascii_case("id")
+                        || name.eq_ignore_ascii_case("xml:id")
+                    {
+                        let decoded = decode_xml_entities_basic(val);
+                        let tok = decoded.trim();
                         if !tok.is_empty() {
                             ids.insert(tok.to_owned());
                         }
                     }
-                }
+                });
                 i = tag_end + 1;
                 continue;
             }
@@ -563,9 +556,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         // Pass 1: discover stylesheets referenced by markup (<link>, <?xml-stylesheet?>, @import)
         let mut referenced = HashSet::new();
         let mut queue = Vec::new();
-        let xml_ss_re = xml_stylesheet_re();
-        let rel_re = rel_attr_re();
-        let href_re = href_attr_re();
 
         for (name, bytes, dir) in entries.iter() {
             if *dir || !is_markup_for_css(name) {
@@ -579,21 +569,24 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
 
             for (start, end) in find_tag_spans_ci(&stripped, "link") {
                 let tag = &stripped[start..end];
-                let is_ss = rel_re
-                    .captures(tag)
-                    .and_then(|c| capture_first_group(&c, &[1, 2]))
-                    .is_some_and(|rel| {
-                        rel.split_whitespace()
-                            .any(|tok| tok.eq_ignore_ascii_case("stylesheet"))
-                    });
+                let mut rel_val = None;
+                let mut href_val = None;
+                for_each_tag_attr_raw(tag, |attr_name, val| {
+                    if attr_name.eq_ignore_ascii_case("rel") && rel_val.is_none() {
+                        rel_val = Some(val.to_owned());
+                    } else if attr_name.eq_ignore_ascii_case("href") && href_val.is_none() {
+                        href_val = Some(val.to_owned());
+                    }
+                });
+                let is_ss = rel_val.is_some_and(|rel| {
+                    rel.split_whitespace()
+                        .any(|tok| tok.eq_ignore_ascii_case("stylesheet"))
+                });
                 if !is_ss {
                     continue;
                 }
-                if let Some(raw) = href_re
-                    .captures(tag)
-                    .and_then(|c| capture_first_group(&c, &[1, 2]))
-                {
-                    let decoded = decode_xml_entities_basic(raw);
+                if let Some(raw) = href_val {
+                    let decoded = decode_xml_entities_basic(&raw);
                     record_css_ref(
                         name,
                         &decoded,
@@ -607,12 +600,16 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 }
             }
 
-            for m in xml_ss_re.find_iter(&stripped) {
-                if let Some(raw) = href_re
-                    .captures(m.as_str())
-                    .and_then(|c| capture_first_group(&c, &[1, 2]))
-                {
-                    let decoded = decode_xml_entities_basic(raw);
+            for (start, end) in find_xml_stylesheet_pi_spans(&stripped) {
+                let pi = &stripped[start..end];
+                let mut href_val = None;
+                for_each_tag_attr_raw(pi, |attr_name, val| {
+                    if attr_name.eq_ignore_ascii_case("href") && href_val.is_none() {
+                        href_val = Some(val.to_owned());
+                    }
+                });
+                if let Some(raw) = href_val {
+                    let decoded = decode_xml_entities_basic(&raw);
                     record_css_ref(
                         name,
                         &decoded,

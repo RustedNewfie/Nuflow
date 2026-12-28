@@ -56,7 +56,7 @@ BEGIN
         BEGIN
             VALUE "CompanyName", "RustedNewfie\0"
             VALUE "FileDescription", "Nuflow - EPUB Optimizer\0"
-            VALUE "FileVersion", "{version}.0\0"
+            VALUE "FileVersion", "{major}.{minor}.{patch}.0\0"
             VALUE "InternalName", "nuflow-epub-optimizer\0"
             VALUE "LegalCopyright", "MIT License - RustedNewfie\0"
             VALUE "OriginalFilename", "nuflow-epub-optimizer.exe\0"

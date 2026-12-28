@@ -103,6 +103,8 @@ jobs:
           cargo clippy --locked --all-targets -- -D warnings
 
       - name: Build ad-hoc signed macOS DMGs (universal, apple-silicon, intel)
+        env:
+          SKIP_CARGO_TEST: "1"
         run: bash scripts/build-universal.sh
 
       - name: Verify expected macOS DMGs

@@ -49,7 +49,12 @@ fn main() -> anyhow::Result<()> {
     let (full_out, _stats) = process(input_path, full_opts_settings, &full_opts_dir)?;
     let full_named = out_path.join(format!("{stem}_full_opts.epub"));
     std::fs::rename(&full_out, &full_named)?;
-    let _ = std::fs::remove_dir(&full_opts_dir);
+    if let Err(err) = std::fs::remove_dir(&full_opts_dir) {
+        eprintln!(
+            "Warning: could not remove {}: {err}",
+            full_opts_dir.display()
+        );
+    }
     println!("{}", full_named.display());
     Ok(())
 }

@@ -457,30 +457,91 @@ fn detect_windows_language() -> Option<Language> {
     None
 }
 
-pub fn detect_system_language() -> Language {
-    #[cfg(target_os = "macos")]
-    {
-        if let Ok(out) = std::process::Command::new("/usr/bin/defaults")
-            .args(["read", "-g", "AppleLanguages"])
-            .output()
-        {
-            if out.status.success() {
-                if let Some(lang) =
-                    parse_macos_apple_languages(&String::from_utf8_lossy(&out.stdout))
-                {
-                    return lang;
+#[cfg(target_os = "macos")]
+fn detect_macos_language() -> Option<Language> {
+    use std::ffi::{c_char, c_void};
+
+    type CFTypeRef = *const c_void;
+    type CFArrayRef = *const c_void;
+    type CFStringRef = *const c_void;
+    type CFIndex = isize;
+    type CFTypeID = usize;
+    type CFStringEncoding = u32;
+    const K_CF_STRING_ENCODING_UTF8: CFStringEncoding = 0x0800_0100;
+
+    #[link(name = "CoreFoundation", kind = "framework")]
+    extern "C" {
+        fn CFLocaleCopyPreferredLanguages() -> CFArrayRef;
+        fn CFArrayGetCount(the_array: CFArrayRef) -> CFIndex;
+        fn CFArrayGetValueAtIndex(the_array: CFArrayRef, idx: CFIndex) -> CFTypeRef;
+        fn CFGetTypeID(cf: CFTypeRef) -> CFTypeID;
+        fn CFStringGetTypeID() -> CFTypeID;
+        fn CFStringGetCString(
+            the_string: CFStringRef,
+            buffer: *mut c_char,
+            buffer_size: CFIndex,
+            encoding: CFStringEncoding,
+        ) -> u8;
+        fn CFRelease(cf: CFTypeRef);
+    }
+
+    struct CfGuard(CFTypeRef);
+    impl Drop for CfGuard {
+        fn drop(&mut self) {
+            if !self.0.is_null() {
+                // SAFETY: `self.0` came from a CoreFoundation `Copy` function and is non-null.
+                unsafe { CFRelease(self.0) };
+            }
+        }
+    }
+
+    // SAFETY: `CFLocaleCopyPreferredLanguages` takes no arguments and returns an owned CFArrayRef or null.
+    let langs_arr = unsafe { CFLocaleCopyPreferredLanguages() };
+    if langs_arr.is_null() {
+        return None;
+    }
+    let _guard = CfGuard(langs_arr);
+    // SAFETY: `langs_arr` is a valid non-null CFArrayRef guarded until return.
+    let count = unsafe { CFArrayGetCount(langs_arr) }.clamp(0, 128);
+    // SAFETY: Pure type-ID query returning the static CFString type ID.
+    let str_type_id = unsafe { CFStringGetTypeID() };
+    let mut buf = [0u8; 128];
+    for idx in 0..count {
+        // SAFETY: `idx` is within `0..count` and `langs_arr` is valid.
+        let item = unsafe { CFArrayGetValueAtIndex(langs_arr, idx) };
+        if item.is_null() {
+            continue;
+        }
+        // SAFETY: `item` is a valid non-null CFTypeRef retained by `langs_arr`.
+        if unsafe { CFGetTypeID(item) } != str_type_id {
+            continue;
+        }
+        // SAFETY: Verified `item` is a CFStringRef and `buf` holds 128 writable bytes.
+        let ok = unsafe {
+            CFStringGetCString(
+                item,
+                buf.as_mut_ptr().cast::<c_char>(),
+                buf.len() as CFIndex,
+                K_CF_STRING_ENCODING_UTF8,
+            )
+        };
+        if ok != 0 {
+            let nul = buf.iter().position(|&b| b == 0).unwrap_or(buf.len());
+            if let Ok(tag) = std::str::from_utf8(&buf[..nul]) {
+                if let Some(lang) = Language::from_locale(tag) {
+                    return Some(lang);
                 }
             }
         }
-        if let Ok(out) = std::process::Command::new("/usr/bin/defaults")
-            .args(["read", "-g", "AppleLocale"])
-            .output()
-        {
-            if out.status.success() {
-                if let Some(lang) = Language::from_locale(&String::from_utf8_lossy(&out.stdout)) {
-                    return lang;
-                }
-            }
+    }
+    None
+}
+
+pub fn detect_system_language() -> Language {
+    #[cfg(target_os = "macos")]
+    {
+        if let Some(lang) = detect_macos_language() {
+            return lang;
         }
     }
 

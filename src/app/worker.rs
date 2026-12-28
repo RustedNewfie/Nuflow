@@ -13,6 +13,7 @@ use std::{
     collections::HashSet,
     path::{Path, PathBuf},
     sync::{
+        atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver, SyncSender},
         Arc,
     },
@@ -21,18 +22,37 @@ use std::{
 
 pub type RepaintCallback = Arc<dyn Fn() + Send + Sync>;
 
-fn send_event(
-    tx: &SyncSender<WorkerEvent>,
-    event: WorkerEvent,
-    on_event: Option<&RepaintCallback>,
-) -> bool {
-    let ok = tx.send(event).is_ok();
-    if ok {
-        if let Some(cb) = on_event {
-            cb();
+struct EventNotifier {
+    on_event: Option<RepaintCallback>,
+    last_log_repaint: Option<std::time::Instant>,
+}
+
+impl EventNotifier {
+    fn new(on_event: Option<RepaintCallback>) -> Self {
+        Self {
+            on_event,
+            last_log_repaint: None,
         }
     }
-    ok
+
+    fn send(&mut self, tx: &SyncSender<WorkerEvent>, event: WorkerEvent) -> bool {
+        let is_log = matches!(event, WorkerEvent::Log(_));
+        let ok = tx.send(event).is_ok();
+        if ok {
+            if let Some(cb) = &self.on_event {
+                let now = std::time::Instant::now();
+                let should_fire = !is_log
+                    || self.last_log_repaint.is_none_or(|last| {
+                        now.duration_since(last) >= std::time::Duration::from_millis(33)
+                    });
+                if should_fire {
+                    self.last_log_repaint = Some(now);
+                    cb();
+                }
+            }
+        }
+        ok
+    }
 }
 
 pub enum WorkerEvent {
@@ -148,45 +168,76 @@ pub fn spawn_batch_worker_with_repaint(
     cancel: CancelToken,
     on_event: Option<RepaintCallback>,
 ) -> Receiver<WorkerEvent> {
+    spawn_batch_worker_with_handle(files, settings, lang, mode, cancel, on_event).0
+}
+
+pub(super) fn spawn_batch_worker_with_handle(
+    files: Vec<PathBuf>,
+    settings: Settings,
+    lang: i18n::Language,
+    mode: BatchMode,
+    cancel: CancelToken,
+    on_event: Option<RepaintCallback>,
+) -> (Receiver<WorkerEvent>, thread::JoinHandle<()>, Arc<AtomicBool>) {
     let tr = lang.tr();
     // Bounded channel (NF-05): a stalled UI cannot accumulate unbounded events.
     let (tx, rx) = mpsc::sync_channel(64);
     let total = files.len();
+    let completed = Arc::new(AtomicBool::new(false));
+    let completed_worker = Arc::clone(&completed);
 
-    thread::spawn(move || {
+    let handle = thread::spawn(move || {
         let _done_guard = DoneGuard {
             tx: tx.clone(),
             on_event: on_event.clone(),
         };
+        let mut notifier = EventNotifier::new(on_event.clone());
         let mut success_count = 0usize;
         let mut total_orig_bytes = 0u64;
         let mut total_new_bytes = 0u64;
         let mut cancelled = false;
         let mut disconnected = false;
         let mut convert_dir_keys: Option<HashSet<String>> = match &mode {
-            BatchMode::Convert(dir) => std::fs::read_dir(dir).ok().map(|entries| {
-                entries
-                    .flatten()
-                    .map(|e| crate::types::collision_key(&e.file_name().to_string_lossy()))
-                    .collect()
-            }),
+            BatchMode::Convert(dir) => match std::fs::read_dir(dir) {
+                Ok(entries) => Some(
+                    entries
+                        .flatten()
+                        .map(|e| crate::types::collision_key(&e.file_name().to_string_lossy()))
+                        .collect(),
+                ),
+                Err(err) => {
+                    if !notifier.send(
+                        &tx,
+                        WorkerEvent::Log(LogLine {
+                            kind: LogKind::Warning,
+                            text: format!(
+                                "⚠ Could not scan output folder {}: {err}",
+                                dir.display()
+                            ),
+                            bold_range: None,
+                        }),
+                    ) {
+                        disconnected = true;
+                    }
+                    None
+                }
+            },
             BatchMode::Preview => None,
         };
 
         for (index, p) in files.into_iter().enumerate() {
-            if cancel.is_cancelled() {
-                cancelled = true;
+            if disconnected || cancel.is_cancelled() {
+                cancelled = !disconnected;
                 break;
             }
             let current_name = display_file_name(&p);
-            if !send_event(
+            if !notifier.send(
                 &tx,
                 WorkerEvent::Progress {
                     done: index,
                     total,
                     file: current_name.clone(),
                 },
-                on_event.as_ref(),
             ) {
                 disconnected = true;
                 cancel.cancel();
@@ -212,7 +263,7 @@ pub fn spawn_batch_worker_with_repaint(
                         settings.format,
                         lang,
                     ) {
-                        if !send_event(&tx, WorkerEvent::Log(line), on_event.as_ref()) {
+                        if !notifier.send(&tx, WorkerEvent::Log(line)) {
                             disconnected = true;
                             break;
                         }
@@ -227,7 +278,7 @@ pub fn spawn_batch_worker_with_repaint(
                         BatchMode::Preview => tr.log_preview_failed,
                         BatchMode::Convert(_) => tr.log_failed,
                     };
-                    if !send_event(
+                    if !notifier.send(
                         &tx,
                         WorkerEvent::Log(LogLine {
                             kind: LogKind::Error,
@@ -238,14 +289,13 @@ pub fn spawn_batch_worker_with_repaint(
                             ),
                             bold_range: None,
                         }),
-                        on_event.as_ref(),
                     ) {
                         disconnected = true;
                     }
                 }
                 Err(payload) => {
                     let reason = format_panic_payload(payload.as_ref());
-                    if !send_event(
+                    if !notifier.send(
                         &tx,
                         WorkerEvent::Log(LogLine {
                             kind: LogKind::Error,
@@ -257,21 +307,19 @@ pub fn spawn_batch_worker_with_repaint(
                             ),
                             bold_range: None,
                         }),
-                        on_event.as_ref(),
                     ) {
                         disconnected = true;
                     }
                 }
             }
             if disconnected
-                || !send_event(
+                || !notifier.send(
                     &tx,
                     WorkerEvent::Progress {
                         done: index + 1,
                         total,
                         file: String::new(),
                     },
-                    on_event.as_ref(),
                 )
             {
                 disconnected = true;
@@ -281,14 +329,13 @@ pub fn spawn_batch_worker_with_repaint(
         }
 
         if !disconnected && cancelled {
-            let _ = send_event(
+            let _ = notifier.send(
                 &tx,
                 WorkerEvent::Log(LogLine {
                     kind: LogKind::Error,
                     text: format!("✗ {}", lang.log_cancelled()),
                     bold_range: None,
                 }),
-                on_event.as_ref(),
             );
         }
         if !disconnected && total > 0 {
@@ -299,9 +346,10 @@ pub fn spawn_batch_worker_with_repaint(
                 total_new_bytes,
                 lang,
             );
-            let _ = send_event(&tx, WorkerEvent::Log(summary_line), on_event.as_ref());
+            let _ = notifier.send(&tx, WorkerEvent::Log(summary_line));
         }
+        completed_worker.store(true, Ordering::Release);
     });
 
-    rx
+    (rx, handle, completed)
 }

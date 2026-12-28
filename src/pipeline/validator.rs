@@ -1,4 +1,4 @@
-use crate::{css_cleanup, html_cleanup, resources, types::OutputFormat};
+use crate::{css_cleanup, resources, types::OutputFormat};
 use anyhow::{bail, Context, Result};
 use quick_xml::{
     events::{BytesStart, Event},
@@ -90,12 +90,7 @@ fn is_html_void_tag(local_name: &[u8]) -> bool {
 
 fn is_external_or_non_file_uri(uri: &str) -> bool {
     let trimmed = uri.trim();
-    if trimmed.is_empty()
-        || trimmed.starts_with('#')
-        || trimmed.starts_with('?')
-        || trimmed.starts_with('/')
-        || trimmed.starts_with('\\')
-    {
+    if trimmed.is_empty() || trimmed.starts_with('#') || trimmed.starts_with('?') {
         return true;
     }
     let before_query = trimmed.split(['#', '?']).next().unwrap_or("");
@@ -390,7 +385,7 @@ fn validate_xml_stream(
                 let local = e.local_name().as_ref().as_bytes().to_ascii_lowercase();
                 if local == b"script" {
                     in_script += 1;
-                } else if local == b"style" {
+                } else if local == b"style" && in_script == 0 {
                     in_style += 1;
                 }
 
@@ -408,7 +403,7 @@ fn validate_xml_stream(
                 let local = e.local_name().as_ref().as_bytes().to_ascii_lowercase();
                 if local == b"script" {
                     in_script = in_script.saturating_sub(1);
-                } else if local == b"style" {
+                } else if local == b"style" && in_script == 0 {
                     in_style = in_style.saturating_sub(1);
                 }
 
@@ -459,13 +454,38 @@ fn validate_xml_stream(
     Ok(())
 }
 
-fn validate_xml_and_collect_refs(
+fn validate_xml_and_collect_refs_and_ids(
     name: &str,
     text: &str,
     kind: XmlDocKind,
     refs: &mut Vec<(String, String)>,
+    ids: &mut HashSet<String>,
 ) -> Result<()> {
-    validate_xml_stream(name, text, kind, refs, |_| Ok(()))
+    let strict_xml = kind.strict_xml();
+    validate_xml_stream(name, text, kind, refs, |ev| {
+        if let XmlTagEvent::Start(e) | XmlTagEvent::Empty(e) = ev {
+            for attr_res in e.attributes() {
+                let attr =
+                    attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;
+                let key_raw = attr.key.as_ref().as_bytes();
+                let is_id = if strict_xml {
+                    key_raw == b"id" || key_raw == b"xml:id"
+                } else {
+                    key_raw.eq_ignore_ascii_case(b"id") || key_raw.eq_ignore_ascii_case(b"xml:id")
+                };
+                if is_id {
+                    let val = attr
+                        .normalized_value(XmlVersion::Implicit1_0)
+                        .with_context(|| format!("Invalid XML attribute value in {name}"))?;
+                    let trimmed = val.trim();
+                    if !trimmed.is_empty() {
+                        ids.insert(trimmed.to_owned());
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
 }
 
 pub(crate) fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<String>> {
@@ -496,11 +516,94 @@ pub(crate) fn parse_container_rootfiles(container_xml: &str) -> Result<Vec<Strin
     Ok(paths)
 }
 
+#[derive(Default)]
+struct DcMetadataTracker {
+    metadata_depth: usize,
+    current_dc: Option<&'static str>,
+    has_title: bool,
+    has_identifier: bool,
+    has_language: bool,
+}
+
+impl DcMetadataTracker {
+    fn on_start(&mut self, local: &[u8]) -> bool {
+        match local {
+            b"metadata" => {
+                self.metadata_depth += 1;
+                true
+            }
+            b"title" if self.metadata_depth > 0 => {
+                self.current_dc = Some("dc:title");
+                true
+            }
+            b"identifier" if self.metadata_depth > 0 => {
+                self.current_dc = Some("dc:identifier");
+                true
+            }
+            b"language" if self.metadata_depth > 0 => {
+                self.current_dc = Some("dc:language");
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn on_text(&mut self, raw: &[u8]) {
+        if let Some(dc) = self.current_dc {
+            if !String::from_utf8_lossy(raw).trim().is_empty() {
+                match dc {
+                    "dc:title" => self.has_title = true,
+                    "dc:identifier" => self.has_identifier = true,
+                    _ => self.has_language = true,
+                }
+            }
+        }
+    }
+
+    fn on_end(&mut self, local: &[u8]) -> bool {
+        match local {
+            b"metadata" => {
+                self.metadata_depth = self.metadata_depth.saturating_sub(1);
+                if self.metadata_depth == 0 {
+                    self.current_dc = None;
+                }
+                true
+            }
+            b"title" if self.current_dc == Some("dc:title") => {
+                self.current_dc = None;
+                true
+            }
+            b"identifier" if self.current_dc == Some("dc:identifier") => {
+                self.current_dc = None;
+                true
+            }
+            b"language" if self.current_dc == Some("dc:language") => {
+                self.current_dc = None;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    fn missing(&self) -> Vec<&'static str> {
+        let mut out = Vec::new();
+        if !self.has_title {
+            out.push("dc:title");
+        }
+        if !self.has_identifier {
+            out.push("dc:identifier");
+        }
+        if !self.has_language {
+            out.push("dc:language");
+        }
+        out
+    }
+}
+
 struct OpfValidationState<'a> {
     opf_path: &'a str,
     format: OutputFormat,
     archive_files: &'a HashSet<String>,
-    metadata_depth: usize,
     in_manifest: bool,
     in_spine: bool,
     in_guide: bool,
@@ -512,10 +615,7 @@ struct OpfValidationState<'a> {
     cover_meta_ids: Vec<String>,
     guide_hrefs: Vec<String>,
     manifest_media: std::collections::HashMap<String, String>,
-    dc_title: bool,
-    dc_identifier: bool,
-    dc_language: bool,
-    current_dc: Option<&'static str>,
+    dc: DcMetadataTracker,
 }
 
 impl<'a> OpfValidationState<'a> {
@@ -524,7 +624,6 @@ impl<'a> OpfValidationState<'a> {
             opf_path,
             format,
             archive_files,
-            metadata_depth: 0,
             in_manifest: false,
             in_spine: false,
             in_guide: false,
@@ -536,10 +635,7 @@ impl<'a> OpfValidationState<'a> {
             cover_meta_ids: Vec::new(),
             guide_hrefs: Vec::new(),
             manifest_media: std::collections::HashMap::new(),
-            dc_title: false,
-            dc_identifier: false,
-            dc_language: false,
-            current_dc: None,
+            dc: DcMetadataTracker::default(),
         }
     }
 
@@ -567,36 +663,49 @@ impl<'a> OpfValidationState<'a> {
                 .ok_or_else(|| {
                     anyhow::anyhow!("OPF manifest <item> missing id in {}", self.opf_path)
                 })?;
-            if let Some(media_type) = &media {
-                self.manifest_media
-                    .insert(item_id.clone(), media_type.clone());
-            }
+            let href = href
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "OPF manifest <item> '{item_id}' missing href in {}",
+                        self.opf_path
+                    )
+                })?;
+            let media_type = media
+                .map(|v| v.trim().to_owned())
+                .filter(|v| !v.is_empty())
+                .ok_or_else(|| {
+                    anyhow::anyhow!(
+                        "OPF manifest <item> '{item_id}' missing media-type in {}",
+                        self.opf_path
+                    )
+                })?;
+            self.manifest_media
+                .insert(item_id.clone(), media_type.clone());
             if !self.manifest_ids.insert(item_id.clone()) {
                 bail!(
                     "Duplicate manifest item id '{item_id}' in {}",
                     self.opf_path
                 );
             }
-            if let Some(href) = href {
-                if is_external_or_non_file_uri(&href) {
-                    return Ok(());
+            if is_external_or_non_file_uri(&href) {
+                return Ok(());
+            }
+            let resolved = resources::resolve(self.opf_path, &href)
+                .ok_or_else(|| anyhow::anyhow!("Invalid or escaping path: {href}"))?;
+            if !self.archive_files.contains(&resolved) {
+                bail!("Missing manifest item: {resolved}");
+            }
+            if self.format.matches_path(&resolved) {
+                if !self.seen_image_hrefs.insert(resolved.clone()) {
+                    bail!("Duplicate image manifest item: {resolved}");
                 }
-                let resolved = resources::resolve(self.opf_path, &href)
-                    .ok_or_else(|| anyhow::anyhow!("Invalid or escaping path: {href}"))?;
-                if !self.archive_files.contains(&resolved) {
-                    bail!("Missing manifest item: {resolved}");
-                }
-                if self.format.matches_path(&resolved) {
-                    if !self.seen_image_hrefs.insert(resolved.clone()) {
-                        bail!("Duplicate image manifest item: {resolved}");
-                    }
-                    if media.as_deref() != Some(self.format.mime_type()) {
-                        bail!(
-                            "Incorrect {} MIME type for {resolved}: {:?}",
-                            self.format.label(),
-                            media
-                        );
-                    }
+                if media_type != self.format.mime_type() {
+                    bail!(
+                        "Incorrect {} MIME type for {resolved}: {media_type:?}",
+                        self.format.label()
+                    );
                 }
             }
         } else if self.in_spine && local == b"itemref" {
@@ -614,7 +723,7 @@ impl<'a> OpfValidationState<'a> {
                     anyhow::anyhow!("OPF <itemref> missing idref in {}", self.opf_path)
                 })?;
             self.spine_idrefs.push(val);
-        } else if self.metadata_depth > 0 && local == b"meta" {
+        } else if self.dc.metadata_depth > 0 && local == b"meta" {
             let mut meta_name = None;
             let mut meta_content = None;
             for a in e.attributes() {
@@ -658,14 +767,8 @@ impl<'a> OpfValidationState<'a> {
 
     fn finish(self) -> Result<()> {
         // NF-09: required OPF metadata (EPUB spec: title, identifier, language).
-        for (present, name) in [
-            (self.dc_title, "dc:title"),
-            (self.dc_identifier, "dc:identifier"),
-            (self.dc_language, "dc:language"),
-        ] {
-            if !present {
-                bail!("OPF {} missing required metadata <{name}>", self.opf_path);
-            }
+        for missing in self.dc.missing() {
+            bail!("OPF {} missing required metadata <{missing}>", self.opf_path);
         }
         if !self.spine_present || self.spine_idrefs.is_empty() {
             bail!("OPF {} has missing or empty <spine>", self.opf_path);
@@ -727,28 +830,31 @@ fn validate_opf(
 
     validate_xml_stream(opf_path, opf_xml, XmlDocKind::Opf, &mut unused_refs, |ev| {
         match ev {
-            XmlTagEvent::Start(e) => match e.local_name().as_ref().as_bytes() {
-                b"metadata" => state.metadata_depth += 1,
-                b"manifest" => state.in_manifest = true,
-                b"spine" => {
-                    state.in_spine = true;
-                    state.spine_present = true;
-                    for a in e.attributes() {
-                        let a = a?;
-                        if a.key.local_name().as_ref().as_bytes() == b"toc" {
-                            let val = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
-                            if !val.trim().is_empty() {
-                                state.spine_toc = Some(val);
+            XmlTagEvent::Start(e) => {
+                let local = e.local_name();
+                let local_bytes = local.as_ref().as_bytes();
+                if state.dc.on_start(local_bytes) {
+                    return Ok(());
+                }
+                match local_bytes {
+                    b"manifest" => state.in_manifest = true,
+                    b"spine" => {
+                        state.in_spine = true;
+                        state.spine_present = true;
+                        for a in e.attributes() {
+                            let a = a?;
+                            if a.key.local_name().as_ref().as_bytes() == b"toc" {
+                                let val = a.normalized_value(XmlVersion::Implicit1_0)?.into_owned();
+                                if !val.trim().is_empty() {
+                                    state.spine_toc = Some(val);
+                                }
                             }
                         }
                     }
+                    b"guide" => state.in_guide = true,
+                    other => state.check_child_tag(other, e)?,
                 }
-                b"guide" => state.in_guide = true,
-                b"title" if state.metadata_depth > 0 => state.current_dc = Some("title"),
-                b"identifier" if state.metadata_depth > 0 => state.current_dc = Some("identifier"),
-                b"language" if state.metadata_depth > 0 => state.current_dc = Some("language"),
-                local => state.check_child_tag(local, e)?,
-            },
+            }
             XmlTagEvent::Empty(e) => {
                 let local = e.local_name();
                 if local.as_ref().as_bytes() == b"spine" {
@@ -756,32 +862,18 @@ fn validate_opf(
                 }
                 state.check_child_tag(local.as_ref().as_bytes(), e)?;
             }
-            XmlTagEvent::Text(raw) => {
-                if let Some(dc) = state.current_dc {
-                    if !String::from_utf8_lossy(raw).trim().is_empty() {
-                        match dc {
-                            "title" => state.dc_title = true,
-                            "identifier" => state.dc_identifier = true,
-                            _ => state.dc_language = true,
-                        }
-                    }
+            XmlTagEvent::Text(raw) => state.dc.on_text(raw),
+            XmlTagEvent::End(local) => {
+                if state.dc.on_end(local) {
+                    return Ok(());
+                }
+                match local {
+                    b"manifest" => state.in_manifest = false,
+                    b"spine" => state.in_spine = false,
+                    b"guide" => state.in_guide = false,
+                    _ => {}
                 }
             }
-            XmlTagEvent::End(local) => match local {
-                b"title" if state.current_dc == Some("title") => state.current_dc = None,
-                b"identifier" if state.current_dc == Some("identifier") => state.current_dc = None,
-                b"language" if state.current_dc == Some("language") => state.current_dc = None,
-                b"metadata" => {
-                    state.metadata_depth = state.metadata_depth.saturating_sub(1);
-                    if state.metadata_depth == 0 {
-                        state.current_dc = None;
-                    }
-                }
-                b"manifest" => state.in_manifest = false,
-                b"spine" => state.in_spine = false,
-                b"guide" => state.in_guide = false,
-                _ => {}
-            },
         }
         Ok(())
     })?;
@@ -806,12 +898,14 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if first.is_dir()
             || first.name()? != "mimetype"
             || first.compression() != CompressionMethod::Stored
+            || first.size() != 20
+            || first.compressed_size() != 20
         {
             bail!("Invalid mimetype entry");
         }
         let mut mime_bytes = Vec::new();
-        first.take(257).read_to_end(&mut mime_bytes)?;
-        if mime_bytes.len() > 256 || mime_bytes.as_slice() != b"application/epub+zip" {
+        first.take(21).read_to_end(&mut mime_bytes)?;
+        if mime_bytes.as_slice() != b"application/epub+zip" {
             bail!("Wrong EPUB MIME type");
         }
     }
@@ -874,31 +968,30 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     }
 
     let mut collected_refs = Vec::new();
+    // NF-09: fragment (#id) targets must exist in the target document.
+    // Collected in the same single pass respecting HTML void tags (R-04).
+    let mut doc_ids: std::collections::HashMap<String, HashSet<String>> = Default::default();
     for (name, text) in &text_entries {
         if name == "META-INF/container.xml" || resources::is_opf_file(name) {
             continue;
         }
         if let Some(kind) = xml_doc_kind(name) {
-            validate_xml_and_collect_refs(name, text, kind, &mut collected_refs)?;
+            let mut ids = HashSet::new();
+            validate_xml_and_collect_refs_and_ids(name, text, kind, &mut collected_refs, &mut ids)?;
+            doc_ids.insert(name.clone(), ids);
         } else if css_cleanup::is_css_file(name) {
             for uri in extract_css_refs(text) {
                 collected_refs.push((name.clone(), uri));
             }
         }
     }
-
-    // NF-09: fragment (#id) targets must exist in the target document.
-    let mut doc_ids: std::collections::HashMap<String, HashSet<String>> = Default::default();
-    for (name, text) in &text_entries {
-        if xml_doc_kind(name).is_some() {
-            doc_ids.insert(name.clone(), collect_element_ids(text));
-        }
-    }
     for (source_file, uri) in collected_refs {
-        let fragment = uri.split_once('#').map(|(_, f)| f.to_owned());
+        let fragment = uri
+            .split_once('#')
+            .map(|(_, f)| f.split('?').next().unwrap_or(f).to_owned());
         if uri.trim_start().starts_with('#') {
             if let Some(fragment) = fragment.filter(|f| !f.is_empty()) {
-                let decoded = percent_decode_fragment(&fragment);
+                let decoded = resources::decode_percent_lossy(&fragment);
                 if !doc_ids
                     .get(&source_file)
                     .is_some_and(|ids| ids.contains(&decoded))
@@ -919,7 +1012,7 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         }
         if let Some(fragment) = fragment.filter(|f| !f.is_empty()) {
             if let Some(ids) = doc_ids.get(&target) {
-                let decoded = percent_decode_fragment(&fragment);
+                let decoded = resources::decode_percent_lossy(&fragment);
                 if !ids.contains(&decoded) {
                     bail!("Broken fragment '#{fragment}' in {source_file}: no such id in {target}");
                 }
@@ -929,102 +1022,26 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
     Ok(())
 }
 
-fn collect_element_ids(text: &str) -> HashSet<String> {
-    let mut ids = HashSet::new();
-    let mut reader = Reader::from_str(strip_utf8_bom(text));
-    loop {
-        match reader.read_event() {
-            Ok(Event::Start(e)) | Ok(Event::Empty(e)) => {
-                for attr in e.attributes().flatten() {
-                    if attr.key.local_name().as_ref().as_bytes() == b"id" {
-                        if let Ok(v) = attr.normalized_value(XmlVersion::Implicit1_0) {
-                            ids.insert(v.into_owned());
-                        }
-                    }
-                }
-            }
-            Ok(Event::Eof) | Err(_) => break,
-            _ => {}
-        }
-    }
-    ids
-}
-
-fn percent_decode_fragment(fragment: &str) -> String {
-    let bytes = fragment.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut i = 0;
-    while i < bytes.len() {
-        if bytes[i] == b'%' && i + 2 < bytes.len() {
-            if let (Some(hi), Some(lo)) = (
-                html_cleanup::hex_nibble(bytes[i + 1]),
-                html_cleanup::hex_nibble(bytes[i + 2]),
-            ) {
-                out.push((hi << 4) | lo);
-                i += 3;
-                continue;
-            }
-        }
-        out.push(bytes[i]);
-        i += 1;
-    }
-    String::from_utf8_lossy(&out).into_owned()
-}
-
 /// Required dc metadata present in an OPF document (NF-09 preflight helper).
 pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
-    let mut found = HashSet::new();
+    let mut dc = DcMetadataTracker::default();
     let mut reader = Reader::from_str(strip_utf8_bom(opf_xml));
-    let mut metadata_depth = 0usize;
-    let mut current: Option<&'static str> = None;
     loop {
         match reader.read_event() {
             Ok(Event::Start(e)) => {
                 let local = e.local_name();
-                if local.as_ref().as_bytes() == b"metadata" {
-                    metadata_depth += 1;
-                } else if metadata_depth > 0 {
-                    current = match local.as_ref().as_bytes() {
-                        b"title" => Some("dc:title"),
-                        b"identifier" => Some("dc:identifier"),
-                        b"language" => Some("dc:language"),
-                        _ => current,
-                    };
-                }
+                let _ = dc.on_start(local.as_ref().as_bytes());
             }
-            Ok(Event::Text(e)) => {
-                if let Some(dc) = current {
-                    if !String::from_utf8_lossy(e.as_ref().as_bytes())
-                        .trim()
-                        .is_empty()
-                    {
-                        found.insert(dc);
-                    }
-                }
-            }
+            Ok(Event::Text(e)) => dc.on_text(e.as_ref().as_bytes()),
             Ok(Event::End(e)) => {
                 let local = e.local_name();
-                match local.as_ref().as_bytes() {
-                    b"metadata" => {
-                        metadata_depth = metadata_depth.saturating_sub(1);
-                        if metadata_depth == 0 {
-                            current = None;
-                        }
-                    }
-                    b"title" if current == Some("dc:title") => current = None,
-                    b"identifier" if current == Some("dc:identifier") => current = None,
-                    b"language" if current == Some("dc:language") => current = None,
-                    _ => {}
-                }
+                let _ = dc.on_end(local.as_ref().as_bytes());
             }
             Ok(Event::Eof) | Err(_) => break,
             _ => {}
         }
     }
-    ["dc:title", "dc:identifier", "dc:language"]
-        .into_iter()
-        .filter(|name| !found.contains(name))
-        .collect()
+    dc.missing()
 }
 
 #[cfg(test)]

@@ -1,24 +1,17 @@
 use super::{
     scanner::{find_matching_brace, skip_css_comment, skip_quoted_string, strip_css_comments},
-    shared::{apply_to_html_style_blocks_and_attrs, is_css_file, replace_html_tags_outside_raw},
+    shared::{
+        apply_to_html_style_blocks_and_attrs, for_each_tag_attr_raw, is_css_file,
+        replace_html_tags_outside_raw,
+    },
 };
-use crate::{html_cleanup, resources, types::Entry};
+use crate::{resources, types::Entry};
 use regex::Regex;
 use std::sync::OnceLock;
 
-fn meta_name_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)(?:^|[\s"'/])name\s*=\s*["']([^"']+)["']"#).unwrap())
-}
-
-fn meta_content_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?is)(?:^|[\s"'/])content\s*=\s*["']([^"']+)["']"#).unwrap())
-}
-
 fn viewport_width_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s,])width\s*=\s*\d+"#).unwrap())
+    RE.get_or_init(|| Regex::new(r#"(?i)(?:^|[\s,;])width\s*=\s*\d+"#).unwrap())
 }
 
 fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
@@ -28,19 +21,13 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
     let mut last = 0usize;
     let mut i = 0usize;
     let mut count = 0usize;
-    let prop_re = {
-        static RE: OnceLock<Regex> = OnceLock::new();
-        RE.get_or_init(|| {
-            Regex::new(r#"(?is)(?:^|[\s"'/])property\s*=\s*["']rendition:layout["']"#).unwrap()
-        })
-    };
 
     while i < len {
         if bytes[i] != b'<' {
             i += 1;
             continue;
         }
-        if let Some(next) = super::shared::skip_markup_ignored(opf, i) {
+        if let Some(next) = super::shared::skip_markup_ignored_or_pi(opf, i) {
             i = next;
             continue;
         }
@@ -48,7 +35,15 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
         if crate::html_cleanup::starts_with_tag_ci(rest, "meta") {
             if let Some(open_end) = crate::html_cleanup::find_tag_end(opf, i + 5) {
                 let open_tag = &opf[i..=open_end];
-                if !open_tag.trim_end().ends_with("/>") && prop_re.is_match(open_tag) {
+                let mut is_rendition_layout = false;
+                for_each_tag_attr_raw(open_tag, |name, val| {
+                    if name.eq_ignore_ascii_case("property")
+                        && val.trim().eq_ignore_ascii_case("rendition:layout")
+                    {
+                        is_rendition_layout = true;
+                    }
+                });
+                if !open_tag.trim_end().ends_with("/>") && is_rendition_layout {
                     let inner_start = open_end + 1;
                     if let Some(close_rel) = opf[inner_start..].find('<') {
                         let inner_end = inner_start + close_rel;
@@ -56,7 +51,7 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
                         let tail = &opf[inner_end..];
                         if inner.trim().eq_ignore_ascii_case("pre-paginated")
                             && tail.len() >= 7
-                            && tail[..7].eq_ignore_ascii_case("</meta>")
+                            && tail.as_bytes()[..7].eq_ignore_ascii_case(b"</meta>")
                         {
                             out.push_str(&opf[last..inner_start]);
                             out.push_str("reflowable");
@@ -81,7 +76,7 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
     (out, count)
 }
 
-fn split_declarations(decls: &str) -> Vec<&str> {
+pub(super) fn split_declarations(decls: &str) -> Vec<&str> {
     let bytes = decls.as_bytes();
     let len = bytes.len();
     let mut out = Vec::new();
@@ -211,6 +206,15 @@ fn is_unsupported_layout_decl(prop: &str, val: &str, has_fixed_position: bool) -
         )
 }
 
+fn is_important_decl(val: &str) -> bool {
+    let stripped = strip_css_comments(val);
+    let mut parts = stripped.rsplit('!');
+    let Some(after_bang) = parts.next() else {
+        return false;
+    };
+    parts.next().is_some() && after_bang.trim().eq_ignore_ascii_case("important")
+}
+
 fn clean_declaration_block(block: &str) -> (String, usize) {
     let items = split_declarations(block);
     let parsed: Vec<(&str, String, String)> = items
@@ -229,14 +233,22 @@ fn clean_declaration_block(block: &str) -> (String, usize) {
         })
         .collect();
 
-    let has_fixed_pos = parsed
-        .iter()
-        .any(|(_, prop, val)| is_fixed_position_decl(prop, val));
+    let mut effective_fixed_pos = false;
+    let mut effective_pos_important = false;
+    for (_, prop, val) in &parsed {
+        if prop == "position" {
+            let imp = is_important_decl(val);
+            if imp || !effective_pos_important {
+                effective_pos_important = imp;
+                effective_fixed_pos = is_fixed_position_decl(prop, val);
+            }
+        }
+    }
 
     let mut kept = Vec::new();
     let mut removed = 0usize;
     for (raw, prop, val) in parsed {
-        if is_unsupported_layout_decl(&prop, &val, has_fixed_pos) {
+        if is_unsupported_layout_decl(&prop, &val, effective_fixed_pos) {
             removed += 1;
         } else {
             kept.push(raw);
@@ -301,6 +313,8 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
     let mut i = 0usize;
     let mut seg_start = 0usize;
     let mut total_removed = 0usize;
+    let mut paren = 0usize;
+    let mut bracket = 0usize;
 
     while i < len {
         let b = bytes[i];
@@ -325,40 +339,48 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
             }
             break;
         }
-        if b == b'{' {
-            let selector = &css[seg_start..i];
-            if let Some(end_brace) = find_matching_brace(css, i) {
-                let body = &css[i + 1..end_brace];
-                // At-rules like @media { ... } contain nested rules rather than declarations
-                if has_unescaped_brace(body) {
-                    let (inner_cleaned, inner_removed) = strip_unsupported_layout_css(body, false);
-                    total_removed += inner_removed;
-                    if !inner_cleaned.trim().is_empty() {
-                        out.push_str(selector);
-                        out.push('{');
-                        out.push_str(&inner_cleaned);
-                        out.push('}');
-                    }
-                } else {
-                    let (cleaned_body, removed) = clean_declaration_block(body);
-                    total_removed += removed;
-                    if !cleaned_body.trim().is_empty() {
-                        out.push_str(selector);
-                        out.push('{');
-                        if removed > 0 {
-                            out.push(' ');
-                            out.push_str(&cleaned_body);
-                            out.push(' ');
-                        } else {
-                            out.push_str(&cleaned_body);
+        match b {
+            b'(' => paren += 1,
+            b')' => paren = paren.saturating_sub(1),
+            b'[' => bracket += 1,
+            b']' => bracket = bracket.saturating_sub(1),
+            b'{' if paren == 0 && bracket == 0 => {
+                let selector = &css[seg_start..i];
+                if let Some(end_brace) = find_matching_brace(css, i) {
+                    let body = &css[i + 1..end_brace];
+                    // At-rules like @media { ... } contain nested rules rather than declarations
+                    if has_unescaped_brace(body) {
+                        let (inner_cleaned, inner_removed) =
+                            strip_unsupported_layout_css(body, false);
+                        total_removed += inner_removed;
+                        if !inner_cleaned.trim().is_empty() {
+                            out.push_str(selector);
+                            out.push('{');
+                            out.push_str(&inner_cleaned);
+                            out.push('}');
                         }
-                        out.push('}');
+                    } else {
+                        let (cleaned_body, removed) = clean_declaration_block(body);
+                        total_removed += removed;
+                        if !cleaned_body.trim().is_empty() {
+                            out.push_str(selector);
+                            out.push('{');
+                            if removed > 0 {
+                                out.push(' ');
+                                out.push_str(&cleaned_body);
+                                out.push(' ');
+                            } else {
+                                out.push_str(&cleaned_body);
+                            }
+                            out.push('}');
+                        }
                     }
+                    i = end_brace + 1;
+                    seg_start = i;
+                    continue;
                 }
-                i = end_brace + 1;
-                seg_start = i;
-                continue;
             }
+            _ => {}
         }
         i += 1;
     }
@@ -370,15 +392,16 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
 }
 
 fn is_fixed_viewport_meta(tag: &str) -> bool {
-    let is_viewport = meta_name_re()
-        .captures(tag)
-        .is_some_and(|c| c[1].trim().eq_ignore_ascii_case("viewport"));
-    if !is_viewport {
-        return false;
-    }
-    meta_content_re()
-        .captures(tag)
-        .is_some_and(|c| viewport_width_re().is_match(&c[1]))
+    let mut is_viewport = false;
+    let mut has_width = false;
+    for_each_tag_attr_raw(tag, |name, val| {
+        if name.eq_ignore_ascii_case("name") && val.trim().eq_ignore_ascii_case("viewport") {
+            is_viewport = true;
+        } else if name.eq_ignore_ascii_case("content") && viewport_width_re().is_match(val) {
+            has_width = true;
+        }
+    });
+    is_viewport && has_width
 }
 
 pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
@@ -396,7 +419,7 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
                     *bytes = cleaned.into_bytes();
                 }
             }
-        } else if html_cleanup::is_html_file(name) {
+        } else if super::shared::is_markup_for_css(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
                 let mut local_n = 0usize;
                 let updated_styles =
@@ -432,4 +455,22 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
     }
 
     removed_count
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rewrite_rendition_layout;
+
+    #[test]
+    fn r01_multibyte_utf8_after_rendition_layout_does_not_panic() {
+        let opf = r#"<meta property="rendition:layout">pre-paginated</meta>ééééééé"#;
+        let (out, count) = rewrite_rendition_layout(opf);
+        assert_eq!(count, 1);
+        assert!(out.contains("reflowable</meta>"), "{out}");
+
+        let non_closing = r#"<meta property="rendition:layout">pre-paginated<ééééééé"#;
+        let (out2, count2) = rewrite_rendition_layout(non_closing);
+        assert_eq!(count2, 0);
+        assert_eq!(out2, non_closing);
+    }
 }

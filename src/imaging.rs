@@ -10,7 +10,7 @@ use image::{
 use rayon::prelude::*;
 use std::{
     collections::{HashMap, HashSet},
-    io::{Cursor, Read, Write},
+    io::{BufReader, Cursor, Read, Seek, SeekFrom, Write},
     path::Path,
 };
 
@@ -30,42 +30,173 @@ pub fn is_convertible_image(path: &str) -> bool {
     )
 }
 
-fn read_u16_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u16> {
-    let end = offset.checked_add(2)?;
-    let slice = bytes.get(offset..end)?;
+fn stream_len<R: Seek>(r: &mut R) -> Option<u64> {
+    let len = r.seek(SeekFrom::End(0)).ok()?;
+    r.seek(SeekFrom::Start(0)).ok()?;
+    Some(len)
+}
+
+fn read_exact_array<const N: usize, R: Read>(r: &mut R) -> Option<[u8; N]> {
+    let mut buf = [0u8; N];
+    r.read_exact(&mut buf).ok()?;
+    Some(buf)
+}
+
+fn read_u8<R: Read>(r: &mut R) -> Option<u8> {
+    read_exact_array::<1, R>(r).map(|b| b[0])
+}
+
+fn read_u16_slice(bytes: &[u8], little_endian: bool) -> Option<u16> {
+    let arr: [u8; 2] = bytes.get(0..2)?.try_into().ok()?;
     Some(if little_endian {
-        u16::from_le_bytes([slice[0], slice[1]])
+        u16::from_le_bytes(arr)
     } else {
-        u16::from_be_bytes([slice[0], slice[1]])
+        u16::from_be_bytes(arr)
     })
 }
 
-fn read_u32_endian(bytes: &[u8], offset: usize, little_endian: bool) -> Option<u32> {
-    let end = offset.checked_add(4)?;
-    let slice = bytes.get(offset..end)?;
+fn read_u32_slice(bytes: &[u8], little_endian: bool) -> Option<u32> {
+    let arr: [u8; 4] = bytes.get(0..4)?.try_into().ok()?;
     Some(if little_endian {
-        u32::from_le_bytes([slice[0], slice[1], slice[2], slice[3]])
+        u32::from_le_bytes(arr)
     } else {
-        u32::from_be_bytes([slice[0], slice[1], slice[2], slice[3]])
+        u32::from_be_bytes(arr)
     })
+}
+
+fn read_u16_stream<R: Read>(r: &mut R, little_endian: bool) -> Option<u16> {
+    let arr = read_exact_array::<2, R>(r)?;
+    Some(if little_endian {
+        u16::from_le_bytes(arr)
+    } else {
+        u16::from_be_bytes(arr)
+    })
+}
+
+fn read_u32_stream<R: Read>(r: &mut R, little_endian: bool) -> Option<u32> {
+    let arr = read_exact_array::<4, R>(r)?;
+    Some(if little_endian {
+        u32::from_le_bytes(arr)
+    } else {
+        u32::from_be_bytes(arr)
+    })
+}
+
+fn skip_exact<R: Read>(r: &mut R, mut len: usize) -> Option<()> {
+    let mut scratch = [0u8; 256];
+    while len > 0 {
+        let step = len.min(scratch.len());
+        r.read_exact(&mut scratch[..step]).ok()?;
+        len -= step;
+    }
+    Some(())
+}
+
+/// Parses a TIFF header (`II`/`MM` byte order, magic `42`, IFD0 offset).
+fn parse_tiff_header_reader<R: Read + Seek>(r: &mut R) -> Option<(bool, usize)> {
+    r.seek(SeekFrom::Start(0)).ok()?;
+    let hdr = read_exact_array::<8, R>(r)?;
+    let little_endian = match &hdr[0..2] {
+        b"II" => true,
+        b"MM" => false,
+        _ => return None,
+    };
+    if read_u16_slice(&hdr[2..4], little_endian) != Some(42) {
+        return None;
+    }
+    let ifd0 = read_u32_slice(&hdr[4..8], little_endian)? as usize;
+    Some((little_endian, ifd0))
+}
+
+/// Walks a single TIFF IFD's 12-byte entries.
+/// Returns `None` if the IFD header is unreadable, or `Some(next_ifd)` when visited.
+fn visit_tiff_ifd_entries_reader<R: Read + Seek>(
+    r: &mut R,
+    total_len: u64,
+    ifd: usize,
+    little_endian: bool,
+    mut f: impl FnMut(u16, u16, u32, &[u8; 4], &mut R) -> bool,
+) -> Option<Option<usize>> {
+    let ifd_u64 = ifd as u64;
+    if ifd_u64.checked_add(2)? > total_len {
+        return None;
+    }
+    r.seek(SeekFrom::Start(ifd_u64)).ok()?;
+    let count = read_u16_stream(r, little_endian)? as usize;
+    let entries_base = ifd_u64.checked_add(2)?;
+    for i in 0..count {
+        let Some(entry_off) = (i as u64)
+            .checked_mul(12)
+            .and_then(|off| entries_base.checked_add(off))
+        else {
+            break;
+        };
+        if entry_off.checked_add(12).is_none_or(|e| e > total_len) {
+            break;
+        }
+        if r.seek(SeekFrom::Start(entry_off)).is_err() {
+            break;
+        }
+        let Some(entry) = read_exact_array::<12, R>(r) else {
+            break;
+        };
+        let Some(tag) = read_u16_slice(&entry[0..2], little_endian) else {
+            break;
+        };
+        let field_type = read_u16_slice(&entry[2..4], little_endian).unwrap_or(0);
+        let field_count = read_u32_slice(&entry[4..8], little_endian).unwrap_or(0);
+        let val_or_off: [u8; 4] = [entry[8], entry[9], entry[10], entry[11]];
+        if !f(tag, field_type, field_count, &val_or_off, r) {
+            return Some(None);
+        }
+    }
+    let Some(next_off) = (count as u64)
+        .checked_mul(12)
+        .and_then(|off| entries_base.checked_add(off))
+    else {
+        return Some(None);
+    };
+    if next_off.checked_add(4).is_none_or(|e| e > total_len) {
+        return Some(None);
+    }
+    if r.seek(SeekFrom::Start(next_off)).is_err() {
+        return Some(None);
+    }
+    Some(read_u32_stream(r, little_endian).map(|v| v as usize))
 }
 
 /// Iterates JPEG segments `(marker, payload)` between SOI and SOS/EOI,
 /// skipping `0xFF` fill bytes and standalone markers (`0x01`, `0xD0..=0xD7`).
-fn visit_jpeg_segments(bytes: &[u8], mut f: impl FnMut(u8, &[u8]) -> bool) {
-    if bytes.len() < 4 || bytes[0] != 0xFF || bytes[1] != 0xD8 {
+fn visit_jpeg_segments_reader<R: Read + Seek>(
+    r: &mut R,
+    wants_payload: impl Fn(u8) -> bool,
+    mut f: impl FnMut(u8, &[u8]) -> bool,
+) {
+    let Some(total_len) = stream_len(r) else {
+        return;
+    };
+    if total_len < 4 {
         return;
     }
-    let mut pos = 2usize;
-    while pos < bytes.len() {
-        while pos < bytes.len() && bytes[pos] == 0xFF {
+    let Some([0xFF, 0xD8]) = read_exact_array::<2, R>(r) else {
+        return;
+    };
+    let mut pos = 2u64;
+    let mut payload_buf = Vec::new();
+    while pos < total_len {
+        let mut b = match read_u8(r) {
+            Some(v) => v,
+            None => break,
+        };
+        pos += 1;
+        while b == 0xFF {
+            b = match read_u8(r) {
+                Some(v) => v,
+                None => return,
+            };
             pos += 1;
         }
-        if pos >= bytes.len() {
-            break;
-        }
-        let marker = bytes[pos];
-        pos += 1;
+        let marker = b;
         // Start of Scan (DA) or End of Image (D9) or stuffed zero
         if marker == 0xDA || marker == 0xD9 || marker == 0x00 {
             break;
@@ -74,17 +205,26 @@ fn visit_jpeg_segments(bytes: &[u8], mut f: impl FnMut(u8, &[u8]) -> bool) {
         if marker == 0x01 || (0xD0..=0xD7).contains(&marker) {
             continue;
         }
-        let Some(seg_len) = read_u16_endian(bytes, pos, false).map(|v| v as usize) else {
+        let Some(seg_len) = read_u16_stream(r, false).map(|v| v as u64) else {
             break;
         };
-        if seg_len < 2 || pos.checked_add(seg_len).is_none_or(|e| e > bytes.len()) {
+        if seg_len < 2 || pos.checked_add(seg_len).is_none_or(|e| e > total_len) {
             break;
         }
-        let payload = &bytes[pos + 2..pos + seg_len];
-        if !f(marker, payload) {
+        let payload_len = (seg_len - 2) as usize;
+        let next_pos = pos + seg_len;
+        if wants_payload(marker) {
+            payload_buf.resize(payload_len, 0);
+            if r.read_exact(&mut payload_buf).is_err() {
+                break;
+            }
+            if !f(marker, &payload_buf) {
+                break;
+            }
+        } else if r.seek(SeekFrom::Start(next_pos)).is_err() {
             break;
         }
-        pos += seg_len;
+        pos = next_pos;
     }
 }
 
@@ -92,55 +232,39 @@ fn visit_jpeg_segments(bytes: &[u8], mut f: impl FnMut(u8, &[u8]) -> bool) {
 /// Returns 1 when absent, invalid, or non-JPEG.
 pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
     let mut orientation = 1u8;
-    visit_jpeg_segments(bytes, |marker, payload| {
-        if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
-            let tiff = &payload[6..];
-            let little_endian = match tiff.get(0..2) {
-                Some(b"II") => true,
-                Some(b"MM") => false,
-                _ => return false,
-            };
-            if read_u16_endian(tiff, 2, little_endian) != Some(42) {
+    visit_jpeg_segments_reader(
+        &mut Cursor::new(bytes),
+        |marker| marker == 0xE1,
+        |marker, payload| {
+            if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
+                let tiff = &payload[6..];
+                let mut tiff_cursor = Cursor::new(tiff);
+                if let Some((little_endian, ifd_offset)) = parse_tiff_header_reader(&mut tiff_cursor)
+                {
+                    let _ = visit_tiff_ifd_entries_reader(
+                        &mut tiff_cursor,
+                        tiff.len() as u64,
+                        ifd_offset,
+                        little_endian,
+                        |tag, field_type, count, val_or_off, _| {
+                            if tag == 0x0112 && field_type == 3 && count == 1 {
+                                if let Some(orient) = read_u16_slice(&val_or_off[0..2], little_endian)
+                                {
+                                    if (1..=8).contains(&orient) {
+                                        orientation = orient as u8;
+                                    }
+                                }
+                                return false;
+                            }
+                            true
+                        },
+                    );
+                }
                 return false;
             }
-            let Some(ifd_offset) = read_u32_endian(tiff, 4, little_endian).map(|v| v as usize)
-            else {
-                return false;
-            };
-            let Some(entry_count) =
-                read_u16_endian(tiff, ifd_offset, little_endian).map(|v| v as usize)
-            else {
-                return false;
-            };
-            let Some(entries_start) = ifd_offset.checked_add(2) else {
-                return false;
-            };
-            for i in 0..entry_count {
-                let Some(entry_off) = i
-                    .checked_mul(12)
-                    .and_then(|off| entries_start.checked_add(off))
-                else {
-                    break;
-                };
-                if entry_off.checked_add(12).is_none_or(|e| e > tiff.len()) {
-                    break;
-                }
-                let tag = read_u16_endian(tiff, entry_off, little_endian);
-                let field_type = read_u16_endian(tiff, entry_off + 2, little_endian);
-                let count = read_u32_endian(tiff, entry_off + 4, little_endian);
-                if tag == Some(0x0112) && field_type == Some(3) && count == Some(1) {
-                    if let Some(orient) = read_u16_endian(tiff, entry_off + 8, little_endian) {
-                        if (1..=8).contains(&orient) {
-                            orientation = orient as u8;
-                        }
-                    }
-                    return false;
-                }
-            }
-            return false;
-        }
-        true
-    });
+            true
+        },
+    );
     orientation
 }
 
@@ -188,8 +312,12 @@ fn expected_image_format(path: &str) -> Option<ImageFormat> {
 pub fn ensure_image_format_matches_extension(name: &str, bytes: &[u8]) -> Result<()> {
     let expected = expected_image_format(name)
         .ok_or_else(|| anyhow::anyhow!("Unsupported image extension: {name}"))?;
-    let guessed =
-        image::guess_format(bytes).with_context(|| format!("Detect image format of {name}"))?;
+    let guessed = image::guess_format(bytes).map_err(|e| {
+        NuflowError::new(
+            ErrorCode::ImageDecode,
+            format!("Detect image format of {name}: {e}"),
+        )
+    })?;
     if guessed != expected {
         return Err(NuflowError::new(
             ErrorCode::ImageFormatMismatch,
@@ -273,13 +401,21 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
     match settings.format {
         OutputFormat::Webp => {
             if !settings.lossless && !settings.quality.is_finite() {
-                bail!("Invalid WebP quality value: {}", settings.quality);
+                return Err(NuflowError::new(
+                    ErrorCode::InvalidSettings,
+                    format!("Invalid WebP quality value: {}", settings.quality),
+                )
+                .into());
             }
             let check_bounds = |w: u32, h: u32| -> Result<()> {
                 if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
-                    bail!(
-                        "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
-                    );
+                    return Err(NuflowError::new(
+                        ErrorCode::ImageDecode,
+                        format!(
+                            "WebP image dimensions {w}x{h} exceed supported bounds (1..={MAX_IMAGE_WIDTH} x 1..={MAX_IMAGE_HEIGHT})"
+                        ),
+                    )
+                    .into());
                 }
                 Ok(())
             };
@@ -290,7 +426,11 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
                     encoder.encode(settings.quality.clamp(1.0, 100.0))
                 };
                 if encoded.is_empty() {
-                    bail!("WebP encoder returned empty output for {w}x{h} image");
+                    return Err(NuflowError::new(
+                        ErrorCode::ImageDecode,
+                        format!("WebP encoder returned empty output for {w}x{h} image"),
+                    )
+                    .into());
                 }
                 Ok(encoded.to_vec())
             };
@@ -316,7 +456,11 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
         }
         OutputFormat::Jpeg => {
             if !settings.quality.is_finite() {
-                bail!("Invalid JPEG quality value: {}", settings.quality);
+                return Err(NuflowError::new(
+                    ErrorCode::InvalidSettings,
+                    format!("Invalid JPEG quality value: {}", settings.quality),
+                )
+                .into());
             }
             let mut out = Vec::new();
             let quality = settings.quality.round().clamp(1.0, 100.0) as u8;
@@ -490,10 +634,12 @@ pub(crate) fn convert_entries_spooled(
         idx: usize,
         name: String,
         target: String,
+        encoded_bytes: u64,
         est_decoded_bytes: u64,
     }
     // Sequential planning in entry order: identical checks/errors to the
-    // former sequential loop, before any conversion starts.
+    // former sequential loop, before any conversion starts. Inspects spooled
+    // files via streaming headers instead of pre-loading entire payloads.
     let mut jobs: Vec<Job> = Vec::new();
     let mut planned_names: HashSet<String> = names.clone();
     let mut lower_names: HashSet<String> = names.iter().map(|n| collision_key(n)).collect();
@@ -502,17 +648,73 @@ pub(crate) fn convert_entries_spooled(
             continue;
         }
         cancel.check()?;
-        let owned;
-        let data: &[u8] = match spool.as_deref().and_then(|map| map.get(name)) {
-            Some(_) => {
-                owned = load(name, bytes)?;
-                &owned
+        let spooled_path = spool.as_deref().and_then(|map| map.get(name));
+        let (traits, encoded_bytes, dims) = if let Some(path) = spooled_path {
+            let file = std::fs::File::open(path).map_err(|e| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::Io,
+                    format!("Reading spooled entry {name}: {e}"),
+                ))
+            })?;
+            let meta_len = file.metadata().map(|m| m.len()).unwrap_or(0);
+            if meta_len > crate::pipeline::MAX_ZIP_ENTRY_BYTES {
+                return Err(NuflowError::new(
+                    ErrorCode::UnsafeArchive,
+                    format!(
+                        "Spooled entry exceeds size limit ({} bytes): {name}",
+                        crate::pipeline::MAX_ZIP_ENTRY_BYTES
+                    ),
+                )
+                .into());
             }
-            None => bytes,
+            let mut reader = BufReader::new(file);
+            let mut sniff = [0u8; 4096];
+            let sniff_len = read_prefix_up_to(&mut reader, &mut sniff).map_err(|e| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::Io,
+                    format!("Reading spooled entry {name}: {e}"),
+                ))
+            })?;
+            ensure_image_format_matches_extension(name, &sniff[..sniff_len])?;
+            let (traits, pre_dims) = detect_image_traits_and_dims_reader(name, &mut reader);
+            let dims = if !traits.must_preserve() {
+                pre_dims.or_else(|| {
+                    if reader.seek(SeekFrom::Start(0)).is_ok() {
+                        ImageReader::new(&mut reader)
+                            .with_guessed_format()
+                            .ok()
+                            .and_then(|mut r| {
+                                r.limits(image_limits());
+                                r.into_dimensions().ok()
+                            })
+                    } else {
+                        None
+                    }
+                })
+            } else {
+                None
+            };
+            (traits, meta_len, dims)
+        } else {
+            ensure_image_format_matches_extension(name, bytes)?;
+            let (traits, pre_dims) =
+                detect_image_traits_and_dims_reader(name, &mut Cursor::new(bytes));
+            let dims = if !traits.must_preserve() {
+                pre_dims.or_else(|| {
+                    ImageReader::new(Cursor::new(bytes))
+                        .with_guessed_format()
+                        .ok()
+                        .and_then(|mut r| {
+                            r.limits(image_limits());
+                            r.into_dimensions().ok()
+                        })
+                })
+            } else {
+                None
+            };
+            (traits, bytes.len() as u64, dims)
         };
-        ensure_image_format_matches_extension(name, data)?;
         // NF-02: never silently flatten animation/pages or drop CMYK.
-        let traits = detect_image_traits(name, data);
         if traits.must_preserve() {
             stats.images_preserved += 1;
             stats.warnings.push(format!(
@@ -544,24 +746,23 @@ pub(crate) fn convert_entries_spooled(
         planned_names.insert(target.clone());
         lower_names.insert(target_lower);
         let bytes_per_pixel = if traits.high_bit_depth { 8u64 } else { 4u64 };
-        let est_decoded_bytes = ImageReader::new(Cursor::new(data))
-            .with_guessed_format()
-            .ok()
-            .and_then(|mut reader| {
-                reader.limits(image_limits());
-                reader.into_dimensions().ok()
-            })
+        let est_decoded_bytes = dims
             .map(|(w, h)| {
                 (w as u64)
                     .saturating_mul(h as u64)
                     .saturating_mul(bytes_per_pixel)
                     .clamp(1, MAX_IMAGE_ALLOC_BYTES)
             })
-            .unwrap_or_else(|| (data.len() as u64).saturating_mul(bytes_per_pixel).max(1));
+            .unwrap_or_else(|| {
+                encoded_bytes
+                    .saturating_mul(bytes_per_pixel)
+                    .clamp(1, MAX_IMAGE_ALLOC_BYTES)
+            });
         jobs.push(Job {
             idx,
             name: name.clone(),
             target,
+            encoded_bytes,
             est_decoded_bytes,
         });
     }
@@ -580,15 +781,22 @@ pub(crate) fn convert_entries_spooled(
         Err(anyhow::Error),
         Aborted,
     }
-    // Bounded parallelism: at most 8 workers, fewer when estimated decoded
-    // RGBA footprints are large so concurrent decode allocations stay bounded.
-    let max_decoded = jobs.iter().map(|j| j.est_decoded_bytes).max().unwrap_or(0);
-    // Budget ~3x decoded bytes per worker to cover concurrent decode + resize/grayscale + encode buffers.
-    let peak_per_worker = max_decoded.saturating_mul(3);
-    let by_memory = (512 * 1024 * 1024u64)
-        .checked_div(peak_per_worker)
-        .unwrap_or(8)
-        .clamp(1, 8) as usize;
+    // Bounded parallelism: at most 8 workers, fewer when estimated encoded +
+    // decoded footprints are large so concurrent workers stay within budget.
+    let peak_per_worker = jobs
+        .iter()
+        .map(|j| {
+            j.est_decoded_bytes
+                .saturating_mul(3)
+                .saturating_add(j.encoded_bytes.saturating_mul(2))
+        })
+        .max()
+        .unwrap_or(0);
+    let by_memory = if peak_per_worker == 0 {
+        8
+    } else {
+        (512 * 1024 * 1024u64 / peak_per_worker).clamp(1, 8) as usize
+    };
     let threads = std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
@@ -682,15 +890,24 @@ pub(crate) fn convert_entries_spooled(
             }
         }
     };
-    // par_iter().map().collect() preserves job order.
+    // Reuse a process-wide bounded pool and cap concurrent decodes via chunks(threads).
     let results: Vec<JobOutcome> = if threads <= 1 {
         jobs.iter().map(run_job).collect()
+    } else if let Some(pool) = shared_image_pool() {
+        let mut out = Vec::with_capacity(jobs.len());
+        pool.install(|| {
+            for chunk in jobs.chunks(threads) {
+                if aborted.load(std::sync::atomic::Ordering::Relaxed) {
+                    out.extend((0..chunk.len()).map(|_| JobOutcome::Aborted));
+                    continue;
+                }
+                let chunk_res: Vec<JobOutcome> = chunk.par_iter().map(run_job).collect();
+                out.extend(chunk_res);
+            }
+        });
+        out
     } else {
-        let pool = rayon::ThreadPoolBuilder::new()
-            .num_threads(threads)
-            .build()
-            .context("Building image conversion thread pool")?;
-        pool.install(|| jobs.par_iter().map(run_job).collect())
+        jobs.iter().map(run_job).collect()
     };
 
     // Sequential apply in entry order; first real error in entry order wins and
@@ -795,55 +1012,175 @@ fn image_limits() -> Limits {
     limits
 }
 
-fn detect_gif(bytes: &[u8]) -> ImageTraits {
-    use image::{AnimationDecoder, ImageDecoder};
-    let mut reader = ImageReader::new(Cursor::new(bytes));
-    reader.set_format(ImageFormat::Gif);
-    reader.limits(image_limits());
-    if reader.into_dimensions().is_err() {
-        return ImageTraits::default();
+fn read_prefix_up_to<R: Read>(r: &mut R, buf: &mut [u8]) -> std::io::Result<usize> {
+    let mut total = 0usize;
+    while total < buf.len() {
+        let n = r.read(&mut buf[total..])?;
+        if n == 0 {
+            break;
+        }
+        total += n;
     }
-    let animated = image::codecs::gif::GifDecoder::new(Cursor::new(bytes))
-        .and_then(|mut d| {
-            d.set_limits(image_limits())?;
-            let mut ok_frames = 0usize;
-            for frame in d.into_frames().take(2) {
-                if frame.is_ok() {
-                    ok_frames += 1;
-                } else {
-                    return Ok(false);
-                }
-            }
-            Ok(ok_frames > 1)
-        })
-        .unwrap_or(false);
-    ImageTraits {
-        animated,
-        ..Default::default()
-    }
+    Ok(total)
 }
 
-fn detect_webp(bytes: &[u8]) -> ImageTraits {
+fn count_complete_gif_frames<R: Read>(r: &mut R, max_frames: usize) -> usize {
+    let Some(header) = read_exact_array::<6, R>(r) else {
+        return 0;
+    };
+    if &header != b"GIF87a" && &header != b"GIF89a" {
+        return 0;
+    }
+    let Some(lsd) = read_exact_array::<7, R>(r) else {
+        return 0;
+    };
+    let packed = lsd[4];
+    if packed & 0x80 != 0 {
+        let gct_len = 3usize << ((packed & 0x07) + 1);
+        if skip_exact(r, gct_len).is_none() {
+            return 0;
+        }
+    }
+    let mut frames = 0usize;
+    while frames < max_frames {
+        let Some(introducer) = read_u8(r) else {
+            break;
+        };
+        match introducer {
+            0x3B => break,
+            0x21 => {
+                if read_u8(r).is_none() {
+                    break;
+                }
+                loop {
+                    let Some(sub_len) = read_u8(r) else {
+                        return frames;
+                    };
+                    if sub_len == 0 {
+                        break;
+                    }
+                    if skip_exact(r, sub_len as usize).is_none() {
+                        return frames;
+                    }
+                }
+            }
+            0x2C => {
+                let Some(desc) = read_exact_array::<9, R>(r) else {
+                    break;
+                };
+                if (desc[4] == 0 && desc[5] == 0) || (desc[6] == 0 && desc[7] == 0) {
+                    break;
+                }
+                let img_packed = desc[8];
+                if img_packed & 0x80 != 0 {
+                    let lct_len = 3usize << ((img_packed & 0x07) + 1);
+                    if skip_exact(r, lct_len).is_none() {
+                        break;
+                    }
+                }
+                let Some(lzw_min_code_size) = read_u8(r) else {
+                    break;
+                };
+                if !(2..=12).contains(&lzw_min_code_size) {
+                    break;
+                }
+                let mut has_data = false;
+                loop {
+                    let Some(sub_len) = read_u8(r) else {
+                        return frames;
+                    };
+                    if sub_len == 0 {
+                        break;
+                    }
+                    has_data = true;
+                    if skip_exact(r, sub_len as usize).is_none() {
+                        return frames;
+                    }
+                }
+                if has_data {
+                    frames += 1;
+                }
+            }
+            _ => break,
+        }
+    }
+    frames
+}
+
+fn shared_image_pool() -> Option<&'static rayon::ThreadPool> {
+    static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
+    POOL.get_or_init(|| {
+        let max_threads = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(4)
+            .clamp(2, 8);
+        rayon::ThreadPoolBuilder::new()
+            .num_threads(max_threads)
+            .build()
+            .ok()
+    })
+    .as_ref()
+}
+
+fn detect_gif_reader<R: Read + Seek>(r: &mut R) -> (ImageTraits, Option<(u32, u32)>) {
+    if r.seek(SeekFrom::Start(0)).is_err() {
+        return (ImageTraits::default(), None);
+    }
+    let mut reader = ImageReader::new(&mut *r);
+    reader.set_format(ImageFormat::Gif);
+    reader.limits(image_limits());
+    let Ok(dims) = reader.into_dimensions() else {
+        return (ImageTraits::default(), None);
+    };
+    if r.seek(SeekFrom::Start(0)).is_err() {
+        return (ImageTraits::default(), Some(dims));
+    }
+    let animated = count_complete_gif_frames(r, 2) > 1;
+    (
+        ImageTraits {
+            animated,
+            ..Default::default()
+        },
+        Some(dims),
+    )
+}
+
+fn detect_webp_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     let mut traits = ImageTraits::default();
-    if bytes.get(0..4) != Some(b"RIFF") || bytes.get(8..12) != Some(b"WEBP") {
+    let Some(total_len) = stream_len(r) else {
+        return traits;
+    };
+    if total_len < 12 {
         return traits;
     }
-    let mut pos = 12usize;
-    while pos + 8 <= bytes.len() {
-        let fourcc = &bytes[pos..pos + 4];
-        let Some(chunk_len) = read_u32_endian(bytes, pos + 4, true).map(|v| v as usize) else {
+    let Some(header) = read_exact_array::<12, R>(r) else {
+        return traits;
+    };
+    if &header[0..4] != b"RIFF" || &header[8..12] != b"WEBP" {
+        return traits;
+    }
+    let mut pos = 12u64;
+    while pos + 8 <= total_len {
+        if r.seek(SeekFrom::Start(pos)).is_err() {
+            break;
+        }
+        let Some(chunk_hdr) = read_exact_array::<8, R>(r) else {
+            break;
+        };
+        let fourcc = &chunk_hdr[0..4];
+        let Some(chunk_len) = read_u32_slice(&chunk_hdr[4..8], true).map(|v| v as u64) else {
             break;
         };
         let payload_start = pos + 8;
         let Some(payload_end) = payload_start.checked_add(chunk_len) else {
             break;
         };
-        if payload_end > bytes.len() {
+        if payload_end > total_len {
             break;
         }
         match fourcc {
             b"VP8X" => {
-                if bytes.get(payload_start).is_some_and(|f| f & 0x02 != 0) {
+                if chunk_len >= 1 && read_u8(r).is_some_and(|f| f & 0x02 != 0) {
                     traits.animated = true;
                 }
             }
@@ -860,17 +1197,32 @@ fn detect_webp(bytes: &[u8]) -> ImageTraits {
     traits
 }
 
-fn detect_png(bytes: &[u8]) -> ImageTraits {
+fn detect_png_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     let mut traits = ImageTraits::default();
-    if bytes.get(0..8) != Some(b"\x89PNG\r\n\x1a\n") {
+    let Some(total_len) = stream_len(r) else {
+        return traits;
+    };
+    if total_len < 8 {
         return traits;
     }
-    let mut pos = 8usize;
-    while pos + 8 <= bytes.len() {
-        let Some(chunk_len) = read_u32_endian(bytes, pos, false).map(|v| v as usize) else {
+    let Some(sig) = read_exact_array::<8, R>(r) else {
+        return traits;
+    };
+    if &sig != b"\x89PNG\r\n\x1a\n" {
+        return traits;
+    }
+    let mut pos = 8u64;
+    while pos + 8 <= total_len {
+        if r.seek(SeekFrom::Start(pos)).is_err() {
+            break;
+        }
+        let Some(chunk_hdr) = read_exact_array::<8, R>(r) else {
             break;
         };
-        let chunk_type = &bytes[pos + 4..pos + 8];
+        let Some(chunk_len) = read_u32_slice(&chunk_hdr[0..4], false).map(|v| v as u64) else {
+            break;
+        };
+        let chunk_type = &chunk_hdr[4..8];
         let payload_start = pos + 8;
         let Some(payload_end) = payload_start.checked_add(chunk_len) else {
             break;
@@ -878,12 +1230,14 @@ fn detect_png(bytes: &[u8]) -> ImageTraits {
         let Some(next) = payload_end.checked_add(4) else {
             break;
         };
-        if next > bytes.len() {
+        if next > total_len {
             break;
         }
         match chunk_type {
             b"IHDR" if chunk_len >= 9 => {
-                traits.high_bit_depth = bytes[payload_start + 8] > 8;
+                if let Some(ihdr) = read_exact_array::<9, R>(r) {
+                    traits.high_bit_depth = ihdr[8] > 8;
+                }
             }
             b"acTL" => traits.animated = true,
             b"iCCP" => traits.icc_profile = true,
@@ -895,123 +1249,138 @@ fn detect_png(bytes: &[u8]) -> ImageTraits {
     traits
 }
 
-fn detect_jpeg(bytes: &[u8]) -> ImageTraits {
+fn detect_jpeg_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     let mut traits = ImageTraits::default();
-    visit_jpeg_segments(bytes, |marker, payload| {
-        if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
-            traits.icc_profile = true;
-        } else if matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB) && payload.len() >= 6 {
-            traits.high_bit_depth |= payload[0] > 8;
-            traits.cmyk |= payload[5] == 4;
-        }
-        true
-    });
+    visit_jpeg_segments_reader(
+        r,
+        |marker| marker == 0xE2 || matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB),
+        |marker, payload| {
+            if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
+                traits.icc_profile = true;
+            } else if matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB) && payload.len() >= 6 {
+                traits.high_bit_depth |= payload[0] > 8;
+                traits.cmyk |= payload[5] == 4;
+            }
+            true
+        },
+    );
     traits
 }
 
-fn detect_tiff(bytes: &[u8]) -> ImageTraits {
+fn detect_tiff_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     let mut traits = ImageTraits::default();
-    let little = match bytes.get(0..2) {
-        Some(b"II") => true,
-        Some(b"MM") => false,
-        _ => return traits,
-    };
-    if read_u16_endian(bytes, 2, little) != Some(42) {
+    let Some(total_len) = stream_len(r) else {
         return traits;
-    }
-    let mut ifd = read_u32_endian(bytes, 4, little).unwrap_or(0) as usize;
+    };
+    let Some((little, mut ifd)) = parse_tiff_header_reader(r) else {
+        return traits;
+    };
     let mut visited = HashSet::new();
     let mut pages = 0usize;
     // Bound IFD chain walk and break cyclic offsets on corrupt files.
     while ifd != 0 && pages < 64 && visited.insert(ifd) {
-        let Some(count) = read_u16_endian(bytes, ifd, little).map(|v| v as usize) else {
-            break;
-        };
-        pages += 1;
-        let Some(entries_base) = ifd.checked_add(2) else {
-            break;
-        };
-        for i in 0..count {
-            let Some(off) = i.checked_mul(12).and_then(|o| entries_base.checked_add(o)) else {
-                break;
-            };
-            if off.checked_add(12).is_none_or(|e| e > bytes.len()) {
-                break;
-            }
-            let Some(tag) = read_u16_endian(bytes, off, little) else {
-                break;
-            };
-            let field_type = read_u16_endian(bytes, off + 2, little).unwrap_or(0);
-            let field_count = read_u32_endian(bytes, off + 4, little).unwrap_or(0) as usize;
-            match tag {
-                258 => {
-                    // BitsPerSample: SHORT (type 3) or LONG (type 4).
-                    // Values fit inline in off+8..off+12 only when count * elem_size <= 4;
-                    // otherwise off+8 holds a 32-bit byte offset into the TIFF buffer.
-                    let elem_size = match field_type {
-                        3 => 2usize,
-                        4 => 4usize,
-                        _ => 0usize,
-                    };
-                    if elem_size > 0 && field_count > 0 {
-                        let inline_bytes = field_count.saturating_mul(elem_size);
-                        let base = if inline_bytes <= 4 {
-                            Some(off + 8)
-                        } else {
-                            read_u32_endian(bytes, off + 8, little).map(|v| v as usize)
+        let mut read_any_entry = false;
+        let next_ifd = visit_tiff_ifd_entries_reader(
+            r,
+            total_len,
+            ifd,
+            little,
+            |tag, field_type, field_count, val_or_off, stream| {
+                read_any_entry = true;
+                match tag {
+                    258 => {
+                        // BitsPerSample: SHORT (type 3) or LONG (type 4).
+                        // Values fit inline in val_or_off only when count * elem_size <= 4;
+                        // otherwise val_or_off holds a 32-bit byte offset into the TIFF stream.
+                        let elem_size = match field_type {
+                            3 => 2usize,
+                            4 => 4usize,
+                            _ => 0usize,
                         };
-                        if let Some(base) = base {
-                            for s in 0..field_count.min(64) {
-                                let Some(sample_off) =
-                                    s.checked_mul(elem_size).and_then(|o| base.checked_add(o))
-                                else {
-                                    break;
-                                };
-                                let bits = if elem_size == 2 {
-                                    read_u16_endian(bytes, sample_off, little).map(u32::from)
-                                } else {
-                                    read_u32_endian(bytes, sample_off, little)
-                                };
-                                let Some(bits) = bits else {
-                                    break;
-                                };
-                                if bits > 8 {
-                                    traits.high_bit_depth = true;
-                                    break;
+                        let field_count = field_count as usize;
+                        if elem_size > 0 && field_count > 0 {
+                            let inline_bytes = field_count.saturating_mul(elem_size);
+                            if inline_bytes <= 4 {
+                                for s in 0..field_count.min(2) {
+                                    let off = s * elem_size;
+                                    let bits = if elem_size == 2 {
+                                        read_u16_slice(&val_or_off[off..off + 2], little)
+                                            .map(u32::from)
+                                    } else {
+                                        read_u32_slice(&val_or_off[off..off + 4], little)
+                                    };
+                                    if bits.is_some_and(|b| b > 8) {
+                                        traits.high_bit_depth = true;
+                                        break;
+                                    }
+                                }
+                            } else if let Some(base) =
+                                read_u32_slice(val_or_off, little).map(|v| v as u64)
+                            {
+                                for s in 0..field_count.min(64) {
+                                    let Some(sample_off) = (s as u64)
+                                        .checked_mul(elem_size as u64)
+                                        .and_then(|o| base.checked_add(o))
+                                    else {
+                                        break;
+                                    };
+                                    if sample_off
+                                        .checked_add(elem_size as u64)
+                                        .is_none_or(|e| e > total_len)
+                                        || stream.seek(SeekFrom::Start(sample_off)).is_err()
+                                    {
+                                        break;
+                                    }
+                                    let bits = if elem_size == 2 {
+                                        read_u16_stream(stream, little).map(u32::from)
+                                    } else {
+                                        read_u32_stream(stream, little)
+                                    };
+                                    let Some(bits) = bits else {
+                                        break;
+                                    };
+                                    if bits > 8 {
+                                        traits.high_bit_depth = true;
+                                        break;
+                                    }
                                 }
                             }
                         }
                     }
-                }
-                262 if field_type == 3 && field_count == 1 => {
-                    if read_u16_endian(bytes, off + 8, little) == Some(5) {
-                        traits.cmyk = true; // Photometric = CMYK
+                    262 if field_type == 3 && field_count == 1 => {
+                        if read_u16_slice(&val_or_off[0..2], little) == Some(5) {
+                            traits.cmyk = true; // Photometric = CMYK
+                        }
                     }
+                    34675 => traits.icc_profile = true, // ICC profile tag
+                    _ => {}
                 }
-                34675 => traits.icc_profile = true, // ICC profile tag
-                _ => {}
-            }
-        }
-        let Some(next_off) = count
-            .checked_mul(12)
-            .and_then(|o| entries_base.checked_add(o))
-        else {
-            break;
-        };
-        ifd = read_u32_endian(bytes, next_off, little).unwrap_or(0) as usize;
+                true
+            },
+        );
+        pages += 1;
+        let _ = read_any_entry;
+        ifd = next_ifd.unwrap_or(0);
     }
     traits.multi_page = pages > 1;
     traits
 }
 
+fn detect_image_traits_and_dims_reader<R: Read + Seek>(
+    name: &str,
+    r: &mut R,
+) -> (ImageTraits, Option<(u32, u32)>) {
+    match expected_image_format(name) {
+        Some(ImageFormat::Gif) => detect_gif_reader(r),
+        Some(ImageFormat::WebP) => (detect_webp_reader(r), None),
+        Some(ImageFormat::Png) => (detect_png_reader(r), None),
+        Some(ImageFormat::Jpeg) => (detect_jpeg_reader(r), None),
+        Some(ImageFormat::Tiff) => (detect_tiff_reader(r), None),
+        _ => (ImageTraits::default(), None),
+    }
+}
+
 /// Detect animation/pages/color traits from the actual bytes (NF-02).
 pub fn detect_image_traits(name: &str, bytes: &[u8]) -> ImageTraits {
-    match expected_image_format(name) {
-        Some(ImageFormat::Gif) => detect_gif(bytes),
-        Some(ImageFormat::WebP) => detect_webp(bytes),
-        Some(ImageFormat::Png) => detect_png(bytes),
-        Some(ImageFormat::Jpeg) => detect_jpeg(bytes),
-        Some(ImageFormat::Tiff) => detect_tiff(bytes),
-        _ => ImageTraits::default(),
-    }
+    detect_image_traits_and_dims_reader(name, &mut Cursor::new(bytes)).0
 }

@@ -20,7 +20,7 @@ pub(super) struct AppIcons {
     pub sparkles: egui::TextureHandle,
 }
 
-pub(super) fn load_icon_texture(
+fn load_icon_texture(
     ctx: &egui::Context,
     name: &str,
     png_bytes: &[u8],
@@ -371,15 +371,30 @@ pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/icon.png");
 
 pub fn load_app_icon_data() -> std::sync::Arc<egui::IconData> {
-    let decoded = image::load_from_memory(DEFAULT_APP_ICON_BYTES)
-        .expect("bundled app icon PNG must decode")
-        .to_rgba8();
-    let (width, height) = decoded.dimensions();
-    std::sync::Arc::new(egui::IconData {
-        rgba: decoded.into_raw(),
-        width,
-        height,
-    })
+    static ICON_DATA: std::sync::OnceLock<std::sync::Arc<egui::IconData>> =
+        std::sync::OnceLock::new();
+    std::sync::Arc::clone(ICON_DATA.get_or_init(|| {
+        let decoded = image::load_from_memory(DEFAULT_APP_ICON_BYTES)
+            .expect("bundled app icon PNG must decode")
+            .to_rgba8();
+        let (width, height) = decoded.dimensions();
+        std::sync::Arc::new(egui::IconData {
+            rgba: decoded.into_raw(),
+            width,
+            height,
+        })
+    }))
+}
+
+pub(super) fn load_app_icon_texture(ctx: &egui::Context) -> egui::TextureHandle {
+    let icon = load_app_icon_data();
+    let size = [icon.width as usize, icon.height as usize];
+    let color_image = egui::ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
+    ctx.load_texture(
+        "app_icon_default",
+        color_image,
+        egui::TextureOptions::LINEAR,
+    )
 }
 
 pub(super) fn apply_app_icon(ctx: &egui::Context) {

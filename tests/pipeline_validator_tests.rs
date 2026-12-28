@@ -752,3 +752,61 @@ fn validate_round6_ignores_prefixed_url_ident() {
     );
     assert!(validate(&broken, OutputFormat::Jpeg).is_err());
 }
+
+#[test]
+fn validate_round7_rejects_root_relative_uris_missing_media_type_and_ignores_script_style() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img = tiny_png(8, 8, 8, 255);
+
+    // RS-10: root-relative href starting with '/' must be rejected rather than ignored as external.
+    let root_rel = tmp.path().join("root_rel.epub");
+    write_custom_epub(
+        &root_rel,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="/OEBPS/img/a.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &img),
+        ],
+    );
+    assert!(validate(&root_rel, OutputFormat::Png).is_err());
+
+    // RS-10: OPF manifest <item> missing media-type or href must fail validation.
+    let missing_mt = tmp.path().join("missing_media_type.epub");
+    write_custom_epub(
+        &missing_mt,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&missing_mt, OutputFormat::Png).is_err());
+
+    // RS-10: nested <style> inside <script> must not decrement/desync outer style tracking.
+    let script_with_style = tmp.path().join("script_with_style.epub");
+    write_custom_epub(
+        &script_with_style,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><script><style>.ok { color: #111; }</style>var x = 'url(missing.png)';</script></head><body><p>ok</p></body></html>"#,
+            ),
+        ],
+    );
+    assert!(validate(&script_with_style, OutputFormat::Png).is_ok());
+}
