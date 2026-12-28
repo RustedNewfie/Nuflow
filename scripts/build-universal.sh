@@ -136,6 +136,7 @@ package_dmg() {
 <key>CFBundleTypeRole</key><string>Editor</string>
 <key>LSHandlerRank</key><string>Alternate</string>
 <key>LSItemContentTypes</key><array><string>org.idpf.epub-container</string></array>
+<key>CFBundleTypeExtensions</key><array><string>epub</string></array>
 </dict></array>
 </dict></plist>
 PLIST
