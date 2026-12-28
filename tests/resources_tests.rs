@@ -1019,7 +1019,9 @@ fn resources_skip_script_bodies_text_nodes_and_rename_colliding_ids_in_place() {
     );
     let rewritten = rewrite("OPS/ch.xhtml", xhtml, &map);
     assert!(
-        rewritten.contains(r#"<script>var s = '<img src="img/a.jpg"/>'; var u = "url(img/a.jpg)";</script>"#),
+        rewritten.contains(
+            r#"<script>var s = '<img src="img/a.jpg"/>'; var u = "url(img/a.jpg)";</script>"#
+        ),
         "{rewritten}"
     );
     assert!(
@@ -1027,15 +1029,23 @@ fn resources_skip_script_bodies_text_nodes_and_rename_colliding_ids_in_place() {
         "{rewritten}"
     );
     assert!(
-        rewritten.contains(r#"<p>Literal text: src="img/a.jpg" url(img/a.jpg) @import "styles/base.css";</p>"#),
+        rewritten.contains(
+            r#"<p>Literal text: src="img/a.jpg" url(img/a.jpg) @import "styles/base.css";</p>"#
+        ),
         "{rewritten}"
     );
-    assert!(rewritten.contains("background:url(img/a.webp)"), "{rewritten}");
+    assert!(
+        rewritten.contains("background:url(img/a.webp)"),
+        "{rewritten}"
+    );
     assert!(
         rewritten.contains(r#"style="background: url('img/a.webp')""#),
         "{rewritten}"
     );
-    assert!(rewritten.contains(r#"<img src="img/a.webp"/>"#), "{rewritten}");
+    assert!(
+        rewritten.contains(r#"<img src="img/a.webp"/>"#),
+        "{rewritten}"
+    );
 
     // RS-03: colliding non-image ID renames the image item's id in-place while
     // preserving properties="cover-image", avoiding future img_added_N IDs, and
@@ -1062,7 +1072,9 @@ fn resources_skip_script_bodies_text_nodes_and_rename_colliding_ids_in_place() {
         "{opf}"
     );
     assert!(
-        opf.contains(r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#),
+        opf.contains(
+            r#"<item id="dup" href="text/ch1.xhtml" media-type="application/xhtml+xml"/>"#
+        ),
         "{opf}"
     );
 }

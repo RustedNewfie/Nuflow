@@ -484,7 +484,11 @@ fn transform_text_node(
     }
 
     let cats = settings.categories;
-    if !cats.invisible && !cats.soft_hyphen && !cats.ligatures && !cats.repeated_spaces && !cats.nbsp
+    if !cats.invisible
+        && !cats.soft_hyphen
+        && !cats.ligatures
+        && !cats.repeated_spaces
+        && !cats.nbsp
     {
         return repaired.into_owned();
     }

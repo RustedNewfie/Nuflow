@@ -417,7 +417,10 @@ fn r05_remove_embedded_fonts_ignores_quoted_font_family_and_keeps_parens() {
     assert!(!out_css.contains("'CustomFace'"), "{out_css}");
     assert!(out_css.contains("\"Fallback\", serif"), "{out_css}");
     assert!(out_css.contains("KeepRemote"), "{out_css}");
-    assert!(out_css.contains("content: \"font-family: CustomFace;\""), "{out_css}");
+    assert!(
+        out_css.contains("content: \"font-family: CustomFace;\""),
+        "{out_css}"
+    );
 }
 
 #[test]
@@ -464,11 +467,19 @@ fn r09_reconcile_manifest_avoids_id_collision_with_external_item() {
             br#"<html><body><img src="img/new.png"/></body></html>"#.to_vec(),
             false,
         ),
-        ("OEBPS/img/new.png".to_string(), tiny_png(4, 5, 6, 255), false),
+        (
+            "OEBPS/img/new.png".to_string(),
+            tiny_png(4, 5, 6, 255),
+            false,
+        ),
     ];
     reconcile_manifest(&mut entries, OutputFormat::Png).unwrap();
     let out_opf = std::str::from_utf8(&entries[0].1).unwrap();
-    assert_eq!(out_opf.matches(r#"id="img_added_0""#).count(), 1, "{out_opf}");
+    assert_eq!(
+        out_opf.matches(r#"id="img_added_0""#).count(),
+        1,
+        "{out_opf}"
+    );
     assert!(out_opf.contains(r#"href="img/new.png""#), "{out_opf}");
 }
 
@@ -501,7 +512,10 @@ fn r11_protected_stack_and_pi_skipping() {
     };
     let html = "<pre>keep</code>\u{200B}inside</pre><p>out\u{200B}side</p>";
     let (out, _) = transform_html(html, settings);
-    assert!(out.contains("<pre>keep</code>\u{200B}inside</pre>"), "{out}");
+    assert!(
+        out.contains("<pre>keep</code>\u{200B}inside</pre>"),
+        "{out}"
+    );
     assert!(out.contains("<p>outside</p>"), "{out}");
 
     let with_pi = r#"<?pi img alt="keepme"?><img src="a.png" alt="a.png"/>"#;
@@ -569,7 +583,11 @@ fn r20b_encryption_xml_preserves_comment_before_encrypted_data() {
         r#"</encryption>"#,
     );
     let mut entries = vec![
-        ("META-INF/encryption.xml".to_string(), enc_xml.as_bytes().to_vec(), false),
+        (
+            "META-INF/encryption.xml".to_string(),
+            enc_xml.as_bytes().to_vec(),
+            false,
+        ),
         ("OEBPS/fonts/a.woff2".to_string(), b"wOF2".to_vec(), false),
         ("OEBPS/secret.bin".to_string(), b"sec".to_vec(), false),
     ];
@@ -587,4 +605,3 @@ fn r20b_encryption_xml_preserves_comment_before_encrypted_data() {
     assert!(!cleaned.contains("OEBPS/fonts/a.woff2"), "{cleaned}");
     assert!(cleaned.contains("OEBPS/secret.bin"), "{cleaned}");
 }
-

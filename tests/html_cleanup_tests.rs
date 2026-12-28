@@ -398,10 +398,14 @@ fn html_cleanup_decodes_alt_entities_handles_backslash_newline_and_space_collaps
     );
     let (cleaned_imgs, removed_alts) = nuflow_epub_optimizer::clean_img_alt(img_html, false);
     assert_eq!(removed_alts, 2, "{cleaned_imgs}");
-    assert!(cleaned_imgs.contains(r#"alt="Diagram &amp; Chart""#), "{cleaned_imgs}");
+    assert!(
+        cleaned_imgs.contains(r#"alt="Diagram &amp; Chart""#),
+        "{cleaned_imgs}"
+    );
 
     // Trailing backslash before newline in an unterminated JS/CSS quote must not swallow the next line.
-    let multiline_script = "<script>var x = 'unterminated\\\n</script><img src=\"x.webp\" alt=\"x.webp\"/>";
+    let multiline_script =
+        "<script>var x = 'unterminated\\\n</script><img src=\"x.webp\" alt=\"x.webp\"/>";
     let (after_script, removed_script_img) = strip_img_alt(multiline_script);
     assert_eq!(removed_script_img, 1, "{after_script}");
     assert!(!after_script.contains(r#"alt="x.webp""#), "{after_script}");

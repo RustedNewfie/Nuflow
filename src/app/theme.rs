@@ -20,11 +20,7 @@ pub(super) struct AppIcons {
     pub sparkles: egui::TextureHandle,
 }
 
-fn load_icon_texture(
-    ctx: &egui::Context,
-    name: &str,
-    png_bytes: &[u8],
-) -> egui::TextureHandle {
+fn load_icon_texture(ctx: &egui::Context, name: &str, png_bytes: &[u8]) -> egui::TextureHandle {
     let decoded = image::load_from_memory(png_bytes)
         .expect("bundled Lucide PNG icon must decode")
         .to_rgba8();

@@ -15,7 +15,7 @@ pub mod types;
 // only the items below are part of the supported surface.
 pub use css_cleanup::{
     drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts, remove_unused_css,
-    strip_unsupported_layout_css,
+    strip_css_comments, strip_unsupported_layout_css,
 };
 pub use html_cleanup::{clean_img_alt, is_html_file, strip_img_alt, transform_html};
 pub use imaging::{

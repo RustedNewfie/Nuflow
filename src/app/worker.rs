@@ -178,7 +178,11 @@ pub(super) fn spawn_batch_worker_with_handle(
     mode: BatchMode,
     cancel: CancelToken,
     on_event: Option<RepaintCallback>,
-) -> (Receiver<WorkerEvent>, thread::JoinHandle<()>, Arc<AtomicBool>) {
+) -> (
+    Receiver<WorkerEvent>,
+    thread::JoinHandle<()>,
+    Arc<AtomicBool>,
+) {
     let tr = lang.tr();
     // Bounded channel (NF-05): a stalled UI cannot accumulate unbounded events.
     let (tx, rx) = mpsc::sync_channel(64);

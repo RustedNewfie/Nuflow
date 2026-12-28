@@ -947,7 +947,10 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
         Err(e) => {
             return (
                 AppPrefs::default(),
-                Some(format!("Ignoring unreadable settings file {}: {e}", path.display())),
+                Some(format!(
+                    "Ignoring unreadable settings file {}: {e}",
+                    path.display()
+                )),
             );
         }
     };
@@ -966,14 +969,20 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
         Err(e) => {
             return (
                 AppPrefs::default(),
-                Some(format!("Ignoring unreadable settings file {}: {e}", path.display())),
+                Some(format!(
+                    "Ignoring unreadable settings file {}: {e}",
+                    path.display()
+                )),
             );
         }
     }
     let Ok(content) = String::from_utf8(buf) else {
         return (
             AppPrefs::default(),
-            Some(format!("Ignoring non-UTF-8 settings file {}", path.display())),
+            Some(format!(
+                "Ignoring non-UTF-8 settings file {}",
+                path.display()
+            )),
         );
     };
     let mut w_str = None;

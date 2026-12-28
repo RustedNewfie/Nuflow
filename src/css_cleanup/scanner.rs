@@ -35,7 +35,7 @@ pub(crate) fn skip_quoted_string(css: &str, start: usize) -> Option<usize> {
 
 /// Remove CSS `/* ... */` comments while preserving quoted strings (including escapes)
 /// and replacing each comment with a single space so adjacent tokens never merge.
-pub(crate) fn strip_css_comments(css: &str) -> String {
+pub fn strip_css_comments(css: &str) -> String {
     let bytes = css.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);

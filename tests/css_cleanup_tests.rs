@@ -1112,7 +1112,10 @@ fn css_cleanup_round7_xml_stylesheet_quoted_attrs_css_parens_and_position_cascad
     )
     .unwrap();
     assert!(theme_css.contains(".live"), "{theme_css}");
-    assert!(theme_css.contains("data:image/svg+xml;charset=utf8"), "{theme_css}");
+    assert!(
+        theme_css.contains("data:image/svg+xml;charset=utf8"),
+        "{theme_css}"
+    );
     assert!(!theme_css.contains(".dead"), "{theme_css}");
 
     // RS-14: final effective position after cascade & !important governs offset/z-index pruning.
@@ -1121,8 +1124,14 @@ fn css_cleanup_round7_xml_stylesheet_quoted_attrs_css_parens_and_position_cascad
         false,
     );
     assert_eq!(count1, 1);
-    assert!(!overridden_rel.contains("position: fixed"), "{overridden_rel}");
-    assert!(overridden_rel.contains("position: relative"), "{overridden_rel}");
+    assert!(
+        !overridden_rel.contains("position: fixed"),
+        "{overridden_rel}"
+    );
+    assert!(
+        overridden_rel.contains("position: relative"),
+        "{overridden_rel}"
+    );
     assert!(overridden_rel.contains("top: 4px"), "{overridden_rel}");
     assert!(overridden_rel.contains("z-index: 2"), "{overridden_rel}");
 
@@ -1130,9 +1139,16 @@ fn css_cleanup_round7_xml_stylesheet_quoted_attrs_css_parens_and_position_cascad
         ".pin { position: fixed !important; position: relative; top: 4px; color: #222; }",
         false,
     );
-    assert_eq!(count2, 1);
-    assert!(!important_fixed.contains("position: fixed"), "{important_fixed}");
+    // Count is declarations removed: position:fixed !important plus top.
+    assert_eq!(count2, 2);
+    assert!(
+        !important_fixed.contains("position: fixed"),
+        "{important_fixed}"
+    );
     assert!(!important_fixed.contains("top: 4px"), "{important_fixed}");
-    assert!(important_fixed.contains("position: relative"), "{important_fixed}");
+    assert!(
+        important_fixed.contains("position: relative"),
+        "{important_fixed}"
+    );
     assert!(important_fixed.contains("color: #222"), "{important_fixed}");
 }

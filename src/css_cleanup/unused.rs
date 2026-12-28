@@ -505,8 +505,7 @@ fn harvest_classes_and_ids(markup: &str, classes: &mut HashSet<String>, ids: &mu
                                 classes.insert(tok.to_owned());
                             }
                         }
-                    } else if name.eq_ignore_ascii_case("id")
-                        || name.eq_ignore_ascii_case("xml:id")
+                    } else if name.eq_ignore_ascii_case("id") || name.eq_ignore_ascii_case("xml:id")
                     {
                         let decoded = decode_xml_entities_basic(val);
                         let tok = decoded.trim();

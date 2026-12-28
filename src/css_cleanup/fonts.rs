@@ -70,8 +70,8 @@ fn cipher_reference_matches_removed(
         {
             if let Ok(val) = attr.normalized_value(XmlVersion::Implicit1_0) {
                 let uri = val.as_ref();
-                let root_match = resources::resolve("", uri)
-                    .is_some_and(|p| removed_fonts.contains(&p));
+                let root_match =
+                    resources::resolve("", uri).is_some_and(|p| removed_fonts.contains(&p));
                 let meta_match = resources::resolve("META-INF/encryption.xml", uri)
                     .is_some_and(|p| removed_fonts.contains(&p));
                 if root_match || meta_match {
@@ -107,7 +107,8 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         while p < xml.len() {
                             if let Some(rel) = xml[p..].find('<') {
                                 let lt = p + rel;
-                                if let Some(next) = super::shared::skip_markup_ignored_or_pi(xml, lt)
+                                if let Some(next) =
+                                    super::shared::skip_markup_ignored_or_pi(xml, lt)
                                 {
                                     p = next;
                                     continue;
