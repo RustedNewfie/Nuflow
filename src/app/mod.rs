@@ -425,6 +425,27 @@ impl App {
         let _ = self.add_with_report(paths);
     }
 
+    /// Queue EPUB paths passed on the command line (Windows "Open With"
+    /// launches `nuflow-epub-optimizer.exe "%1"`). Called once at startup.
+    pub fn queue_argv_files(&mut self) {
+        let paths: Vec<PathBuf> = std::env::args_os()
+            .skip(1)
+            .map(PathBuf::from)
+            .filter(|path| {
+                !path.to_string_lossy().starts_with('-')
+                    && path.is_file()
+                    && path
+                        .extension()
+                        .and_then(|ext| ext.to_str())
+                        .is_some_and(|ext| ext.eq_ignore_ascii_case("epub"))
+            })
+            .collect();
+        if !paths.is_empty() {
+            let report = self.add_with_report(paths);
+            self.log_add_report(report);
+        }
+    }
+
     pub fn add_with_report(&mut self, paths: Vec<PathBuf>) -> AddReport {
         let mut report = AddReport::default();
         for p in paths {
@@ -1097,6 +1118,10 @@ pub fn run() -> eframe::Result<()> {
     eframe::run_native(
         "Nuflow - EPUB Optimizer",
         options,
-        Box::new(|cc| Ok(Box::new(App::new(cc)))),
+        Box::new(|cc| {
+            let mut app = App::new(cc);
+            app.queue_argv_files();
+            Ok(Box::new(app))
+        }),
     )
 }

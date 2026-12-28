@@ -71,6 +71,7 @@ Name: "ukrainian"; MessagesFile: "compiler:Languages\Ukrainian.isl"
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; GroupDescription: "{cm:AdditionalIcons}"; Flags: unchecked
+Name: "fileassoc"; Description: "Register Nuflow in the ""Open With"" menu for EPUB files"
 
 [Files]
 Source: "{#ExePath}"; DestDir: "{app}"; Flags: ignoreversion
@@ -84,3 +85,14 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExeName}"; IconFilename:
 
 [Run]
 Filename: "{app}\{#AppExeName}"; Description: "{cm:LaunchProgram,{#StringChange(AppName, '&', '&&')}}"; Flags: nowait postinstall skipifsilent
+
+[Registry]
+; "Open With" registration only: the .epub default handler is left untouched.
+Root: HKA; Subkey: "Software\Classes\Nuflow.EPUB"; ValueType: string; ValueName: ""; ValueData: "EPUB publication"; Flags: uninsdeletekey; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Nuflow.EPUB\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExeName},0"; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\Nuflow.EPUB\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExeName}"" ""%1"""; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Classes\.epub\OpenWithProgids"; ValueType: string; ValueName: "Nuflow.EPUB"; ValueData: ""; Flags: uninsdeletevalue; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Nuflow\Capabilities"; ValueType: string; ValueName: "ApplicationName"; ValueData: "{#AppName}"; Flags: uninsdeletekey; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Nuflow\Capabilities"; ValueType: string; ValueName: "ApplicationDescription"; ValueData: "EPUB optimizer"; Tasks: fileassoc
+Root: HKA; Subkey: "Software\Nuflow\Capabilities\FileAssociations"; ValueType: string; ValueName: ".epub"; ValueData: "Nuflow.EPUB"; Tasks: fileassoc
+Root: HKA; Subkey: "Software\RegisteredApplications"; ValueType: string; ValueName: "Nuflow"; ValueData: "Software\Nuflow\Capabilities"; Flags: uninsdeletevalue; Tasks: fileassoc

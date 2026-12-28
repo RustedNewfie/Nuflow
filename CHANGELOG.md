@@ -6,6 +6,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ### Fixed
 - **macOS "Open With" now works:** the app bundle declares the EPUB document type (`org.idpf.epub-container`, Editor role, handler rank Alternate) in `Info.plist`, so LaunchServices no longer rejects EPUBs with "Nuflow cannot open files in the EPUB publication format". Finder delivers opened files as a `kAEOpenDocuments` Apple Event (not argv), so a macOS-only `NSAppleEventManager` handler (`src/macos_open.rs`, objc2) queues the paths and `App::ui` adds them to the batch queue like dropped files — including opening more EPUBs while Nuflow is already running. Mirrors the Nufolio fix.
+- **Windows "Open With" association:** the Inno Setup installer optionally registers Nuflow for `.epub` files (ProgID `Nuflow.EPUB`, `OpenWithProgids`, `RegisteredApplications` capabilities under `HKA`, task `fileassoc` checked by default) without changing the default EPUB handler; command-line EPUB paths are queued at startup like dropped files.
 
 ### Changed
 - Bumped version from `0.10.9` to `0.11.0` (`CFBundleVersion` `37`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.11.0 (660×440).
