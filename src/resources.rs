@@ -215,7 +215,8 @@ fn find_opf_tag_close(
             let mut after_slash = lt + 2;
             let mut scan = after_slash;
             while scan < bytes.len()
-                && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+                && (bytes[scan].is_ascii_alphanumeric()
+                    || matches!(bytes[scan], b'_' | b'.' | b'-'))
             {
                 scan += 1;
             }
@@ -242,7 +243,8 @@ fn find_opf_tag_close(
             let mut after_lt = lt + 1;
             let mut scan = after_lt;
             while scan < bytes.len()
-                && (bytes[scan].is_ascii_alphanumeric() || matches!(bytes[scan], b'_' | b'.' | b'-'))
+                && (bytes[scan].is_ascii_alphanumeric()
+                    || matches!(bytes[scan], b'_' | b'.' | b'-'))
             {
                 scan += 1;
             }
@@ -1380,8 +1382,6 @@ fn find_xml_tag_end(text: &str, start: usize) -> Option<usize> {
     }
     None
 }
-
-
 
 /// Remove `<item>` manifest entries from all `.opf` files whose resolved `href` is in `removed_paths`.
 pub fn remove_opf_items(entries: &mut [Entry], removed_paths: &HashSet<String>) -> Result<()> {

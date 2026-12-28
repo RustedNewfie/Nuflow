@@ -477,7 +477,11 @@ fn validate_xml_and_collect_refs_and_ids(
     let strict_xml = kind.strict_xml();
     validate_xml_stream(name, text, kind, refs, |ev| {
         if let XmlTagEvent::Start(e) | XmlTagEvent::Empty(e) = ev {
-            let is_a_tag = e.local_name().as_ref().as_bytes().eq_ignore_ascii_case(b"a");
+            let is_a_tag = e
+                .local_name()
+                .as_ref()
+                .as_bytes()
+                .eq_ignore_ascii_case(b"a");
             for attr_res in e.attributes() {
                 let attr =
                     attr_res.with_context(|| format!("Malformed XML attribute in {name}"))?;

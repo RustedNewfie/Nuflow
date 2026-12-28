@@ -37,10 +37,16 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
         if !is_meta {
             if let Some(colon) = rest.find(':') {
                 if colon < 20
-                    && rest
-                        .get(1..colon)
-                        .is_some_and(|ns| ns.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-'))
-                    && crate::html_cleanup::starts_with_tag_ci(&rest[colon..], "meta")
+                    && rest.get(1..colon).is_some_and(|ns| {
+                        ns.chars()
+                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+                    })
+                    && rest[colon + 1..].len() > 4
+                    && rest[colon + 1..colon + 5].eq_ignore_ascii_case("meta")
+                    && matches!(
+                        rest.as_bytes()[colon + 5],
+                        b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>'
+                    )
                 {
                     is_meta = true;
                     tag_name_len = colon + 4;
@@ -75,7 +81,7 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
                                 if close_trimmed.eq_ignore_ascii_case("meta")
                                     || close_trimmed
                                         .split(':')
-                                        .last()
+                                        .next_back()
                                         .is_some_and(|s| s.eq_ignore_ascii_case("meta"))
                                 {
                                     out.push_str(&opf[last..inner_start]);
@@ -256,11 +262,7 @@ fn clean_declaration_block(block: &str) -> (String, usize) {
             let (prop, val) = trimmed.split_once(':')?;
             let clean_prop = strip_css_comments(prop).trim().to_ascii_lowercase();
             let clean_val = strip_css_comments(val).trim().to_ascii_lowercase();
-            Some((
-                trimmed,
-                clean_prop,
-                clean_val,
-            ))
+            Some((trimmed, clean_prop, clean_val))
         })
         .collect();
 

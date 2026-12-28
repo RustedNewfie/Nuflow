@@ -1,4 +1,6 @@
-use nuflow_epub_optimizer::{is_html_file, strip_img_alt, transform_html, types::Settings};
+use nuflow_epub_optimizer::{
+    clean_img_alt, is_html_file, strip_img_alt, transform_html, types::Settings,
+};
 
 #[test]
 fn strip_img_alt_double_quoted_cover_png() {
@@ -447,4 +449,3 @@ fn html_cleanup_clean_img_alt_breaks_on_unclosed_tag_without_dos() {
     assert_eq!(removed, 1);
     assert!(!out.contains(r#"alt="test.jpg""#));
 }
-

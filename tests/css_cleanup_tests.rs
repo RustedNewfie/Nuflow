@@ -1163,7 +1163,10 @@ fn css_layout_top_level_at_rules_preserved_when_rules_stripped() {
     let (cleaned, removed) = strip_unsupported_layout_css(css, false);
     assert_eq!(removed, 1);
     assert!(cleaned.contains(r#"@charset "UTF-8";"#), "{cleaned}");
-    assert!(cleaned.contains(r#"@import url("fonts.css");"#), "{cleaned}");
+    assert!(
+        cleaned.contains(r#"@import url("fonts.css");"#),
+        "{cleaned}"
+    );
     assert!(cleaned.contains("color: red;"), "{cleaned}");
     assert!(!cleaned.contains("display: flex"), "{cleaned}");
 }
@@ -1179,19 +1182,17 @@ fn css_layout_clean_declaration_handles_comments_in_property_names() {
 
 #[test]
 fn css_layout_rendition_layout_handles_namespaced_opf_meta() {
-    let mut entries = vec![
-        (
-            "OEBPS/content.opf".into(),
-            br#"<package xmlns:opf="http://www.idpf.org/2007/opf"><metadata>
+    let mut entries = vec![(
+        "OEBPS/content.opf".into(),
+        br#"<package xmlns:opf="http://www.idpf.org/2007/opf"><metadata>
   <opf:meta property="rendition:layout">pre-paginated</opf:meta>
-</metadata></package>"#.to_vec(),
-            false,
-        ),
-    ];
+</metadata></package>"#
+            .to_vec(),
+        false,
+    )];
     let removed = drop_unsupported_layout(&mut entries);
     assert_eq!(removed, 1);
     let opf = String::from_utf8(entries[0].1.clone()).unwrap();
     assert!(opf.contains("reflowable"), "{opf}");
     assert!(!opf.contains("pre-paginated"), "{opf}");
 }
-

@@ -763,7 +763,8 @@ fn decode_text_entry<'a>(name: &str, bytes: &'a [u8]) -> Result<(std::borrow::Co
             })
             .collect();
         std::borrow::Cow::Owned(
-            String::from_utf16(&units).map_err(|_| unsupported(format!("Invalid UTF-16 in {name}")))?,
+            String::from_utf16(&units)
+                .map_err(|_| unsupported(format!("Invalid UTF-16 in {name}")))?,
         )
     } else {
         std::borrow::Cow::Borrowed(

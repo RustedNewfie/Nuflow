@@ -323,11 +323,11 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             for candidate in types::AppTheme::ALL {
                                 let selected = self.settings_theme == candidate;
-                                let mut resp = ui
-                                    .selectable_label(selected, candidate.label(self.lang));
+                                let resp =
+                                    ui.selectable_label(selected, candidate.label(self.lang));
                                 resp.widget_info(|| {
                                     egui::WidgetInfo::selected(
-                                        egui::WidgetType::RadioButton,
+                                        egui::Role::RadioButton,
                                         ui.is_enabled(),
                                         selected,
                                         candidate.label(self.lang),
