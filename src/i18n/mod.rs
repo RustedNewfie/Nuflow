@@ -459,6 +459,26 @@ fn detect_windows_language() -> Option<Language> {
 
 #[cfg(target_os = "macos")]
 fn detect_macos_language() -> Option<Language> {
+    // Read the *global* preferred languages first. CFLocaleCopyPreferredLanguages
+    // is filtered by the localizations the bundle declares (and any per-app
+    // language assignment macOS made for it), which made Nuflow start in French
+    // on a Polish system when Info.plist declared no CFBundleLocalizations.
+    // `defaults read -g` returns the user's system list unfiltered, matching
+    // Nufolio. CFLocale remains as a fallback below.
+    for key in ["AppleLanguages", "AppleLocale"] {
+        if let Ok(out) = std::process::Command::new("defaults")
+            .args(["read", "-g", key])
+            .output()
+        {
+            if out.status.success() {
+                let text = String::from_utf8_lossy(&out.stdout);
+                if let Some(lang) = parse_macos_apple_languages(&text) {
+                    return Some(lang);
+                }
+            }
+        }
+    }
+
     use std::ffi::{c_char, c_void};
 
     type CFTypeRef = *const c_void;

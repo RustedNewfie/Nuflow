@@ -130,6 +130,8 @@ package_dmg() {
 <key>CFBundleShortVersionString</key><string>$version</string>
 <key>CFBundleVersion</key><string>$bundle_version</string>
 <key>CFBundleIconFile</key><string>icon</string>
+<key>CFBundleDevelopmentRegion</key><string>en</string>
+<key>CFBundleLocalizations</key><array><string>en</string><string>es</string><string>fr</string><string>pt</string><string>de</string><string>tr</string><string>pl</string><string>cs</string><string>sv</string><string>fi</string><string>nb</string><string>da</string><string>sk</string><string>sl</string><string>hr</string><string>it</string><string>nl</string><string>hu</string><string>ro</string><string>lt</string><string>lv</string><string>et</string><string>is</string><string>ca</string><string>eu</string><string>gl</string><string>cy</string><string>ga</string><string>mt</string><string>sq</string><string>vi</string><string>id</string><string>ms</string><string>fil</string><string>sw</string><string>uk</string><string>bg</string><string>sr</string><string>ru</string><string>be</string><string>mk</string><string>el</string><string>hy</string><string>ka</string></array>
 <key>LSMinimumSystemVersion</key><string>11.0</string>
 <key>NSHighResolutionCapable</key><true/>
 <key>CFBundleDocumentTypes</key>
