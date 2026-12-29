@@ -418,7 +418,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '8 tests: 97-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
+    summary: '9 tests: 97-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
   },
   {
     path: 'tests/imaging_tests.rs',
@@ -466,7 +466,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.11.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 235 integration + 4 inline unit = 239 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.11.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 236 integration + 4 inline unit = 240 tests, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -490,7 +490,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 235 integration + 4 inline unit = 239 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 236 integration + 4 inline unit = 240 tests.',
   },
   {
     path: 'scripts/build-universal.sh',

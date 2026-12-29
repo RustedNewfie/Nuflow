@@ -148,6 +148,11 @@ fn locale_and_macos_apple_languages_parsing() {
     assert_eq!(Language::from_locale("ja-JP"), None);
 
     let apple_plist = "(\n    \"ja-JP\",\n    \"uk-UA\",\n    \"en-US\"\n)\n";
+    // Polish system list as printed by `defaults read -g AppleLanguages`.
+    assert_eq!(
+        parse_macos_apple_languages("(\n    \"pl-PL\",\n    \"en-PL\"\n)\n"),
+        Some(Language::Pl)
+    );
     assert_eq!(parse_macos_apple_languages(apple_plist), Some(Language::Uk));
 }
 
@@ -353,4 +358,21 @@ fn detect_language_from_candidates_priority_and_fallback() {
 fn detect_system_language_resolves_supported_language() {
     let detected = nuflow_epub_optimizer::i18n::detect_system_language();
     assert!(Language::ALL.contains(&detected));
+}
+
+#[test]
+fn macos_bundle_declares_all_localizations() {
+    // Without CFBundleLocalizations macOS filters the app's preferred
+    // languages down to a language the bundle never declared (Nuflow started
+    // in French on a Polish system). Guard the declaration for all 44 codes.
+    let script = include_str!("../scripts/build-universal.sh").replace("\r\n", "\n");
+    assert!(script.contains("<key>CFBundleDevelopmentRegion</key><string>en</string>"));
+    assert!(script.contains("<key>CFBundleLocalizations</key>"));
+    for lang in Language::ALL {
+        assert!(
+            script.contains(&format!("<string>{}</string>", lang.code())),
+            "build-universal.sh Info.plist missing localization {}",
+            lang.code()
+        );
+    }
 }
