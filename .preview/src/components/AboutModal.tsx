@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { X, ExternalLink, Mail } from 'lucide-react';
+import { X, ExternalLink, Mail, Star } from 'lucide-react';
 import appIcon from '../../../assets/icon.png';
 import { useModalFocus } from '../lib/useModalFocus';
 import { APP_VERSION } from '../lib/version';
@@ -131,6 +131,21 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
                 </a>
               </span>
             </div>
+          </div>
+
+          <div className="border border-[#111111] p-4 space-y-3">
+            <p className="text-sm text-neutral-700 leading-relaxed">
+              Financial support is never expected. A star on GitHub helps more people discover Nuflow and makes a real difference to its development.
+            </p>
+            <a
+              href="https://github.com/RustedNewfie/Nuflow"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-sm font-bold bg-[#111111] text-white cursor-pointer ui-press"
+            >
+              <Star className="w-3.5 h-3.5" aria-hidden="true" fill="currentColor" />
+              <span>Star Nuflow on GitHub</span>
+            </a>
           </div>
 
           <div className="pt-3 border-t border-neutral-200 space-y-3 text-sm text-neutral-600">

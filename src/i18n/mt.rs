@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Sit elettroniku:",
     label_email: "Imejl:",
     label_companion_apps: "Apps assoċjati:",
+    about_star_text: "Appoġġ finanzjarju qatt ma huwa mistenni. Stilla fuq GitHub tgħin lil aktar nies jiskopru lil Nuflow u tagħmel differenza reali għall-iżvilupp tiegħu.",
+    btn_star_github: "Agħti stilla lil Nuflow fuq GitHub",
     label_made_with: "Magħmul b'\u{2764}\u{FE0F} minn RustedNewfie",
     btn_close: "Agħlaq",
 

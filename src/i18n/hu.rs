@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Webhely:",
     label_email: "E-mail:",
     label_companion_apps: "Társalkalmazások:",
+    about_star_text: "Pénzügyi támogatást soha nem várunk el. Egy csillag a GitHubon segít, hogy többen fedezzék fel a Nuflow-t, és valódi különbséget jelent a fejlesztésében.",
+    btn_star_github: "Nuflow csillagozása a GitHubon",
     label_made_with: "Készítette \u{2764}\u{FE0F}-tel: RustedNewfie",
     btn_close: "Bezárás",
 

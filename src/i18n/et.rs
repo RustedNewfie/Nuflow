@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Veebileht:",
     label_email: "E-post:",
     label_companion_apps: "Kaasrakendused:",
+    about_star_text: "Rahalist toetust ei oodata kunagi. Täht GitHubis aitab rohkem inimestel Nuflow'd avastada ja mõjutab selle arengut päriselt.",
+    btn_star_github: "Anna Nuflow'le GitHubis täht",
     label_made_with: "Loonud \u{2764}\u{FE0F}-ga RustedNewfie",
     btn_close: "Sulge",
 

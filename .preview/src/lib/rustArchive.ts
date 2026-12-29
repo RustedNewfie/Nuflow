@@ -326,7 +326,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'src/i18n/mod.rs',
     group: 'Rust Modules',
     content: i18nModRsRaw,
-    summary: '44-language registry, macOS/Windows/POSIX system locale detector, and 95-field Translations schema with tooltips.',
+    summary: '44-language registry, macOS/Windows/POSIX system locale detector, and 97-field Translations schema with tooltips.',
   },
   {
     path: 'src/i18n/extra.rs',
@@ -418,7 +418,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '8 tests: 95-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
+    summary: '8 tests: 97-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
   },
   {
     path: 'tests/imaging_tests.rs',
