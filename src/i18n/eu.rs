@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Zabalera eta altuera onartutako tartetik kanpo daude. Onartutako tartea: zabalera 240–4,320 px, altuera 320–7,680 px.",
 
     about_title: "Nuflow - EPUB Optimizer-i buruz",
+    about_desc: "EPUB irudiak multzoka optimizatzen ditu WebP, JPEG edo PNG formatura, txertatutako letra-tipoak kentzen ditu eta CSSa garbitzen du irakurgailu elektronikoetarako.",
     label_version: "Bertsioa",
     label_website: "Webgunea:",
     label_email: "Posta:",
+    label_companion_apps: "Aplikazio laguntzaileak:",
     label_made_with: "RustedNewfie-k \u{2764}\u{FE0F}-z egina",
     btn_close: "Itxi",
 

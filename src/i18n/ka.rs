@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "სიგანე და სიმაღლე დასაშვებ საზღვრებს გარეთაა. დასაშვები დიაპაზონი: სიგანე 240–4,320 px, სიმაღლე 320–7,680 px.",
 
     about_title: "Nuflow - EPUB Optimizer-ის შესახებ",
+    about_desc: "პაკეტურად ოპტიმიზებს EPUB სურათებს WebP, JPEG ან PNG ფორმატში, შლის ჩაშენებულ შრიფტებს და ასუფთავებს CSS-ს ელექტრონული წამკითხველებისთვის.",
     label_version: "ვერსია",
     label_website: "ვებსაიტი:",
     label_email: "ელფოსტა:",
+    label_companion_apps: "დაკავშირებული აპები:",
     label_made_with: "შექმნილია \u{2764}\u{FE0F}-ით RustedNewfie-ს მიერ",
     btn_close: "დახურვა",
 

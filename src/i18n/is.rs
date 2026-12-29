@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Breidd og hæð eru utan leyfilegs bils. Leyfilegt bil: breidd 240–4,320 px, hæð 320–7,680 px.",
 
     about_title: "Um Nuflow - EPUB Optimizer",
+    about_desc: "Fínstillir EPUB-myndir í lotum í WebP, JPEG eða PNG, fjarlægir innfellt letur og hreinsar CSS fyrir rafbókalesara.",
     label_version: "Útgáfa",
     label_website: "Vefsíða:",
     label_email: "Netfang:",
+    label_companion_apps: "Tengd forrit:",
     label_made_with: "Búið til með \u{2764}\u{FE0F} af RustedNewfie",
     btn_close: "Loka",
 

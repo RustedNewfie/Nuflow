@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Amplada i alçada fora de l'interval. Interval permès: amplada 240–4,320 px, alçada 320–7,680 px.",
 
     about_title: "Quant a Nuflow - EPUB Optimizer",
+    about_desc: "Optimitza per lots les imatges EPUB a WebP, JPEG o PNG, elimina les fonts incrustades i neteja el CSS per a lectors electrònics.",
     label_version: "Versió",
     label_website: "Lloc web:",
     label_email: "Correu:",
+    label_companion_apps: "Apps associades:",
     label_made_with: "Fet amb \u{2764}\u{FE0F} per RustedNewfie",
     btn_close: "Tanca",
 

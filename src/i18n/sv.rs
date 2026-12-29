@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Bredd och höjd är utanför intervallet. Tillåtet intervall: bredd 240–4,320 px, höjd 320–7,680 px.",
 
     about_title: "Om Nuflow - EPUB Optimizer",
+    about_desc: "Batchoptimerar EPUB-bilder till WebP, JPEG eller PNG, tar bort inbäddade teckensnitt och rensar CSS för e-läsare.",
     label_version: "Version",
     label_website: "Webbplats:",
     label_email: "E-post:",
+    label_companion_apps: "Följeslagarappar:",
     label_made_with: "Skapad med \u{2764}\u{FE0F} av RustedNewfie",
     btn_close: "Stäng",
 

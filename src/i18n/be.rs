@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Шырыня і вышыня па-за дапушчальнымі межамі. Дапушчальны дыяпазон: шырыня 240–4,320 px, вышыня 320–7,680 px.",
 
     about_title: "Пра Nuflow - EPUB Optimizer",
+    about_desc: "Пакетна аптымізуе выявы EPUB у WebP, JPEG або PNG, выдаляе ўбудаваныя шрыфты і чысціць CSS для электронных чыталак.",
     label_version: "Версія",
     label_website: "Вэб-сайт:",
     label_email: "Эл. пошта:",
+    label_companion_apps: "Спадарожныя праграмы:",
     label_made_with: "Зроблена з \u{2764}\u{FE0F} — RustedNewfie",
     btn_close: "Закрыць",
 

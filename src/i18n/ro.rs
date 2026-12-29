@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Lățimea și înălțimea sunt în afara intervalului. Interval permis: lățime 240–4,320 px, înălțime 320–7,680 px.",
 
     about_title: "Despre Nuflow - EPUB Optimizer",
+    about_desc: "Optimizează în lot imaginile EPUB în WebP, JPEG sau PNG, elimină fonturile încorporate și curăță CSS-ul pentru cititoarele electronice.",
     label_version: "Versiune",
     label_website: "Site web:",
     label_email: "E-mail:",
+    label_companion_apps: "Aplicații asociate:",
     label_made_with: "Creat cu \u{2764}\u{FE0F} de RustedNewfie",
     btn_close: "Închide",
 

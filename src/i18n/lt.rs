@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Plotis ir aukštis už leistino diapazono ribų. Leistinas diapazonas: plotis 240–4,320 px, aukštis 320–7,680 px.",
 
     about_title: "Apie „Nuflow - EPUB Optimizer“",
+    about_desc: "Paketiškai optimizuoja EPUB vaizdus į WebP, JPEG arba PNG, pašalina įterptus šriftus ir valo CSS el. skaityklėms.",
     label_version: "Versija",
     label_website: "Svetainė:",
     label_email: "El. paštas:",
+    label_companion_apps: "Susijusios programos:",
     label_made_with: "Sukūrė su \u{2764}\u{FE0F} RustedNewfie",
     btn_close: "Uždaryti",
 

@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Lled ac uchder y tu allan i'r ystod. Ystod a ganiateir: lled 240–4,320 px, uchder 320–7,680 px.",
 
     about_title: "Ynghylch Nuflow - EPUB Optimizer",
+    about_desc: "Optimeiddio delweddau EPUB fesul swp i WebP, JPEG neu PNG, tynnu ffontiau wedi'u hymgorffori a glanhau CSS ar gyfer e-ddarllenwyr.",
     label_version: "Fersiwn",
     label_website: "Gwefan:",
     label_email: "E-bost:",
+    label_companion_apps: "Apiau cysylltiedig:",
     label_made_with: "Wedi'i wneud â \u{2764}\u{FE0F} gan RustedNewfie",
     btn_close: "Cau",
 

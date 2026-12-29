@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Breedte en hoogte buiten bereik. Toegestaan bereik: breedte 240–4,320 px, hoogte 320–7,680 px.",
 
     about_title: "Over Nuflow - EPUB Optimizer",
+    about_desc: "Optimaliseert EPUB-afbeeldingen in batches naar WebP, JPEG of PNG, verwijdert ingesloten lettertypen en ruimt CSS op voor e-readers.",
     label_version: "Versie",
     label_website: "Website:",
     label_email: "E-mail:",
+    label_companion_apps: "Bijbehorende apps:",
     label_made_with: "Gemaakt met \u{2764}\u{FE0F} door RustedNewfie",
     btn_close: "Sluiten",
 

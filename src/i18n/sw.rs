@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Upana na urefu viko nje ya mipaka inayoruhusiwa. Masafa yanayoruhusiwa: upana 240–4,320 px, urefu 320–7,680 px.",
 
     about_title: "Kuhusu Nuflow - EPUB Optimizer",
+    about_desc: "Huboresha picha za EPUB kwa makundi kuwa WebP, JPEG au PNG, huondoa fonti zilizopachikwa na kusafisha CSS kwa visomaji vya kielektroniki.",
     label_version: "Toleo",
     label_website: "Tovuti:",
     label_email: "Barua pepe:",
+    label_companion_apps: "Programu shirikishi:",
     label_made_with: "Imetengenezwa kwa \u{2764}\u{FE0F} na RustedNewfie",
     btn_close: "Funga",
 

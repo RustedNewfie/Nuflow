@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Genişlik ve yükseklik izin verilen aralığın dışında. İzin verilen aralık: genişlik 240–4,320 px, yükseklik 320–7,680 px.",
 
     about_title: "Nuflow - EPUB Optimizer Hakkında",
+    about_desc: "EPUB görsellerini toplu olarak WebP, JPEG veya PNG'ye optimize eder, gömülü yazı tiplerini kaldırır ve e-okuyucular için CSS'yi temizler.",
     label_version: "Sürüm",
     label_website: "Web sitesi:",
     label_email: "E-posta:",
+    label_companion_apps: "Yardımcı uygulamalar:",
     label_made_with: "RustedNewfie tarafından \u{2764}\u{FE0F} ile yapıldı",
     btn_close: "Kapat",
 

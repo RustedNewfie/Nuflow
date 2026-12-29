@@ -37,7 +37,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="about-modal-title"
-        className="bg-white border-2 border-[#111111] max-w-md w-full overflow-hidden animate-modal-in focus:outline-none"
+        className="bg-white border-2 border-[#111111] max-w-lg w-full overflow-hidden animate-modal-in focus:outline-none font-eink"
       >
         <div className="px-5 py-3.5 border-b border-neutral-200 flex items-center justify-between">
           <h2 id="about-modal-title" className="font-eink text-base font-bold text-[#111111]">
@@ -61,21 +61,22 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               className="w-16 h-16 border border-[#111111] object-cover shrink-0"
             />
             <div className="space-y-1">
-              <h3 className="font-eink text-sm font-bold text-[#111111]">
+              <h3 className="font-eink text-lg font-normal text-[#111111] whitespace-nowrap">
                 Nuflow - EPUB Optimizer
               </h3>
-              <p className="text-xs font-mono text-neutral-600 tabular-nums">
-                Version {APP_VERSION} · MIT License
-              </p>
-              <p className="text-xs text-neutral-700 leading-relaxed">
-                Native macOS, Windows &amp; Linux Rust GUI (eframe/egui) with E-Ink Bitter slab-serif typography and 44 languages.
+              <p className="text-xs text-neutral-600 tabular-nums">
+                Version {APP_VERSION} (MIT License)
               </p>
             </div>
           </div>
 
-          <div className="pt-4 border-t border-neutral-200 space-y-2.5 text-xs text-neutral-700">
+          <p className="text-sm text-neutral-700 leading-relaxed">
+            Batch-optimizes EPUB images to WebP, JPEG or PNG, strips embedded fonts and cleans CSS for e-readers.
+          </p>
+
+          <div className="pt-4 border-t border-neutral-200 space-y-2.5 text-sm text-neutral-700">
             <div className="flex items-center justify-between gap-4">
-              <span className="font-medium text-[#111111]">Website</span>
+              <span className="text-[#111111]">Website:</span>
               <a
                 href="https://RustedNewfie.github.io"
                 target="_blank"
@@ -87,7 +88,7 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               </a>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="font-medium text-[#111111]">Email</span>
+              <span className="text-[#111111]">E-mail:</span>
               <a
                 href="mailto:RustedNewfie@iCloud.com"
                 className="inline-flex items-center gap-1 text-[#111111] hover:underline underline-offset-4"
@@ -97,27 +98,49 @@ export function AboutModal({ open, onClose }: AboutModalProps) {
               </a>
             </div>
             <div className="flex items-center justify-between gap-4">
-              <span className="font-medium text-[#111111]">Icons &amp; Fonts</span>
+              <span className="text-[#111111]">Icons:</span>
               <a
                 href="https://lucide.dev"
                 target="_blank"
                 rel="noreferrer"
                 className="inline-flex items-center gap-1 text-[#111111] hover:underline underline-offset-4"
               >
-                <span>Lucide Icons (ISC) · Bitter Pro (OFL)</span>
+                <span>Lucide Icons (ISC)</span>
                 <ExternalLink className="w-3 h-3" aria-hidden="true" />
               </a>
             </div>
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-[#111111]">Companion apps:</span>
+              <span className="inline-flex items-center gap-1.5">
+                <a
+                  href="https://github.com/RustedNewfie/Nufolio"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#111111] hover:underline underline-offset-4"
+                >
+                  Nufolio
+                </a>
+                <span aria-hidden="true">·</span>
+                <a
+                  href="https://github.com/RustedNewfie/Nuframe"
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#111111] hover:underline underline-offset-4"
+                >
+                  Nuframe
+                </a>
+              </span>
+            </div>
           </div>
 
-          <div className="pt-3 border-t border-neutral-200 flex items-center justify-between text-xs text-neutral-600">
-            <span>
+          <div className="pt-3 border-t border-neutral-200 space-y-3 text-sm text-neutral-600">
+            <p>
               Made with <span className="text-[#DC2626]" aria-label="love">&#x2764;&#xFE0E;</span> by RustedNewfie
-            </span>
+            </p>
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 text-xs font-semibold bg-[#111111] text-white cursor-pointer ui-press"
+              className="px-3.5 py-1.5 text-sm bg-[#111111] text-white cursor-pointer ui-press"
             >
               Close
             </button>

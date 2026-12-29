@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Leveys ja korkeus ovat sallitun välin ulkopuolella. Sallittu väli: leveys 240–4,320 px, korkeus 320–7,680 px.",
 
     about_title: "Tietoja: Nuflow - EPUB Optimizer",
+    about_desc: "Optimoi EPUB-kuvat erissä WebP-, JPEG- tai PNG-muotoon, poistaa upotetut fontit ja siistii CSS:n e-lukulaitteille.",
     label_version: "Versio",
     label_website: "Verkkosivusto:",
     label_email: "Sähköposti:",
+    label_companion_apps: "Kumppanisovellukset:",
     label_made_with: "Tehty \u{2764}\u{FE0F}:lla — RustedNewfie",
     btn_close: "Sulje",
 

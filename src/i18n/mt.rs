@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Il-wisa' u l-għoli huma barra mill-firxa permessa. Firxa permessa: wisa' 240–4,320 px, għoli 320–7,680 px.",
 
     about_title: "Dwar Nuflow - EPUB Optimizer",
+    about_desc: "Jottimizza bl-ingrossa l-immaġini EPUB għal WebP, JPEG jew PNG, ineħħi l-fonts inkorporati u jnaddaf is-CSS għall-qarrejja elettroniċi.",
     label_version: "Verżjoni",
     label_website: "Sit elettroniku:",
     label_email: "Imejl:",
+    label_companion_apps: "Apps assoċjati:",
     label_made_with: "Magħmul b'\u{2764}\u{FE0F} minn RustedNewfie",
     btn_close: "Agħlaq",
 

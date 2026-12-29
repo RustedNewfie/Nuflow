@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Labas sa saklaw ang lapad at taas. Pinapayagang saklaw: lapad 240–4,320 px, taas 320–7,680 px.",
 
     about_title: "Tungkol sa Nuflow - EPUB Optimizer",
+    about_desc: "Ino-optimize nang maramihan ang mga larawan ng EPUB sa WebP, JPEG, o PNG, tinatanggal ang naka-embed na font, at nililinis ang CSS para sa mga e-reader.",
     label_version: "Bersyon",
     label_website: "Website:",
     label_email: "E-mail:",
+    label_companion_apps: "Mga kasamang app:",
     label_made_with: "Ginawa nang may \u{2764}\u{FE0F} ni RustedNewfie",
     btn_close: "Isara",
 

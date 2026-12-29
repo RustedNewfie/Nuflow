@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Gjerësia dhe lartësia jashtë diapazonit. Diapazoni i lejuar: gjerësi 240–4,320 px, lartësi 320–7,680 px.",
 
     about_title: "Rreth Nuflow - EPUB Optimizer",
+    about_desc: "Optimizon në grupe imazhet EPUB në WebP, JPEG ose PNG, heq fontet e ngulitura dhe pastron CSS-në për lexuesit elektronikë.",
     label_version: "Versioni",
     label_website: "Faqja:",
     label_email: "E-mail:",
+    label_companion_apps: "Aplikacione shoqëruese:",
     label_made_with: "Krijuar me \u{2764}\u{FE0F} nga RustedNewfie",
     btn_close: "Mbyll",
 

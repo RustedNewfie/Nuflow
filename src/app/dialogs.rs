@@ -96,13 +96,23 @@ impl App {
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
-                ui.set_min_width(310.0);
+                // Nufolio-style About layout, widened so the heading and the
+                // companion-apps row fit on one line at the shared font sizes.
+                ui.set_min_width(440.0);
+                ui.set_max_width(440.0);
                 ui.horizontal(|ui| {
-                    render_app_icon(ui, self.app_icon_texture.as_ref(), 32.0, false);
-                    ui.heading("Nuflow - EPUB Optimizer");
+                    render_app_icon(ui, self.app_icon_texture.as_ref(), 40.0, false);
+                    ui.vertical(|ui| {
+                        ui.heading("Nuflow - EPUB Optimizer");
+                        ui.small(format!(
+                            "{} {} (MIT License)",
+                            tr.label_version,
+                            env!("CARGO_PKG_VERSION")
+                        ));
+                    });
                 });
-                let version_line = format!("{} {}", tr.label_version, env!("CARGO_PKG_VERSION"));
-                ui.label(version_line);
+                ui.add_space(4.0);
+                ui.label(tr.about_desc);
                 ui.separator();
                 ui.horizontal(|ui| {
                     ui.label(tr.label_website);
@@ -112,12 +122,17 @@ impl App {
                     ui.label(tr.label_email);
                     ui.hyperlink_to("RustedNewfie@iCloud.com", "mailto:RustedNewfie@iCloud.com");
                 });
-                ui.add_space(4.0);
                 ui.horizontal(|ui| {
-                    ui.small(self.lang.label_icons_credit());
+                    ui.label(self.lang.label_icons_credit());
                     ui.hyperlink_to("Lucide Icons (ISC)", "https://lucide.dev");
                 });
-                ui.add_space(4.0);
+                ui.horizontal(|ui| {
+                    ui.label(tr.label_companion_apps);
+                    ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
+                    ui.label("·");
+                    ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
+                });
+                ui.add_space(6.0);
                 let body_font = ui
                     .style()
                     .text_styles
@@ -131,11 +146,9 @@ impl App {
                     self.theme.is_dark(),
                 ));
                 ui.add_space(8.0);
-                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    if ui.button(tr.btn_close).clicked() {
-                        close_clicked = true;
-                    }
-                });
+                if ui.button(tr.btn_close).clicked() {
+                    close_clicked = true;
+                }
             });
         self.show_about = open && !close_clicked;
     }

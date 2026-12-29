@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Širina in višina sta zunaj dovoljenega območja. Dovoljeno območje: širina 240–4,320 px, višina 320–7,680 px.",
 
     about_title: "O programu Nuflow - EPUB Optimizer",
+    about_desc: "Paketno optimizira slike EPUB v WebP, JPEG ali PNG, odstrani vgrajene pisave in očisti CSS za e-bralnike.",
     label_version: "Različica",
     label_website: "Splet:",
     label_email: "E-pošta:",
+    label_companion_apps: "Spremljevalne aplikacije:",
     label_made_with: "Ustvaril z \u{2764}\u{FE0F} RustedNewfie",
     btn_close: "Zapri",
 

@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Szerokość i wysokość poza dozwolonym zakresem. Dozwolony zakres: szerokość 240–4,320 px, wysokość 320–7,680 px.",
 
     about_title: "O programie Nuflow - EPUB Optimizer",
+    about_desc: "Optymalizuje wsadowo obrazy EPUB do WebP, JPEG lub PNG, usuwa osadzone czcionki i czyści CSS pod czytniki e-booków.",
     label_version: "Wersja",
     label_website: "Strona WWW:",
     label_email: "E-mail:",
+    label_companion_apps: "Powiązane aplikacje:",
     label_made_with: "Stworzone z \u{2764}\u{FE0F} przez RustedNewfie",
     btn_close: "Zamknij",
 
