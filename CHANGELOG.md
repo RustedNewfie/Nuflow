@@ -4,6 +4,9 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.11.0] - Unreleased
 
+### Added
+- **GitHub star request in About (2026-12-29):** the About window (native + web preview) now carries an E-Ink card under the companion-app links — "Financial support is never expected. A star on GitHub helps more people discover Nuflow and makes a real difference to its development." — with a primary **★ Star Nuflow on GitHub** button opening https://github.com/RustedNewfie/Nuflow (modeled on Vorssaint's About, restyled to the shared E-Ink/Nufolio layout instead of its dark card). New `Translations` fields `about_star_text` + `btn_star_github` in all 44 languages (95 → 97 fields); preview locale snapshot regenerated.
+
 ### Fixed
 - **Settings window height:** the settings dialog now opens 640pt tall (capped by the viewport) with the scroll-area cap raised from 460pt to 640pt, so all sections — including Output Filenames and two-line Polish descriptions — fit without scrolling at the default window size; scrolling only remains on short viewports. Web preview settings modal likewise uses the full viewport height.
 - **CI repair after `4dd3fcd` (2026-12-28 evening):** regenerated both lockfiles (stale graphs restored again), applied `cargo fmt`, fixed broken raw string (`#sec1`), missing `clean_img_alt` import, private `App` queue fields/methods used by tests, deprecated `egui::WidgetType` → `egui::Role`, clear-queue log test setup, and namespaced `<opf:meta property="rendition:layout">` rewriting (was silently skipped); synced test counts (235 integration + 4 inline, +2 macOS-only).

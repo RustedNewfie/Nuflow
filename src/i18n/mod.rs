@@ -633,6 +633,8 @@ pub struct Translations {
     pub label_website: &'static str,
     pub label_email: &'static str,
     pub label_companion_apps: &'static str,
+    pub about_star_text: &'static str,
+    pub btn_star_github: &'static str,
     pub label_made_with: &'static str,
     pub btn_close: &'static str,
 

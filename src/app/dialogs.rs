@@ -2,8 +2,8 @@ use super::{
     console::{log_line_color, LogKind},
     flags::paint_flag_icon,
     theme::{
-        draw_icon, eink_visuals, primary_icon_button, reader_preset_combo, render_app_icon,
-        PresetChange,
+        draw_icon, eink_card_frame, eink_visuals, primary_icon_button, reader_preset_combo,
+        render_app_icon, PresetChange,
     },
     App,
 };
@@ -131,6 +131,23 @@ impl App {
                     ui.hyperlink_to("Nufolio", "https://github.com/RustedNewfie/Nufolio");
                     ui.label("·");
                     ui.hyperlink_to("Nuframe", "https://github.com/RustedNewfie/Nuframe");
+                });
+                ui.add_space(8.0);
+                // GitHub star request (modeled on Vorssaint's About), styled
+                // as an E-Ink card to match the rest of the window.
+                eink_card_frame(ui).show(ui, |ui| {
+                    ui.set_min_width(ui.available_width());
+                    ui.label(tr.about_star_text);
+                    ui.add_space(6.0);
+                    let star_label = format!("\u{2605} {}", tr.btn_star_github);
+                    if ui
+                        .add(primary_icon_button(None, &star_label, ui, true))
+                        .clicked()
+                    {
+                        ctx.open_url(egui::OpenUrl::new_tab(
+                            "https://github.com/RustedNewfie/Nuflow",
+                        ));
+                    }
                 });
                 ui.add_space(6.0);
                 let body_font = ui

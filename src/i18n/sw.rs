@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Tovuti:",
     label_email: "Barua pepe:",
     label_companion_apps: "Programu shirikishi:",
+    about_star_text: "Msaada wa kifedha hautarajiwi kamwe. Nyota kwenye GitHub husaidia watu wengi zaidi kuigundua Nuflow na huleta tofauti halisi katika maendeleo yake.",
+    btn_star_github: "Ipe Nuflow nyota kwenye GitHub",
     label_made_with: "Imetengenezwa kwa \u{2764}\u{FE0F} na RustedNewfie",
     btn_close: "Funga",
 

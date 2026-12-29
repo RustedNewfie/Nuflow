@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Website:",
     label_email: "E-mail:",
     label_companion_apps: "Mga kasamang app:",
+    about_star_text: "Hindi kailanman inaasahan ang suportang pinansyal. Ang bituin sa GitHub ay tumutulong sa mas maraming tao na matuklasan ang Nuflow at tunay na nakakatulong sa pag-unlad nito.",
+    btn_star_github: "Bigyan ng bituin ang Nuflow sa GitHub",
     label_made_with: "Ginawa nang may \u{2764}\u{FE0F} ni RustedNewfie",
     btn_close: "Isara",
 

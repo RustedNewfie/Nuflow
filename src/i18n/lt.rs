@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Svetainė:",
     label_email: "El. paštas:",
     label_companion_apps: "Susijusios programos:",
+    about_star_text: "Finansinės paramos niekada nesitikima. Žvaigždutė „GitHub“ padeda daugiau žmonių atrasti „Nuflow“ ir iš tiesų prisideda prie jo kūrimo.",
+    btn_star_github: "Pažymėti „Nuflow“ žvaigždute „GitHub“",
     label_made_with: "Sukūrė su \u{2764}\u{FE0F} RustedNewfie",
     btn_close: "Uždaryti",
 

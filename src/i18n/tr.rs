@@ -73,6 +73,8 @@ pub const TR: Translations = Translations {
     label_website: "Web sitesi:",
     label_email: "E-posta:",
     label_companion_apps: "Yardımcı uygulamalar:",
+    about_star_text: "Maddi destek asla beklenmez. GitHub'da bir yıldız, daha fazla kişinin Nuflow'u keşfetmesine yardımcı olur ve gelişimi için gerçekten fark yaratır.",
+    btn_star_github: "GitHub'da Nuflow'a yıldız ver",
     label_made_with: "RustedNewfie tarafından \u{2764}\u{FE0F} ile yapıldı",
     btn_close: "Kapat",
 
