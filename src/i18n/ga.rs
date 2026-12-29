@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Tá leithead agus airde lasmuigh den raon. Raon ceadaithe: leithead 240–4,320 px, airde 320–7,680 px.",
 
     about_title: "Faoi Nuflow - EPUB Optimizer",
+    about_desc: "Uasmhéadaíonn íomhánna EPUB ina mbaisceanna go WebP, JPEG nó PNG, baineann clófhoirne leabaithe agus glanann CSS do ríomhléitheoirí.",
     label_version: "Leagan",
     label_website: "Suíomh Gréasáin:",
     label_email: "Ríomhphost:",
+    label_companion_apps: "Aipeanna gaolmhara:",
     label_made_with: "Déanta le \u{2764}\u{FE0F} ag RustedNewfie",
     btn_close: "Dún",
 

@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Largeur et hauteur hors plage autorisée. Plage autorisée : largeur 240–4,320 px, hauteur 320–7,680 px.",
 
     about_title: "À propos de Nuflow - EPUB Optimizer",
+    about_desc: "Optimise par lots les images EPUB en WebP, JPEG ou PNG, supprime les polices intégrées et nettoie le CSS pour les liseuses.",
     label_version: "Version",
     label_website: "Site Web :",
     label_email: "E-mail :",
+    label_companion_apps: "Apps associées :",
     label_made_with: "Créé avec \u{2764}\u{FE0F} par RustedNewfie",
     btn_close: "Fermer",
 

@@ -1,5 +1,21 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "BitterPro";
+  src: url("../../assets/BitterPro-Regular.ttf") format("truetype");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "BitterPro";
+  src: url("../../assets/BitterPro-Bold.ttf") format("truetype");
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
 @custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
@@ -9,7 +25,10 @@
   }
 
   body {
-    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+    /* Shared companion-app typography (Nufolio reference): BitterPro body. */
+    font-family: "BitterPro", Georgia, serif;
+    font-size: 16px;
+    line-height: 1.5;
     background-color: #f8f8f7;
     color: #111111;
     -webkit-font-smoothing: antialiased;
@@ -19,12 +38,17 @@
   code,
   pre,
   .font-mono {
-    font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "DejaVu Sans Mono", monospace;
     font-variant-numeric: tabular-nums;
   }
 
   .font-eink {
-    font-family: "Bitter", Georgia, serif;
+    font-family: "BitterPro", Georgia, serif;
+  }
+
+  .font-eink-bold {
+    font-family: "BitterPro", Georgia, serif;
+    font-weight: 700;
   }
 
   .tabular-nums {

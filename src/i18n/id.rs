@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Lebar dan tinggi di luar rentang. Rentang diizinkan: lebar 240–4,320 px, tinggi 320–7,680 px.",
 
     about_title: "Tentang Nuflow - EPUB Optimizer",
+    about_desc: "Mengoptimalkan gambar EPUB secara batch ke WebP, JPEG, atau PNG, menghapus font tertanam, dan membersihkan CSS untuk e-reader.",
     label_version: "Versi",
     label_website: "Situs web:",
     label_email: "Surel:",
+    label_companion_apps: "Aplikasi pendamping:",
     label_made_with: "Dibuat dengan \u{2764}\u{FE0F} oleh RustedNewfie",
     btn_close: "Tutup",
 

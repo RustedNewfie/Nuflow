@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Platums un augstums ir ārpus diapazona. Atļautais diapazons: platums 240–4,320 px, augstums 320–7,680 px.",
 
     about_title: "Par Nuflow - EPUB Optimizer",
+    about_desc: "Paketveidā optimizē EPUB attēlus uz WebP, JPEG vai PNG, noņem iegultos fontus un tīra CSS e-lasītājiem.",
     label_version: "Versija",
     label_website: "Vietne:",
     label_email: "E-pasts:",
+    label_companion_apps: "Saistītās lietotnes:",
     label_made_with: "Izveidoja ar \u{2764}\u{FE0F} RustedNewfie",
     btn_close: "Aizvērt",
 

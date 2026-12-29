@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Լայնությունն ու բարձրությունը թույլատրելի սահմաններից դուրս են։ Թույլատրելի տիրույթ․ լայնություն 240–4,320 px, բարձրություն 320–7,680 px։",
 
     about_title: "Nuflow - EPUB Optimizer-ի մասին",
+    about_desc: "Խմբաքանակով օպտիմալացնում է EPUB պատկերները WebP, JPEG կամ PNG, հեռացնում է ներդրված տառատեսակները և մաքրում CSS-ը էլեկտրոնային ընթերցիչների համար։",
     label_version: "Տարբերակ",
     label_website: "Կայք․",
     label_email: "Էլ. փոստ․",
+    label_companion_apps: "Հարակից հավելվածներ․",
     label_made_with: "Ստեղծվել է \u{2764}\u{FE0F}-ով RustedNewfie-ի կողմից",
     btn_close: "Փակել",
 

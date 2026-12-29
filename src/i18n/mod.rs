@@ -628,9 +628,11 @@ pub struct Translations {
     pub err_both_range: &'static str,
 
     pub about_title: &'static str,
+    pub about_desc: &'static str,
     pub label_version: &'static str,
     pub label_website: &'static str,
     pub label_email: &'static str,
+    pub label_companion_apps: &'static str,
     pub label_made_with: &'static str,
     pub btn_close: &'static str,
 

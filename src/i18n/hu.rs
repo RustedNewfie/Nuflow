@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "A szélesség és magasság kívül esik a tartományon. Engedélyezett tartomány: szélesség 240–4,320 px, magasság 320–7,680 px.",
 
     about_title: "A Nuflow - EPUB Optimizer névjegye",
+    about_desc: "Kötegelve optimalizálja az EPUB-képeket WebP, JPEG vagy PNG formátumra, eltávolítja a beágyazott betűkészleteket és tisztítja a CSS-t e-olvasókhoz.",
     label_version: "Verzió",
     label_website: "Webhely:",
     label_email: "E-mail:",
+    label_companion_apps: "Társalkalmazások:",
     label_made_with: "Készítette \u{2764}\u{FE0F}-tel: RustedNewfie",
     btn_close: "Bezárás",
 

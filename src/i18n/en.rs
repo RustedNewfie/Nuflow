@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Width and height are outside allowed bounds. Allowed range: width 240–4,320 px, height 320–7,680 px.",
 
     about_title: "About Nuflow - EPUB Optimizer",
+    about_desc: "Batch-optimizes EPUB images to WebP, JPEG or PNG, strips embedded fonts and cleans CSS for e-readers.",
     label_version: "Version",
     label_website: "Website:",
     label_email: "E-mail:",
+    label_companion_apps: "Companion apps:",
     label_made_with: "Made with \u{2764}\u{FE0F} by RustedNewfie",
     btn_close: "Close",
 

@@ -14,7 +14,7 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
         assert!(!lang.native_name().is_empty());
         assert_eq!(Language::from_locale(lang.code()), Some(lang));
         let t = lang.tr();
-        let all_fields: [(&str, &str); 93] = [
+        let all_fields: [(&str, &str); 95] = [
             ("menu_about", t.menu_about),
             ("menu_settings", t.menu_settings),
             ("menu_hide", t.menu_hide),
@@ -76,9 +76,11 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
             ("err_height_range", t.err_height_range),
             ("err_both_range", t.err_both_range),
             ("about_title", t.about_title),
+            ("about_desc", t.about_desc),
             ("label_version", t.label_version),
             ("label_website", t.label_website),
             ("label_email", t.label_email),
+            ("label_companion_apps", t.label_companion_apps),
             ("label_made_with", t.label_made_with),
             ("btn_close", t.btn_close),
             ("settings_title", t.settings_title),

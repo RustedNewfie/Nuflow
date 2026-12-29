@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Το πλάτος και το ύψος είναι εκτός επιτρεπόμενων ορίων. Επιτρεπόμενο εύρος: πλάτος 240–4,320 px, ύψος 320–7,680 px.",
 
     about_title: "Σχετικά με το Nuflow - EPUB Optimizer",
+    about_desc: "Βελτιστοποιεί μαζικά τις εικόνες EPUB σε WebP, JPEG ή PNG, αφαιρεί τις ενσωματωμένες γραμματοσειρές και καθαρίζει το CSS για ηλεκτρονικούς αναγνώστες.",
     label_version: "Έκδοση",
     label_website: "Ιστότοπος:",
     label_email: "E-mail:",
+    label_companion_apps: "Συνοδευτικές εφαρμογές:",
     label_made_with: "Φτιαγμένο με \u{2764}\u{FE0F} από RustedNewfie",
     btn_close: "Κλείσιμο",
 

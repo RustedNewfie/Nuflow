@@ -487,15 +487,22 @@ impl App {
             .families
             .entry(egui::FontFamily::Monospace)
             .or_default();
-        mono.push("unicode".into());
+        // Match Nufolio: DejaVu Sans leads the monospace family (not egui's
+        // bundled Hack), so mono text renders identically across the apps.
+        mono.insert(0, "unicode".into());
 
         cc.egui_ctx.set_fonts(fonts);
         // NF-11: keyboard zoom (Ctrl +/-/0) explicitly enabled.
         cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = true);
         cc.egui_ctx.all_styles_mut(|style| {
+            // Shared companion-app typography (Nufolio is the reference): the
+            // same BitterPro/DejaVu font files, with egui's default text-style
+            // sizes in the regular Proportional family — headings are regular
+            // BitterPro at 18pt, not bold. Kept explicit so an egui default
+            // change cannot silently drift Nuflow away from Nufolio/Nuframe.
             style.text_styles.insert(
                 egui::TextStyle::Heading,
-                egui::FontId::new(16.0, egui::FontFamily::Name("BitterBold".into())),
+                egui::FontId::new(18.0, egui::FontFamily::Proportional),
             );
             style.text_styles.insert(
                 egui::TextStyle::Body,
@@ -503,15 +510,15 @@ impl App {
             );
             style.text_styles.insert(
                 egui::TextStyle::Button,
-                egui::FontId::new(12.0, egui::FontFamily::Proportional),
+                egui::FontId::new(13.0, egui::FontFamily::Proportional),
             );
             style.text_styles.insert(
                 egui::TextStyle::Small,
-                egui::FontId::new(11.0, egui::FontFamily::Proportional),
+                egui::FontId::new(9.0, egui::FontFamily::Proportional),
             );
             style.text_styles.insert(
                 egui::TextStyle::Monospace,
-                egui::FontId::new(12.0, egui::FontFamily::Monospace),
+                egui::FontId::new(13.0, egui::FontFamily::Monospace),
             );
             // NF-11: minimum interactive target height 24px (WCAG 2.5.8).
             style.spacing.interact_size.y = style.spacing.interact_size.y.max(24.0);
@@ -927,14 +934,7 @@ impl eframe::App for App {
                     render_app_icon(ui, self.app_icon_texture.as_ref(), 24.0, true);
                     let app_title =
                         format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
-                    ui.add(
-                        egui::Label::new(
-                            egui::RichText::new(app_title)
-                                .family(egui::FontFamily::Name("BitterBold".into()))
-                                .size(16.0),
-                        )
-                        .truncate(),
-                    );
+                    ui.add(egui::Label::new(egui::RichText::new(app_title).heading()).truncate());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         // NF-11: visible zoom controls (keyboard zoom also enabled).
                         let zoom_pct = (ctx.zoom_factor() * 100.0).round() as u32;

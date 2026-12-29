@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Chiều rộng và chiều cao nằm ngoài giới hạn. Phạm vi cho phép: rộng 240–4,320 px, cao 320–7,680 px.",
 
     about_title: "Giới thiệu Nuflow - EPUB Optimizer",
+    about_desc: "Tối ưu hàng loạt hình ảnh EPUB sang WebP, JPEG hoặc PNG, loại bỏ phông chữ nhúng và dọn CSS cho máy đọc sách.",
     label_version: "Phiên bản",
     label_website: "Trang web:",
     label_email: "E-mail:",
+    label_companion_apps: "Ứng dụng liên kết:",
     label_made_with: "Làm với \u{2764}\u{FE0F} bởi RustedNewfie",
     btn_close: "Đóng",
 

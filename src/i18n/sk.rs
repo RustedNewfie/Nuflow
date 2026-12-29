@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Šírka a výška mimo povoleného rozsahu. Povolený rozsah: šírka 240–4,320 px, výška 320–7,680 px.",
 
     about_title: "O aplikácii Nuflow - EPUB Optimizer",
+    about_desc: "Dávkovo optimalizuje obrázky EPUB do WebP, JPEG alebo PNG, odstraňuje vložené písma a čistí CSS pre čítačky.",
     label_version: "Verzia",
     label_website: "Web:",
     label_email: "E-mail:",
+    label_companion_apps: "Súvisiace aplikácie:",
     label_made_with: "Vytvorené s \u{2764}\u{FE0F} od RustedNewfie",
     btn_close: "Zavrieť",
 

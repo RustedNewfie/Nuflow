@@ -68,9 +68,11 @@ pub const TR: Translations = Translations {
     err_both_range: "Laius ja kõrgus on lubatud vahemikust väljas. Lubatud vahemik: laius 240–4,320 px, kõrgus 320–7,680 px.",
 
     about_title: "Teave: Nuflow - EPUB Optimizer",
+    about_desc: "Optimeerib EPUB-pilte partiidena WebP, JPEG või PNG vormingusse, eemaldab manustatud fondid ja puhastab CSS-i e-lugerite jaoks.",
     label_version: "Versioon",
     label_website: "Veebileht:",
     label_email: "E-post:",
+    label_companion_apps: "Kaasrakendused:",
     label_made_with: "Loonud \u{2764}\u{FE0F}-ga RustedNewfie",
     btn_close: "Sulge",
 
