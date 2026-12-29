@@ -5,6 +5,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.12.0] - Unreleased
 
 ### Changed
+- **macOS DMG build logging:** `scripts/build-universal.sh` now logs hybrid-style — concise step lines with architectures, ad-hoc signing/verification, output paths, sizes and SHA-256 per DMG, while hdiutil deprecation warnings and verbose tool output are suppressed; `VERBOSE=1 ./scripts/build-universal.sh` shows the full output of every tool (captured output is also replayed on failure). Build behavior and artifacts are unchanged.
 - Bumped version from `0.11.0` to `0.12.0` (`CFBundleVersion` `38`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.12.0 (660×440). Supersedes the unreleased 0.11.0; latest published release remains v0.10.9.
 
 ## [0.11.0] - Unreleased

@@ -1,4 +1,10 @@
 #!/usr/bin/env bash
+# Build the universal / Apple Silicon / Intel macOS DMGs into dist/.
+#
+# Logging is hybrid by default: concise step lines (architectures, signing,
+# output paths, sizes and SHA-256) with tool chatter and hdiutil deprecation
+# warnings suppressed. Set VERBOSE=1 to show the full output of every tool.
+# SKIP_CARGO_TEST=1 skips the cargo test run (used by release CI).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [[ "$(uname -s)" == Darwin ]] || { echo 'Run this on macOS' >&2; exit 1; }
@@ -10,32 +16,114 @@ version="$(grep -m1 '^version = ' Cargo.toml | sed -E 's/.*"([^"]+)".*/\1/')"
 [[ -n "$version" ]] || { echo "Failed to read version from Cargo.toml" >&2; exit 1; }
 bundle_version="${CFBundleVersion:-${GITHUB_RUN_NUMBER:-${version}}}"
 
-# Wrapper to execute hdiutil while stripping macOS deprecation advisory notices from stderr
-hdiutil_clean() {
-  local tmp_err
-  tmp_err="$(mktemp)"
-  if hdiutil "$@" 2>"$tmp_err"; then
-    grep -Ev "is deprecated|hdiutil: WARNING" "$tmp_err" >&2 || true
-    rm -f "$tmp_err"
-    return 0
+verbose="${VERBOSE:-0}"
+
+log() {
+  printf '==> %s\n' "$*"
+}
+
+detail() {
+  printf '    %s\n' "$*"
+}
+
+# Print a captured stderr file, dropping hdiutil deprecation advisories
+# unless VERBOSE=1 (then show everything, exactly as the tool printed it).
+print_stderr() {
+  if [[ "$verbose" == "1" ]]; then
+    cat "$1" >&2
   else
-    local rc=$?
-    cat "$tmp_err" >&2
-    rm -f "$tmp_err"
-    return "$rc"
+    grep -Ev "is deprecated|hdiutil: WARNING" "$1" >&2 || true
   fi
 }
 
-rustup target add aarch64-apple-darwin x86_64-apple-darwin
+# Run a noisy packaging tool with its output captured. On success the output
+# is shown only with VERBOSE=1; on failure the captured output is replayed
+# (hdiutil deprecation advisories still filtered) so the error is never
+# hidden. The tool's exit code is preserved.
+run_quiet() {
+  local tmp_out tmp_err rc
+  tmp_out="$(mktemp)"
+  tmp_err="$(mktemp)"
+  if "$@" >"$tmp_out" 2>"$tmp_err"; then
+    rc=0
+  else
+    rc=$?
+  fi
+  if [[ "$verbose" == "1" || "$rc" -ne 0 ]]; then
+    cat "$tmp_out"
+    print_stderr "$tmp_err"
+  fi
+  rm -f "$tmp_out" "$tmp_err"
+  return "$rc"
+}
+
+# Run a cleanup command silently unless VERBOSE=1.
+run_suppressed() {
+  if [[ "$verbose" == "1" ]]; then
+    "$@"
+  else
+    "$@" >/dev/null 2>&1
+  fi
+}
+
+# Wrapper to execute hdiutil while stripping macOS deprecation advisory
+# notices from stderr (stdout passes through for callers that parse it).
+hdiutil_clean() {
+  local tmp_err rc
+  tmp_err="$(mktemp)"
+  if hdiutil "$@" 2>"$tmp_err"; then
+    rc=0
+  else
+    rc=$?
+  fi
+  print_stderr "$tmp_err"
+  rm -f "$tmp_err"
+  return "$rc"
+}
+
+file_size_bytes() {
+  stat -f%z "$1"
+}
+
+report_artifact() {
+  local path="$1" bytes
+  bytes="$(file_size_bytes "$path")"
+  detail "Path: $path"
+  detail "Size: $bytes bytes ($(awk -v b="$bytes" 'BEGIN { printf "%.2f", b / 1048576 }') MiB)"
+  if command -v shasum >/dev/null 2>&1; then
+    detail "SHA-256: $(shasum -a 256 "$path" | awk '{print $1}')"
+  fi
+}
+
+log "Nuflow $version (bundle $bundle_version) — macOS DMG build"
+if [[ "$verbose" != "1" ]]; then
+  detail "Concise logging; set VERBOSE=1 for full tool output"
+fi
+
+log "Ensuring Rust targets: aarch64-apple-darwin, x86_64-apple-darwin"
+run_quiet rustup target add aarch64-apple-darwin x86_64-apple-darwin
 if [[ "${SKIP_CARGO_TEST:-0}" != "1" ]]; then
-  cargo test --locked
+  log "Running cargo test --locked"
+  if [[ "$verbose" == "1" ]]; then
+    cargo test --locked
+  else
+    cargo test --locked --quiet
+  fi
+else
+  log "Skipping cargo test (SKIP_CARGO_TEST=1)"
 fi
 
 arm_bin="target/aarch64-apple-darwin/release/nuflow-epub-optimizer"
 intel_bin="target/x86_64-apple-darwin/release/nuflow-epub-optimizer"
 
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
-  cargo build --release --locked --target "$arch"
+  log "Building $arch (release, locked)"
+  if [[ "$verbose" == "1" ]]; then
+    cargo build --release --locked --target "$arch"
+  else
+    cargo build --release --locked --quiet --target "$arch"
+  fi
+  detail "Binary: $PWD/target/$arch/release/nuflow-epub-optimizer ($(file_size_bytes "target/$arch/release/nuflow-epub-optimizer") bytes)"
 done
 
 dist_dir="$PWD/dist"
@@ -48,13 +136,13 @@ detach_mounted() {
   [[ -n "$target" ]] || return 0
   # Prefer modern diskutil eject and unmount
   if command -v diskutil >/dev/null 2>&1; then
-    diskutil eject "$target" >/dev/null 2>&1 || {
-      diskutil unmountDisk force "$target" >/dev/null 2>&1 || true
-      diskutil eject "$target" >/dev/null 2>&1 || true
+    run_suppressed diskutil eject "$target" || {
+      run_suppressed diskutil unmountDisk force "$target" || true
+      run_suppressed diskutil eject "$target" || true
     }
   fi
   if [[ -d "/Volumes/Nuflow" ]] || [[ -d "$target" ]]; then
-    hdiutil_clean detach "$target" >/dev/null 2>&1 || hdiutil_clean detach -force "$target" >/dev/null 2>&1 || true
+    run_suppressed hdiutil_clean detach "$target" || run_suppressed hdiutil_clean detach -force "$target" || true
   fi
 }
 
@@ -69,17 +157,18 @@ trap cleanup EXIT
 
 icns_path="$stage_root/icon.icns"
 if [[ -f "assets/icon.png" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
+  log "Generating app icon (icon.icns from assets/icon.png)"
   iconset_dir="$stage_root/icon.iconset"
   mkdir -p "$iconset_dir"
   for sz in 16 32 128 256 512; do
-    sips -z "$sz" "$sz" "assets/icon.png" --out "$iconset_dir/icon_${sz}x${sz}.png" >/dev/null
+    run_quiet sips -z "$sz" "$sz" "assets/icon.png" --out "$iconset_dir/icon_${sz}x${sz}.png"
     dbl=$((sz * 2))
     if [[ "$dbl" -le 512 ]]; then
-      sips -z "$dbl" "$dbl" "assets/icon.png" --out "$iconset_dir/icon_${sz}x${sz}@2x.png" >/dev/null
+      run_quiet sips -z "$dbl" "$dbl" "assets/icon.png" --out "$iconset_dir/icon_${sz}x${sz}@2x.png"
     fi
   done
   cp "assets/icon.png" "$iconset_dir/icon_512x512@2x.png"
-  iconutil -c icns "$iconset_dir" -o "$icns_path"
+  run_quiet iconutil -c icns "$iconset_dir" -o "$icns_path"
 fi
 
 package_dmg() {
@@ -89,6 +178,10 @@ package_dmg() {
   local out_bin="$app/Contents/MacOS/nuflow-epub-optimizer"
   local rw_dmg="$stage_root/$variant-rw.dmg"
   local dmg="$dist_dir/Nuflow-$version-$variant.dmg"
+
+  log "Packaging $variant DMG"
+  detail "App: $app"
+  detail "Output: $dmg"
 
   if [[ -d "/Volumes/Nuflow" ]]; then
     detach_mounted "/Volumes/Nuflow" || true
@@ -104,7 +197,7 @@ package_dmg() {
 
   case "$variant" in
     universal)
-      lipo -create "$arm_bin" "$intel_bin" -output "$out_bin"
+      run_quiet lipo -create "$arm_bin" "$intel_bin" -output "$out_bin"
       ;;
     apple-silicon)
       cp "$arm_bin" "$out_bin"
@@ -146,9 +239,12 @@ package_dmg() {
 PLIST
 
   chmod +x "$out_bin"
-  lipo -archs "$out_bin"
-  codesign --force --deep --sign - "$app"
-  codesign --verify --deep --strict "$app"
+  detail "Architectures: $(lipo -archs "$out_bin")"
+  detail "Binary: $out_bin ($(file_size_bytes "$out_bin") bytes)"
+  detail "Signing: ad-hoc (codesign --force --deep --sign -)"
+  run_quiet codesign --force --deep --sign - "$app"
+  detail "Verifying signature: codesign --verify --deep --strict"
+  run_quiet codesign --verify --deep --strict "$app"
 
   ln -s /Applications "$stage_dir/Applications"
   if [[ -f "assets/dmg_background.png" ]]; then
@@ -160,9 +256,14 @@ PLIST
   fi
 
   rm -f "$rw_dmg" "$dmg"
-  hdiutil_clean create -volname "Nuflow" -srcfolder "$stage_dir" -ov -format UDRW -fs HFS+ "$rw_dmg" >/dev/null
+  detail "Creating read-write DMG: $rw_dmg"
+  run_quiet hdiutil create -volname "Nuflow" -srcfolder "$stage_dir" -ov -format UDRW -fs HFS+ "$rw_dmg"
   local attach_info="" vol_path="" vol_name=""
+  detail "Attaching read-write DMG for Finder layout"
   attach_info="$(hdiutil_clean attach -readwrite -noverify -noautoopen "$rw_dmg" | grep -E '/Volumes/' | tail -n 1 || true)"
+  if [[ "$verbose" == "1" && -n "$attach_info" ]]; then
+    detail "Attach: $attach_info"
+  fi
   if [[ -n "$attach_info" ]]; then
     attached_dev="$(echo "$attach_info" | awk '{print $1}')"
     vol_path="$(echo "$attach_info" | sed -E 's/^.*(\/Volumes\/.*)$/\1/')"
@@ -175,14 +276,16 @@ PLIST
     attached_dev="${attached_dev:-$vol_path}"
     vol_name="$(basename "$vol_path")"
 
+    detail "Mounted volume: $vol_path"
     if command -v SetFile >/dev/null 2>&1 && [[ -f "$vol_path/.VolumeIcon.icns" ]]; then
-      SetFile -a C "$vol_path" || true
+      run_quiet SetFile -a C "$vol_path" || true
     elif xcrun --find SetFile >/dev/null 2>&1 && [[ -f "$vol_path/.VolumeIcon.icns" ]]; then
-      xcrun SetFile -a C "$vol_path" || true
+      run_quiet xcrun SetFile -a C "$vol_path" || true
     fi
 
     if [[ -f "$vol_path/.background/eink-bg.png" ]] && command -v osascript >/dev/null 2>&1; then
-      osascript <<OSA || echo "Note: Finder layout skipped ($variant); E-Ink background bundled in .background/eink-bg.png"
+      detail "Applying Finder layout (E-Ink background, drag-and-drop positions)"
+      run_quiet osascript <<OSA || echo "Note: Finder layout skipped ($variant); E-Ink background bundled in .background/eink-bg.png"
 tell application "Finder"
   tell disk "$vol_name"
     open
@@ -212,11 +315,15 @@ OSA
     attached_dev=""
   fi
 
-  hdiutil_clean convert "$rw_dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg" >/dev/null
+  detail "Converting to compressed DMG (UDZO, zlib-level=9)"
+  run_quiet hdiutil convert "$rw_dmg" -format UDZO -imagekey zlib-level=9 -o "$dmg"
   rm -f "$rw_dmg"
-  echo "Created $variant DMG: $dmg"
+  log "Created $variant DMG"
+  report_artifact "$dmg"
 }
 
 package_dmg universal
 package_dmg apple-silicon
 package_dmg intel
+
+log "Done: 3 DMGs in $dist_dir"
