@@ -56,6 +56,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.12.0`), a native **macOS, Windows 11
    chmod +x scripts/build-universal.sh scripts/check-version-sync.sh
    ./scripts/build-universal.sh
    ```
+   The build log is concise by default (architectures, signing, output paths, sizes and SHA-256 per DMG, with hdiutil deprecation warnings and verbose tool output suppressed); prefix with `VERBOSE=1` for the full output of every tool.
 
 ### Windows 11 / 10 (x64) — Option A: Standard Setup `.exe` Installer
 1. Download `Nuflow-0.12.0-windows-x64-setup.exe` from GitHub Releases (along with `Nuflow-0.12.0-windows-x64-setup.exe.sha256` or `SHA256SUMS.txt`).

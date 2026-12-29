@@ -86,7 +86,7 @@ chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.12.0`).
+The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.12.0`). Build logging is concise by default (architectures, signing, output paths, sizes and SHA-256 per DMG; hdiutil deprecation warnings and verbose tool output suppressed) — run `VERBOSE=1 ./scripts/build-universal.sh` for the full output of every tool.
 
 ### Windows 11 / 10 (x64)
 - **Windows 11 or 10 (x64)** with **Visual Studio Build Tools** ("Desktop development with C++", provides `rc.exe` for `build.rs`)
