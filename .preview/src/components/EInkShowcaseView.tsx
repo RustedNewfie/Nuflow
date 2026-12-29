@@ -1120,7 +1120,7 @@ export function EInkShowcaseView({
               role="dialog"
               aria-modal="true"
               aria-labelledby="eink-settings-title"
-              className={`w-full max-w-md max-h-[90vh] overflow-y-auto border-2 p-5 space-y-4 animate-modal-in focus:outline-none ${
+              className={`w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto border-2 p-5 space-y-4 animate-modal-in focus:outline-none ${
                 isLight
                   ? 'bg-[#FFFFFF] text-[#000000] border-[#000000]'
                   : 'bg-[#000000] text-[#FFFFFF] border-[#FFFFFF]'

@@ -151,7 +151,11 @@ impl App {
 
         let viewport = ctx.content_rect();
         let win_width = (viewport.width() - 32.0).clamp(300.0, 480.0);
-        let scroll_max_h = (viewport.height() - 210.0).clamp(160.0, 460.0);
+        // Tall enough for every section (incl. Polish two-line descriptions)
+        // at the default 800pt window height, so nothing scrolls; the
+        // ScrollArea only engages on short viewports. Footer + title bar
+        // need ~150pt outside the scroll area.
+        let scroll_max_h = (viewport.height() - 150.0).clamp(160.0, 640.0);
 
         if !self.show_about {
             egui::Area::new(egui::Id::unique("settings_modal_scrim"))
@@ -174,6 +178,8 @@ impl App {
             .collapsible(false)
             .resizable(true)
             .default_width(win_width)
+            .default_height((viewport.height() - 32.0).clamp(300.0, 640.0))
+            .min_height((viewport.height() - 32.0).clamp(300.0, 640.0))
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
