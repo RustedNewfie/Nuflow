@@ -2,8 +2,10 @@
 # Build the universal / Apple Silicon / Intel macOS DMGs into dist/.
 #
 # Logging is hybrid by default: concise step lines (architectures, signing,
-# output paths, sizes and SHA-256) with tool chatter and hdiutil deprecation
-# warnings suppressed. Set VERBOSE=1 to show the full output of every tool.
+# output paths, sizes and SHA-256) plus cargo's per-crate "Compiling" lines
+# streamed live under each architecture heading, with other tool chatter and
+# hdiutil deprecation warnings suppressed. Set VERBOSE=1 to show the full
+# output of every tool exactly as emitted.
 # SKIP_CARGO_TEST=1 skips the cargo test run (used by release CI).
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -55,6 +57,33 @@ run_quiet() {
   fi
   rm -f "$tmp_out" "$tmp_err"
   return "$rc"
+}
+
+# Run a cargo build: stream its per-crate "Compiling" lines live (the
+# caller logs the architecture heading first, so each arch's crates are
+# grouped under it) and suppress the rest on success. The full output
+# is captured; on failure it is replayed (deprecation lines stripped,
+# already-shown "Compiling" lines omitted) and the build fails.
+# VERBOSE=1 shows cargo output exactly as emitted.
+run_cargo_build() {
+  if [[ "$verbose" == "1" ]]; then
+    "$@"
+    return
+  fi
+  local log_file status=0
+  log_file="$(mktemp "${TMPDIR:-/tmp}/nuflow-build.XXXXXX")"
+  ( set +o pipefail
+    "$@" 2>&1 | awk -v log_file="$log_file" '
+      { print >> log_file; fflush(log_file) }
+      /^[[:space:]]*Compiling / { print; fflush() }
+    '
+    exit "${PIPESTATUS[0]}"
+  ) || status=$?
+  if [[ "$status" -ne 0 ]]; then
+    grep -Ev "is deprecated|hdiutil: WARNING" "$log_file" | grep -Ev '^[[:space:]]*Compiling ' >&2 || true
+  fi
+  rm -f "$log_file"
+  return "$status"
 }
 
 # Run a cleanup command silently unless VERBOSE=1.
@@ -118,11 +147,7 @@ intel_bin="target/x86_64-apple-darwin/release/nuflow-epub-optimizer"
 
 for arch in aarch64-apple-darwin x86_64-apple-darwin; do
   log "Building $arch (release, locked)"
-  if [[ "$verbose" == "1" ]]; then
-    cargo build --release --locked --target "$arch"
-  else
-    cargo build --release --locked --quiet --target "$arch"
-  fi
+  run_cargo_build cargo build --release --locked --target "$arch"
   detail "Binary: $PWD/target/$arch/release/nuflow-epub-optimizer ($(file_size_bytes "target/$arch/release/nuflow-epub-optimizer") bytes)"
 done
 
