@@ -244,11 +244,9 @@ impl App {
                                     {
                                         self.width = self.default_width.to_string();
                                         self.height = self.default_height.to_string();
-                                        self.main_user_defined = types::match_reader_preset(
-                                            &self.width,
-                                            &self.height,
-                                        )
-                                        .is_none();
+                                        self.main_user_defined =
+                                            types::match_reader_preset(&self.width, &self.height)
+                                                .is_none();
                                     }
                                 },
                             );
@@ -272,11 +270,21 @@ impl App {
                         eink_hairline_divider(ui, false);
                         ui.add_space(10.0);
 
-                        eink_checkbox(ui, &mut self.duplicates, tr.chk_duplicates, tr.tooltip_duplicates);
+                        eink_checkbox(
+                            ui,
+                            &mut self.duplicates,
+                            tr.chk_duplicates,
+                            tr.tooltip_duplicates,
+                        );
                         ui.add_space(5.0);
                         eink_checkbox(ui, &mut self.unused, tr.chk_unused, tr.tooltip_unused);
                         ui.add_space(5.0);
-                        eink_checkbox(ui, &mut self.grayscale, tr.chk_grayscale, tr.tooltip_grayscale);
+                        eink_checkbox(
+                            ui,
+                            &mut self.grayscale,
+                            tr.chk_grayscale,
+                            tr.tooltip_grayscale,
+                        );
                         ui.add_space(5.0);
                         eink_checkbox(
                             ui,
@@ -358,7 +366,7 @@ impl App {
                                         }
                                         let tip = format!("{label}\n{}", tr.tooltip_clean_text);
                                         if let Some(flag) = self.categories.get_mut(i) {
-                                            eink_checkbox(ui, flag, *label, &tip);
+                                            eink_checkbox(ui, flag, label, &tip);
                                         } else {
                                             ui.label(egui::RichText::new(*label).size(12.0));
                                         }

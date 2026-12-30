@@ -469,7 +469,15 @@ pub(super) fn show_action_primary_button(
         } else {
             egui::Color32::from_gray(236)
         };
-        (fill, dis, if ui.visuals().dark_mode { egui::Color32::from_gray(85) } else { egui::Color32::from_gray(196) })
+        (
+            fill,
+            dis,
+            if ui.visuals().dark_mode {
+                egui::Color32::from_gray(85)
+            } else {
+                egui::Color32::from_gray(196)
+            },
+        )
     };
     let text = egui::RichText::new(label)
         .color(fg)
@@ -638,7 +646,8 @@ pub(super) fn show_console_button(
         } else {
             1.0_f32
         };
-        ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, fill);
+        ui.painter()
+            .rect_filled(rect, egui::CornerRadius::ZERO, fill);
         ui.painter().rect_stroke(
             rect,
             egui::CornerRadius::ZERO,
@@ -848,11 +857,7 @@ pub(super) fn eink_checkbox(
             } else {
                 egui::Color32::from_gray(102)
             };
-            let fill = if hovered {
-                eink_hover_bg(ui)
-            } else {
-                bg
-            };
+            let fill = if hovered { eink_hover_bg(ui) } else { bg };
             ui.painter().rect_filled(box_rect, radius, fill);
             ui.painter().rect_stroke(
                 box_rect,
@@ -872,9 +877,7 @@ pub(super) fn eink_checkbox(
         let text_pos = egui::pos2(rect.left() + box_size + gap, rect.top());
         ui.painter().galley(text_pos, galley, fg);
     }
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *checked, label)
-    });
+    resp.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *checked, label));
     let resp = if enabled {
         resp.on_hover_cursor(egui::CursorIcon::PointingHand)
     } else {
@@ -993,7 +996,8 @@ pub(super) fn eink_quality_slider(
         } else {
             1.1_f32
         };
-        ui.painter().circle_filled(thumb_center, thumb_r, thumb_fill);
+        ui.painter()
+            .circle_filled(thumb_center, thumb_r, thumb_fill);
         ui.painter().circle_stroke(
             thumb_center,
             thumb_r,

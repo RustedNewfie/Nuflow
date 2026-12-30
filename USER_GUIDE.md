@@ -32,7 +32,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.12.0`), a native **macOS, Windows 11
 
 ## 2. Installation & Launching (macOS, Windows & Linux)
 
-> **Note:** v0.12.0 is not released yet — the latest published release is **v0.10.9**, so downloaded asset filenames currently carry `0.10.9` instead of the `0.12.0` names shown below. The "Open With" association described in §4 likewise arrives with v0.12.0.
+> **Note:** v0.12.0 is not released yet — the latest published release is **v0.11.0**, so downloaded asset filenames currently carry `0.11.0` instead of the `0.12.0` names shown below. The "Open With" association described in §4 likewise arrives with v0.12.0.
 
 ### macOS — Option A: Pre-Built `.dmg` Installer
 1. Download the `.dmg` matching your Mac (`Nuflow-0.12.0-universal.dmg`, `Nuflow-0.12.0-apple-silicon.dmg`, or `Nuflow-0.12.0-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
