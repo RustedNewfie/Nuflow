@@ -2,7 +2,7 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
-## [0.12.0] - Unreleased
+## [0.12.0] - 2026-12-30
 
 ### Fixed
 - **CI repair after `5b3ac14` (2026-12-30):** regenerated `Cargo.lock`/`package-lock.json` (stale graphs restored again, zbus 5.19.2/zvariant 5.15.2), applied `cargo fmt`, corrected latest-published-release docs to v0.11.0.
