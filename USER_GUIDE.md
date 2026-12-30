@@ -251,7 +251,7 @@ Clicking either theme applies an **immediate live preview** to the application. 
 ### Default Image Dimensions
 - Enter custom default **Max width** (`240–4,320 px`) and **Max height** (`320–7,680 px`), or pick from 22 concise E-Ink reader presets (with redundant `"CrossPoint ESP32 · "` prefixes removed).
 - Click **Save as default** to persist the dimensions for future app launches and immediately update the main window inputs.
-- Click **Reset defaults** to restore `800 × 1280 px`, the Light theme, and the default format suffix while keeping your currently active language selection (automatic OS detection remains active if no language override was saved).
+- Click **Reset defaults** to restore `800 × 1280 px`, the Light theme, and the default format suffix and restore automatic OS language detection (a language explicitly picked in Settings is saved as an override; Reset clears it).
 
 ### Language Support (44 Languages)
 - On first launch, Nuflow checks your OS language (`AppleLanguages` / `AppleLocale` on macOS, `GetUserPreferredUILanguages` / `GetUserDefaultLocaleName` on Windows, or `LC_ALL` / `LC_MESSAGES` / `LANG` on POSIX), falling back to **English** if unsupported.

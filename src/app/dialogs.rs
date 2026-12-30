@@ -335,6 +335,7 @@ impl App {
                                             .inner;
                                         if clicked && self.settings_lang != candidate {
                                             self.settings_lang = candidate;
+                                            self.settings_lang_explicit = true;
                                             self.lang = candidate;
                                             refresh_menu = true;
                                             self.settings_status = None;
@@ -447,9 +448,12 @@ impl App {
                         self.confirm_reset_defaults = false;
                         let prev_lang = self.lang;
                         let prev_theme = self.theme;
+                        // Persist the language only when explicitly picked;
+                        // otherwise keep OS auto-detection (None) so a wrong
+                        // detection can never stick via Save.
                         self.apply_and_save_settings(
                             None,
-                            Some(self.settings_lang),
+                            self.settings_lang_explicit.then_some(self.settings_lang),
                             Some(self.settings_theme),
                         );
                         if self.theme != prev_theme {
@@ -487,11 +491,10 @@ impl App {
                             let prev_user_defined = self.settings_user_defined;
                             let prev_append_suffix =
                                 std::mem::replace(&mut self.settings_append_format_suffix, true);
-                            self.apply_and_save_settings(
-                                None,
-                                Some(self.lang),
-                                Some(types::AppTheme::Light),
-                            );
+                            // Reset restores OS auto-detection (None), as the
+                            // tooltip promises — it must not re-save the
+                            // currently active language as an explicit pick.
+                            self.apply_and_save_settings(None, None, Some(types::AppTheme::Light));
                             if matches!(&self.settings_status, Some((true, _))) {
                                 if self.theme != prev_theme {
                                     ctx.set_visuals(eink_visuals(self.theme));
@@ -528,6 +531,7 @@ impl App {
             }
             if self.settings_lang != self.lang {
                 self.settings_lang = self.lang;
+                self.settings_lang_explicit = self.lang_explicit;
                 self.refresh_native_menu(ctx);
             }
         }

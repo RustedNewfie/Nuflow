@@ -1715,7 +1715,12 @@ fn r06_r16_r17_deferred_drops_canonical_dedup_and_log_truncation_notice() {
 }
 
 #[test]
-fn app_reset_defaults_preserves_active_language() {
+fn app_reset_defaults_restores_auto_language() {
+    // Reset must restore OS auto-detection (lang_override: None), not re-save
+    // the active language as an explicit pick — otherwise a wrongly detected
+    // language (French on Polish macOS) could never be escaped via Reset.
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
     let mut app = App::with_prefs(
         types::AppPrefs {
             default_width: 1200,
@@ -1726,14 +1731,17 @@ fn app_reset_defaults_preserves_active_language() {
         },
         i18n::Language::Fr,
     );
-    assert_eq!(app.lang, i18n::Language::Fr);
-    assert_eq!(app.settings_lang, i18n::Language::Fr);
+    assert!(app.lang_explicit);
 
-    app.apply_and_save_settings(None, Some(app.lang), Some(types::AppTheme::Light));
-    assert_eq!(app.lang, i18n::Language::Fr);
-    assert_eq!(app.settings_lang, i18n::Language::Fr);
+    app.settings_width = types::DEFAULT_MAX_WIDTH.to_string();
+    app.settings_height = types::DEFAULT_MAX_HEIGHT.to_string();
+    app.apply_and_save_settings(Some(&cfg_path), None, Some(types::AppTheme::Light));
+    assert!(!app.lang_explicit);
+    assert!(!app.settings_lang_explicit);
     assert_eq!(app.theme, types::AppTheme::Light);
-    assert_eq!(app.settings_theme, types::AppTheme::Light);
+    let body = std::fs::read_to_string(&cfg_path).unwrap();
+    assert!(!body.contains("language="), "{body}");
+    assert_eq!(types::load_saved_prefs_from(&cfg_path).language, None);
 }
 
 #[test]

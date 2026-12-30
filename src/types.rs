@@ -988,6 +988,7 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
     let mut w_str = None;
     let mut h_str = None;
     let mut lang = None;
+    let mut language_explicit = false;
     let mut theme = None;
     let mut append_format_suffix = true;
     let mut issues: Vec<&'static str> = Vec::new();
@@ -1010,6 +1011,12 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
                 if lang.is_none() {
                     issues.push("invalid language");
                 }
+            }
+            "language_explicit" => {
+                language_explicit = matches!(
+                    val.to_ascii_lowercase().as_str(),
+                    "true" | "1" | "yes" | "on"
+                );
             }
             "theme" => {
                 theme = AppTheme::from_key(val);
@@ -1055,11 +1062,16 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
             issues.join(", ")
         ))
     };
+    // Legacy settings (pre-0.13) persisted the auto-detected language on every
+    // Save, so a wrong detection (e.g. French on Polish macOS before the
+    // AppleLanguages fix) stuck forever. Only an explicitly picked language
+    // (`language_explicit=true`, written by current versions) overrides OS
+    // auto-detection; a bare legacy `language=` is treated as auto.
     (
         AppPrefs {
             default_width,
             default_height,
-            language: lang,
+            language: if language_explicit { lang } else { None },
             theme,
             append_format_suffix,
         },
@@ -1091,7 +1103,12 @@ pub fn save_prefs_to(
         "default_width={w}\ndefault_height={h}\nappend_format_suffix={append_format_suffix}\n"
     );
     if let Some(lang) = language {
-        body.push_str(&format!("language={}\n", lang.code()));
+        // `language` here means an explicit user pick; auto-detected language
+        // is passed as `None` and never persisted.
+        body.push_str(&format!(
+            "language={}\nlanguage_explicit=true\n",
+            lang.code()
+        ));
     }
     if let Some(th) = theme {
         body.push_str(&format!("theme={}\n", th.as_str()));

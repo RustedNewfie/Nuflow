@@ -197,7 +197,7 @@ fn stats_reporting_settings_defaults_and_partial_prefs_fallback() {
         AppPrefs {
             default_width: 800,
             default_height: 1280,
-            language: Some(Language::De),
+            language: None,
             theme: Some(AppTheme::Dark),
             append_format_suffix: true,
         }
@@ -345,7 +345,7 @@ fn settings_crlf_and_remove_unused_css_default_false() {
     let cfg_path = tmp.path().join("crlf.cfg");
     std::fs::write(
         &cfg_path,
-        "default_width=1024\r\ndefault_height=1448\r\nlanguage=pl\r\ntheme=dark\r\n",
+        "default_width=1024\r\ndefault_height=1448\r\nlanguage=pl\r\nlanguage_explicit=true\r\ntheme=dark\r\n",
     )
     .unwrap();
     assert_eq!(
@@ -575,4 +575,49 @@ fn collision_key_vietnamese_multi_mark_and_canonical_ordering() {
         collision_key("Thượng.epub"),
         collision_key("thu\u{31b}o\u{323}\u{31b}ng.epub")
     );
+}
+
+#[test]
+fn legacy_saved_language_without_explicit_marker_is_auto_detected() {
+    // Pre-0.13 versions persisted the auto-detected language on every Save, so
+    // a wrong detection (French on Polish macOS) stuck forever. A bare legacy
+    // `language=` must not override OS auto-detection.
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
+    std::fs::write(
+        &cfg_path,
+        "default_width=1200\ndefault_height=1800\nlanguage=fr\nappend_format_suffix=false\n",
+    )
+    .unwrap();
+    let prefs = load_saved_prefs_from(&cfg_path);
+    assert_eq!(prefs.language, None);
+    assert_eq!(prefs.default_width, 1200);
+    assert!(!prefs.append_format_suffix);
+
+    // An explicitly picked language is honoured and round-trips.
+    std::fs::write(
+        &cfg_path,
+        "default_width=1200\ndefault_height=1800\nlanguage=fr\nlanguage_explicit=true\n",
+    )
+    .unwrap();
+    assert_eq!(
+        load_saved_prefs_from(&cfg_path).language,
+        Some(Language::Fr)
+    );
+
+    // Saving with no explicit pick writes no language at all (auto-detection).
+    let saved = save_prefs_to(
+        &cfg_path,
+        "1200",
+        "1800",
+        None,
+        None,
+        true,
+        Language::En.tr(),
+    )
+    .unwrap();
+    assert_eq!(saved.language, None);
+    let body = std::fs::read_to_string(&cfg_path).unwrap();
+    assert!(!body.contains("language="), "{body}");
+    assert_eq!(load_saved_prefs_from(&cfg_path).language, None);
 }

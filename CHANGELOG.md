@@ -5,6 +5,9 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.13.0] - Unreleased
 
+### Fixed
+- **Startup language stuck in French:** versions before 0.13 persisted the auto-detected language into `settings.cfg` on every Settings **Save**, so the pre-fix French mis-detection on Polish macOS became a permanent saved override, and **Reset defaults** re-saved the active language instead of restoring auto-detection. Now only an explicitly picked language is persisted (`language=` + `language_explicit=true`); a bare legacy `language=` is treated as auto-detected, so affected installs return to the OS language (Polish/English) on first launch, and Reset restores OS auto-detection as its tooltip promises. Note: a language explicitly picked in an old version is indistinguishable from an auto-persisted one, so it also reverts to auto once — re-pick it in Settings to keep it.
+
 ### Changed
 - Bumped version from `0.12.0` to `0.13.0` (`CFBundleVersion` `39`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.13.0 (660×440) from scratch from the shared companion template. Latest published release is v0.12.0 (2026-12-30).
 
