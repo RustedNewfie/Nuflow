@@ -223,7 +223,7 @@ pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
         (LogKind::Warning, true) => egui::Color32::from_rgb(251, 191, 36),
         (LogKind::Warning, false) => egui::Color32::from_rgb(180, 83, 9),
         (LogKind::Error, true) => egui::Color32::from_rgb(248, 113, 113),
-        (LogKind::Error, false) => egui::Color32::from_rgb(220, 38, 38),
+        (LogKind::Error, false) => egui::Color32::from_rgb(185, 28, 28),
         (LogKind::Info, true) => egui::Color32::WHITE,
         (LogKind::Info, false) => egui::Color32::BLACK,
     }

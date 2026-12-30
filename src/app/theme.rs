@@ -234,50 +234,6 @@ pub(super) fn primary_icon_button(
         .corner_radius(egui::CornerRadius::ZERO)
 }
 
-pub(super) fn format_toggle_button(
-    ui: &mut egui::Ui,
-    current: &mut OutputFormat,
-    target: OutputFormat,
-    label: &str,
-    tooltip: &str,
-) {
-    let is_selected = *current == target;
-    let is_dark = ui.visuals().dark_mode;
-    let fg = if is_selected {
-        if is_dark {
-            egui::Color32::BLACK
-        } else {
-            egui::Color32::WHITE
-        }
-    } else if is_dark {
-        egui::Color32::WHITE
-    } else {
-        egui::Color32::BLACK
-    };
-    let text = egui::RichText::new(label)
-        .family(egui::FontFamily::Monospace)
-        .color(fg)
-        .size(12.0);
-    let mut btn = egui::Button::new(text)
-        .corner_radius(egui::CornerRadius::ZERO)
-        .min_size(egui::vec2(50.0, 24.0));
-    if is_selected {
-        let (bg, stroke_col) = if is_dark {
-            (egui::Color32::WHITE, egui::Color32::WHITE)
-        } else {
-            (egui::Color32::BLACK, egui::Color32::BLACK)
-        };
-        btn = btn.fill(bg).stroke(egui::Stroke::new(1.0_f32, stroke_col));
-    }
-    let resp = ui.add(btn).on_hover_text(tooltip);
-    resp.widget_info(|| {
-        egui::WidgetInfo::selected(egui::Role::RadioButton, ui.is_enabled(), is_selected, label)
-    });
-    if resp.clicked() {
-        *current = target;
-    }
-}
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum PresetChange {
     None,
@@ -362,6 +318,813 @@ pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
         .fill(bg)
         .stroke(egui::Stroke::new(1.0_f32, ink))
         .inner_margin(egui::Margin::same(10))
+}
+
+pub(super) fn eink_option_card_frame(ui: &egui::Ui) -> egui::Frame {
+    let ink = ui.visuals().widgets.noninteractive.fg_stroke.color;
+    let bg = ui.visuals().panel_fill;
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, ink))
+        .inner_margin(egui::Margin::same(14))
+}
+
+pub(super) fn eink_ink_color(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::WHITE
+    } else {
+        egui::Color32::BLACK
+    }
+}
+
+pub(super) fn eink_bg_color(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::BLACK
+    } else {
+        egui::Color32::WHITE
+    }
+}
+
+fn eink_hover_bg(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::from_gray(34)
+    } else {
+        egui::Color32::from_gray(239)
+    }
+}
+
+pub(super) fn eink_muted_text_color(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::from_gray(196)
+    } else {
+        egui::Color32::from_gray(64)
+    }
+}
+
+pub(super) fn eink_disabled_color(ui: &egui::Ui) -> egui::Color32 {
+    if ui.visuals().dark_mode {
+        egui::Color32::from_gray(105)
+    } else {
+        egui::Color32::from_gray(150)
+    }
+}
+
+fn eink_divider_color(ui: &egui::Ui, lighter: bool) -> egui::Color32 {
+    match (ui.visuals().dark_mode, lighter) {
+        (true, true) => egui::Color32::from_gray(52),
+        (true, false) => egui::Color32::from_gray(66),
+        (false, true) => egui::Color32::from_gray(208),
+        (false, false) => egui::Color32::from_gray(190),
+    }
+}
+
+pub(super) fn eink_hairline_divider(ui: &mut egui::Ui, lighter: bool) {
+    let w = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 1.0), egui::Sense::hover());
+    let y = rect.center().y;
+    let color = eink_divider_color(ui, lighter);
+    ui.painter().line_segment(
+        [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+        egui::Stroke::new(1.0_f32, color),
+    );
+}
+
+pub(super) fn eink_solid_divider(ui: &mut egui::Ui) {
+    let w = ui.available_width().max(1.0);
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(w, 1.0), egui::Sense::hover());
+    let y = rect.center().y;
+    let color = eink_ink_color(ui);
+    ui.painter().line_segment(
+        [egui::pos2(rect.left(), y), egui::pos2(rect.right(), y)],
+        egui::Stroke::new(1.0_f32, color),
+    );
+}
+
+#[derive(Clone, Copy)]
+pub(super) enum MiniIcon {
+    Copy,
+    Check,
+    None,
+}
+
+fn draw_mini_icon(
+    painter: &egui::Painter,
+    center: egui::Pos2,
+    kind: MiniIcon,
+    color: egui::Color32,
+    bg: egui::Color32,
+) {
+    let stroke = egui::Stroke::new(1.3_f32, color);
+    match kind {
+        MiniIcon::Copy => {
+            let back = egui::Rect::from_center_size(
+                egui::pos2(center.x - 1.5, center.y - 1.5),
+                egui::vec2(7.5, 8.5),
+            );
+            let front = egui::Rect::from_center_size(
+                egui::pos2(center.x + 1.5, center.y + 1.5),
+                egui::vec2(7.5, 8.5),
+            );
+            painter.rect_stroke(
+                back,
+                egui::CornerRadius::same(1),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+            painter.rect_filled(front, egui::CornerRadius::same(1), bg);
+            painter.rect_stroke(
+                front,
+                egui::CornerRadius::same(1),
+                stroke,
+                egui::StrokeKind::Middle,
+            );
+        }
+        MiniIcon::Check => {
+            let p1 = egui::pos2(center.x - 4.0, center.y + 0.2);
+            let p2 = egui::pos2(center.x - 1.2, center.y + 3.0);
+            let p3 = egui::pos2(center.x + 4.2, center.y - 3.0);
+            let check_stroke = egui::Stroke::new(1.6_f32, color);
+            painter.line_segment([p1, p2], check_stroke);
+            painter.line_segment([p2, p3], check_stroke);
+        }
+        MiniIcon::None => {}
+    }
+}
+
+pub(super) fn show_action_primary_button(
+    ui: &mut egui::Ui,
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    enabled: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let (fill, fg, border) = if enabled {
+        (ink, bg, ink)
+    } else {
+        let dis = eink_disabled_color(ui);
+        let fill = if ui.visuals().dark_mode {
+            egui::Color32::from_gray(48)
+        } else {
+            egui::Color32::from_gray(236)
+        };
+        (fill, dis, if ui.visuals().dark_mode { egui::Color32::from_gray(85) } else { egui::Color32::from_gray(196) })
+    };
+    let text = egui::RichText::new(label)
+        .color(fg)
+        .family(egui::FontFamily::Name("BitterBold".into()))
+        .size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    let resp = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(12.0, 5.5);
+            ui.add_enabled(
+                enabled,
+                egui::Button::opt_image_and_text(img, Some(text.into()))
+                    .fill(fill)
+                    .stroke(egui::Stroke::new(1.0_f32, border))
+                    .corner_radius(egui::CornerRadius::ZERO)
+                    .min_size(egui::vec2(0.0, 28.0)),
+            )
+        })
+        .inner;
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip)
+}
+
+pub(super) fn show_action_secondary_button(
+    ui: &mut egui::Ui,
+    tex: Option<&egui::TextureHandle>,
+    label: &str,
+    enabled: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let (fg, border) = if enabled {
+        (ink, ink)
+    } else {
+        let dis = eink_disabled_color(ui);
+        let border = if ui.visuals().dark_mode {
+            egui::Color32::from_gray(72)
+        } else {
+            egui::Color32::from_gray(204)
+        };
+        (dis, border)
+    };
+    let text = egui::RichText::new(label).color(fg).size(12.0);
+    let img = icon_widget(tex, 14.0, fg);
+    let resp = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(11.0, 5.5);
+            ui.add_enabled(
+                enabled,
+                egui::Button::opt_image_and_text(img, Some(text.into()))
+                    .fill(bg)
+                    .stroke(egui::Stroke::new(1.0_f32, border))
+                    .corner_radius(egui::CornerRadius::ZERO)
+                    .min_size(egui::vec2(0.0, 28.0)),
+            )
+        })
+        .inner;
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip)
+}
+
+pub(super) fn show_small_button(
+    ui: &mut egui::Ui,
+    label: &str,
+    enabled: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let (fg, border) = if enabled {
+        (ink, ink)
+    } else {
+        let dis = eink_disabled_color(ui);
+        let border = if ui.visuals().dark_mode {
+            egui::Color32::from_gray(72)
+        } else {
+            egui::Color32::from_gray(204)
+        };
+        (dis, border)
+    };
+    let resp = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(9.0, 3.0);
+            ui.add_enabled(
+                enabled,
+                egui::Button::new(egui::RichText::new(label).color(fg).size(11.0))
+                    .fill(bg)
+                    .stroke(egui::Stroke::new(1.0_f32, border))
+                    .corner_radius(egui::CornerRadius::ZERO)
+                    .min_size(egui::vec2(0.0, 24.0)),
+            )
+        })
+        .inner;
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip)
+}
+
+pub(super) fn show_console_button(
+    ui: &mut egui::Ui,
+    tex: Option<&egui::TextureHandle>,
+    mini_icon: MiniIcon,
+    label: &str,
+    enabled: bool,
+    tooltip: &str,
+) -> egui::Response {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let (fg, border) = if enabled {
+        (ink, ink)
+    } else {
+        let dis = eink_disabled_color(ui);
+        let border = if ui.visuals().dark_mode {
+            egui::Color32::from_gray(72)
+        } else {
+            egui::Color32::from_gray(200)
+        };
+        (dis, border)
+    };
+    let font_id = egui::FontId::new(11.0, egui::FontFamily::Proportional);
+    let galley = ui.fonts_mut(|f| {
+        let mut job = egui::text::LayoutJob::default();
+        job.append(
+            label,
+            0.0,
+            egui::TextFormat {
+                font_id: font_id.clone(),
+                color: fg,
+                ..Default::default()
+            },
+        );
+        f.layout_job(job)
+    });
+    let has_icon = tex.is_some() || !matches!(mini_icon, MiniIcon::None);
+    let icon_w = if has_icon { 12.0 } else { 0.0 };
+    let gap = if has_icon { 5.0 } else { 0.0 };
+    let pad_x = 8.0;
+    let height = 22.0;
+    let width = pad_x + icon_w + gap + galley.size().x + pad_x;
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, resp) = ui.allocate_exact_size(egui::vec2(width, height), sense);
+    if ui.is_rect_visible(rect) {
+        let fill = if enabled && (resp.hovered() || resp.is_pointer_button_down_on()) {
+            eink_hover_bg(ui)
+        } else {
+            bg
+        };
+        let stroke_w = if enabled && resp.has_focus() {
+            1.5_f32
+        } else {
+            1.0_f32
+        };
+        ui.painter().rect_filled(rect, egui::CornerRadius::ZERO, fill);
+        ui.painter().rect_stroke(
+            rect,
+            egui::CornerRadius::ZERO,
+            egui::Stroke::new(stroke_w, border),
+            egui::StrokeKind::Middle,
+        );
+        let mut cursor_x = rect.left() + pad_x;
+        if let Some(handle) = tex {
+            let img_rect = egui::Rect::from_center_size(
+                egui::pos2(cursor_x + icon_w * 0.5, rect.center().y),
+                egui::vec2(12.0, 12.0),
+            );
+            ui.painter().image(
+                handle.id(),
+                img_rect,
+                egui::Rect::from_min_max(egui::pos2(0.0, 0.0), egui::pos2(1.0, 1.0)),
+                fg,
+            );
+            cursor_x += icon_w + gap;
+        } else if !matches!(mini_icon, MiniIcon::None) {
+            draw_mini_icon(
+                ui.painter(),
+                egui::pos2(cursor_x + icon_w * 0.5, rect.center().y),
+                mini_icon,
+                fg,
+                fill,
+            );
+            cursor_x += icon_w + gap;
+        }
+        let text_pos = egui::pos2(cursor_x, rect.center().y - galley.size().y * 0.5);
+        ui.painter().galley(text_pos, galley, fg);
+    }
+    resp.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, enabled, label));
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip)
+}
+
+pub(super) fn format_segmented_control(
+    ui: &mut egui::Ui,
+    current: &mut OutputFormat,
+    items: [(OutputFormat, &str, &str); 3],
+    enabled: bool,
+) {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let border_col = if enabled {
+        ink
+    } else {
+        eink_disabled_color(ui)
+    };
+    egui::Frame::NONE
+        .fill(bg)
+        .stroke(egui::Stroke::new(1.0_f32, border_col))
+        .show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing = egui::vec2(0.0, 0.0);
+                for (idx, (target, label, tooltip)) in items.into_iter().enumerate() {
+                    if idx > 0 {
+                        let (sep_rect, _) =
+                            ui.allocate_exact_size(egui::vec2(1.0, 26.0), egui::Sense::hover());
+                        ui.painter().line_segment(
+                            [sep_rect.center_top(), sep_rect.center_bottom()],
+                            egui::Stroke::new(1.0_f32, border_col),
+                        );
+                    }
+                    let is_selected = *current == target;
+                    let (seg_fill, fg) = if !enabled {
+                        if is_selected {
+                            (
+                                if ui.visuals().dark_mode {
+                                    egui::Color32::from_gray(85)
+                                } else {
+                                    egui::Color32::from_gray(170)
+                                },
+                                bg,
+                            )
+                        } else {
+                            (bg, eink_disabled_color(ui))
+                        }
+                    } else if is_selected {
+                        (ink, bg)
+                    } else {
+                        (bg, ink)
+                    };
+                    let text = egui::RichText::new(label)
+                        .family(egui::FontFamily::Monospace)
+                        .strong()
+                        .color(fg)
+                        .size(11.5);
+                    let resp = ui
+                        .scope(|ui| {
+                            ui.spacing_mut().button_padding = egui::vec2(11.0, 4.0);
+                            let mut btn = egui::Button::new(text)
+                                .fill(seg_fill)
+                                .stroke(egui::Stroke::NONE)
+                                .corner_radius(egui::CornerRadius::ZERO)
+                                .min_size(egui::vec2(50.0, 26.0));
+                            if !is_selected && enabled {
+                                btn = btn.fill(bg);
+                            }
+                            ui.add_enabled(enabled, btn)
+                        })
+                        .inner;
+                    resp.widget_info(|| {
+                        egui::WidgetInfo::selected(
+                            egui::Role::RadioButton,
+                            enabled,
+                            is_selected,
+                            label,
+                        )
+                    });
+                    let resp = if enabled {
+                        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+                    } else {
+                        resp
+                    };
+                    let resp = resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip);
+                    if resp.clicked() {
+                        *current = target;
+                    }
+                }
+            });
+        });
+}
+
+pub(super) fn eink_checkbox(
+    ui: &mut egui::Ui,
+    checked: &mut bool,
+    label: &str,
+    tooltip: &str,
+) -> egui::Response {
+    let enabled = ui.is_enabled();
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let box_size = 14.0_f32;
+    let gap = 9.0_f32;
+    let font_id = egui::FontId::new(12.5, egui::FontFamily::Proportional);
+    let fg = if enabled {
+        ink
+    } else {
+        eink_disabled_color(ui)
+    };
+    let avail_w = ui.available_width().max(box_size + gap + 40.0);
+    let text_wrap_w = (avail_w - box_size - gap).max(40.0);
+    let galley = ui.fonts_mut(|f| {
+        let mut job = egui::text::LayoutJob::default();
+        job.wrap.max_width = text_wrap_w;
+        job.append(
+            label,
+            0.0,
+            egui::TextFormat {
+                font_id: font_id.clone(),
+                color: fg,
+                ..Default::default()
+            },
+        );
+        f.layout_job(job)
+    });
+    let total_w = (box_size + gap + galley.size().x).min(avail_w);
+    let total_h = galley.size().y.max(box_size + 2.0);
+    let sense = if enabled {
+        egui::Sense::click()
+    } else {
+        egui::Sense::hover()
+    };
+    let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(total_w, total_h), sense);
+    if enabled && resp.clicked() {
+        *checked = !*checked;
+        resp.mark_changed();
+    }
+    if ui.is_rect_visible(rect) {
+        let box_rect = egui::Rect::from_min_size(
+            egui::pos2(rect.left(), rect.top() + 1.5),
+            egui::vec2(box_size, box_size),
+        );
+        let radius = egui::CornerRadius::same(3);
+        let hovered = enabled && resp.hovered();
+        if *checked {
+            let fill = if enabled {
+                ink
+            } else {
+                eink_disabled_color(ui)
+            };
+            ui.painter().rect_filled(box_rect, radius, fill);
+            let check_stroke = egui::Stroke::new(1.8_f32, bg);
+            let c = box_rect.center();
+            let p1 = egui::pos2(c.x - 3.6, c.y + 0.1);
+            let p2 = egui::pos2(c.x - 1.1, c.y + 2.7);
+            let p3 = egui::pos2(c.x + 3.8, c.y - 2.6);
+            ui.painter().line_segment([p1, p2], check_stroke);
+            ui.painter().line_segment([p2, p3], check_stroke);
+        } else {
+            let border = if !enabled {
+                if ui.visuals().dark_mode {
+                    egui::Color32::from_gray(82)
+                } else {
+                    egui::Color32::from_gray(192)
+                }
+            } else if hovered || resp.has_focus() {
+                ink
+            } else if ui.visuals().dark_mode {
+                egui::Color32::from_gray(172)
+            } else {
+                egui::Color32::from_gray(102)
+            };
+            let fill = if hovered {
+                eink_hover_bg(ui)
+            } else {
+                bg
+            };
+            ui.painter().rect_filled(box_rect, radius, fill);
+            ui.painter().rect_stroke(
+                box_rect,
+                radius,
+                egui::Stroke::new(1.2_f32, border),
+                egui::StrokeKind::Middle,
+            );
+        }
+        if enabled && resp.has_focus() {
+            ui.painter().rect_stroke(
+                box_rect.expand(2.0),
+                egui::CornerRadius::same(4),
+                egui::Stroke::new(1.0_f32, ink),
+                egui::StrokeKind::Middle,
+            );
+        }
+        let text_pos = egui::pos2(rect.left() + box_size + gap, rect.top());
+        ui.painter().galley(text_pos, galley, fg);
+    }
+    resp.widget_info(|| {
+        egui::WidgetInfo::selected(egui::Role::CheckBox, enabled, *checked, label)
+    });
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip)
+}
+
+pub(super) fn eink_quality_slider(
+    ui: &mut egui::Ui,
+    value: &mut f32,
+    enabled: bool,
+    label_text: &str,
+    tooltip: &str,
+) -> egui::Response {
+    let ink = eink_ink_color(ui);
+    let bg = eink_bg_color(ui);
+    let is_dark = ui.visuals().dark_mode;
+    let readout_w = 32.0_f32;
+    let gap = ui.spacing().item_spacing.x;
+    let thumb_r = 7.5_f32;
+    let track_h = 6.0_f32;
+    let widget_h = 22.0_f32;
+    let slider_w = (ui.available_width() - readout_w - gap).max(60.0);
+
+    let (rect, mut resp) = ui.allocate_exact_size(
+        egui::vec2(slider_w, widget_h),
+        if enabled {
+            egui::Sense::click_and_drag()
+        } else {
+            egui::Sense::hover()
+        },
+    );
+    let track_left = rect.left() + thumb_r;
+    let track_right = (rect.right() - thumb_r).max(track_left + 1.0);
+    let track_span = (track_right - track_left).max(1.0);
+
+    if enabled && (resp.clicked() || resp.dragged()) {
+        if let Some(pos) = resp.interact_pointer_pos() {
+            let t = ((pos.x - track_left) / track_span).clamp(0.0, 1.0);
+            let next = (1.0 + t * 99.0).round().clamp(1.0, 100.0);
+            if (next - *value).abs() > f32::EPSILON {
+                *value = next;
+                resp.mark_changed();
+            }
+        }
+    }
+    if enabled && resp.has_focus() {
+        let delta = ui.input(|i| {
+            let step = if i.modifiers.shift { 10.0 } else { 1.0 };
+            if i.key_pressed(egui::Key::ArrowRight) || i.key_pressed(egui::Key::ArrowUp) {
+                step
+            } else if i.key_pressed(egui::Key::ArrowLeft) || i.key_pressed(egui::Key::ArrowDown) {
+                -step
+            } else {
+                0.0
+            }
+        });
+        if delta != 0.0 {
+            *value = (*value + delta).clamp(1.0, 100.0).round();
+            resp.mark_changed();
+        }
+    }
+
+    if ui.is_rect_visible(rect) {
+        let cy = rect.center().y;
+        let t = ((*value - 1.0) / 99.0).clamp(0.0, 1.0);
+        let thumb_x = track_left + t * track_span;
+        let track_rect = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), cy - track_h * 0.5),
+            egui::pos2(rect.right(), cy + track_h * 0.5),
+        );
+        let unfilled_col = if is_dark {
+            egui::Color32::from_gray(58)
+        } else {
+            egui::Color32::from_gray(230)
+        };
+        let filled_col = if enabled {
+            ink
+        } else if is_dark {
+            egui::Color32::from_gray(96)
+        } else {
+            egui::Color32::from_gray(172)
+        };
+        let track_r = egui::CornerRadius::same(3);
+        ui.painter().rect_filled(track_rect, track_r, unfilled_col);
+        let active_rect = egui::Rect::from_min_max(
+            egui::pos2(rect.left(), cy - track_h * 0.5),
+            egui::pos2(thumb_x.max(rect.left() + 3.0), cy + track_h * 0.5),
+        );
+        ui.painter().rect_filled(active_rect, track_r, filled_col);
+
+        let thumb_center = egui::pos2(thumb_x, cy);
+        let thumb_border = if !enabled {
+            if is_dark {
+                egui::Color32::from_gray(96)
+            } else {
+                egui::Color32::from_gray(196)
+            }
+        } else if resp.hovered() || resp.dragged() || resp.has_focus() {
+            ink
+        } else if is_dark {
+            egui::Color32::from_gray(140)
+        } else {
+            egui::Color32::from_gray(202)
+        };
+        let thumb_fill = if enabled {
+            bg
+        } else if is_dark {
+            egui::Color32::from_gray(36)
+        } else {
+            egui::Color32::from_gray(244)
+        };
+        let thumb_stroke_w = if enabled && (resp.hovered() || resp.dragged() || resp.has_focus()) {
+            1.6_f32
+        } else {
+            1.1_f32
+        };
+        ui.painter().circle_filled(thumb_center, thumb_r, thumb_fill);
+        ui.painter().circle_stroke(
+            thumb_center,
+            thumb_r,
+            egui::Stroke::new(thumb_stroke_w, thumb_border),
+        );
+    }
+
+    resp.widget_info(|| {
+        egui::WidgetInfo::labeled(
+            egui::Role::Slider,
+            enabled,
+            format!("{label_text} {:.0}", *value),
+        )
+    });
+    let resp = if enabled {
+        resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+    } else {
+        resp
+    };
+    let resp = resp.on_hover_text(tooltip).on_disabled_hover_text(tooltip);
+
+    let readout = if enabled {
+        format!("{:.0}", *value)
+    } else {
+        "—".to_string()
+    };
+    let readout_col = if enabled {
+        ink
+    } else {
+        eink_disabled_color(ui)
+    };
+    ui.allocate_ui_with_layout(
+        egui::vec2(readout_w, widget_h),
+        egui::Layout::right_to_left(egui::Align::Center),
+        |ui| {
+            ui.label(
+                egui::RichText::new(readout)
+                    .family(egui::FontFamily::Monospace)
+                    .size(12.0)
+                    .color(readout_col),
+            );
+        },
+    );
+
+    resp
+}
+
+pub(super) fn reader_preset_combo_full(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    width_field: &mut String,
+    height_field: &mut String,
+    user_defined: &mut bool,
+    lang: i18n::Language,
+) -> PresetChange {
+    let tooltip = lang.tooltip_reader_preset();
+    let preset_label = ui
+        .label(
+            egui::RichText::new(lang.label_reader_preset())
+                .size(12.0)
+                .color(eink_ink_color(ui)),
+        )
+        .on_hover_text(tooltip);
+    let current = types::match_reader_preset(width_field, height_field);
+    let is_user_defined = *user_defined || current.is_none();
+    let selected_text = match current {
+        Some(preset) if !*user_defined => preset.display_label(lang),
+        _ => lang.preset_custom().to_string(),
+    };
+    let combo_tooltip = match current {
+        Some(preset) if !*user_defined => format!("{}\n\n{}", tooltip, preset.hover_text(lang)),
+        _ => tooltip.to_string(),
+    };
+    let combo_width = ui.available_width().max(120.0);
+    let mut change = PresetChange::None;
+    let combo_resp = ui
+        .scope(|ui| {
+            ui.spacing_mut().button_padding = egui::vec2(8.0, 4.5);
+            egui::ComboBox::from_id_salt(id_salt)
+                .width(combo_width)
+                .height(320.0)
+                .selected_text(
+                    egui::RichText::new(selected_text)
+                        .family(egui::FontFamily::Monospace)
+                        .size(11.5),
+                )
+                .show_ui(ui, |ui| {
+                    let row_width = ui.available_width();
+                    for preset in types::EINK_PRESETS {
+                        let selected =
+                            !is_user_defined && current.is_some_and(|c| c.id == preset.id);
+                        if ui
+                            .add_sized(
+                                [row_width, ui.spacing().interact_size.y],
+                                egui::Button::selectable(
+                                    selected,
+                                    egui::RichText::new(preset.display_label(lang))
+                                        .family(egui::FontFamily::Monospace)
+                                        .size(11.5),
+                                ),
+                            )
+                            .on_hover_text(preset.hover_text(lang))
+                            .clicked()
+                            && !selected
+                        {
+                            *width_field = preset.width.to_string();
+                            *height_field = preset.height.to_string();
+                            *user_defined = false;
+                            change = PresetChange::Preset;
+                        }
+                    }
+                    ui.separator();
+                    if ui
+                        .add_sized(
+                            [row_width, ui.spacing().interact_size.y],
+                            egui::Button::selectable(is_user_defined, lang.preset_custom()),
+                        )
+                        .on_hover_text(tooltip)
+                        .clicked()
+                    {
+                        *user_defined = true;
+                        change = PresetChange::UserDefined;
+                    }
+                })
+                .response
+        })
+        .inner;
+    combo_resp
+        .labelled_by(preset_label.id)
+        .on_hover_text(combo_tooltip);
+    change
 }
 
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/icon.png");

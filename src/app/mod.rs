@@ -37,8 +37,10 @@ use std::{
     },
 };
 use theme::{
-    apply_app_icon, eink_card_frame, load_app_icon_texture, primary_icon_button, render_app_icon,
-    secondary_icon_button, AppIcons,
+    apply_app_icon, eink_hairline_divider, eink_muted_text_color, eink_option_card_frame,
+    eink_solid_divider, load_app_icon_texture, render_app_icon, secondary_icon_button,
+    show_action_primary_button, show_action_secondary_button, show_console_button, AppIcons,
+    MiniIcon,
 };
 
 const MAX_LOG_LINES: usize = 2000;
@@ -71,6 +73,7 @@ pub struct App {
     log_rev: u64,
     log_galley_cache: LogGalleyCache,
     log_truncated_count: usize,
+    log_copied_until: Option<std::time::Instant>,
     rx: Option<Receiver<WorkerEvent>>,
     worker_handle: Option<std::thread::JoinHandle<()>>,
     reaping_workers: Vec<std::thread::JoinHandle<()>>,
@@ -157,6 +160,7 @@ impl App {
             log_rev: 0,
             log_galley_cache: None,
             log_truncated_count: 0,
+            log_copied_until: None,
             rx: None,
             worker_handle: None,
             reaping_workers: Vec::new(),
@@ -492,8 +496,8 @@ impl App {
         mono.insert(0, "unicode".into());
 
         cc.egui_ctx.set_fonts(fonts);
-        // NF-11: keyboard zoom (Ctrl +/-/0) explicitly enabled.
-        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = true);
+        // Disable font/UI scaling shortcuts (fixed 1:1 E-Ink layout).
+        cc.egui_ctx.options_mut(|o| o.zoom_with_keyboard = false);
         cc.egui_ctx.all_styles_mut(|style| {
             // Shared companion-app typography (Nufolio is the reference): the
             // same BitterPro/DejaVu font files, with egui's default text-style
@@ -936,57 +940,6 @@ impl eframe::App for App {
                         format!("Nuflow - EPUB Optimizer v{}", env!("CARGO_PKG_VERSION"));
                     ui.add(egui::Label::new(egui::RichText::new(app_title).heading()).truncate());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        // NF-11: visible zoom controls (keyboard zoom also enabled).
-                        let zoom_pct = (ctx.zoom_factor() * 100.0).round() as u32;
-                        let zoom_in_resp = ui
-                            .add(egui::Button::new("A+").min_size(egui::vec2(24.0, 24.0)))
-                            .on_hover_text(self.lang.tooltip_zoom());
-                        zoom_in_resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::Role::Button,
-                                true,
-                                self.lang.label_zoom_in(),
-                            )
-                        });
-                        if zoom_in_resp.clicked() {
-                            ctx.set_zoom_factor((ctx.zoom_factor() * 1.1).clamp(0.7, 2.0));
-                        }
-                        let is_default_zoom = zoom_pct == 100;
-                        let zoom_reset_resp = ui
-                            .add_enabled(
-                                !is_default_zoom,
-                                egui::Button::new(
-                                    egui::RichText::new(format!("{zoom_pct}%"))
-                                        .family(egui::FontFamily::Monospace)
-                                        .size(11.0),
-                                )
-                                .min_size(egui::vec2(42.0, 24.0)),
-                            )
-                            .on_hover_text(self.lang.tooltip_zoom())
-                            .on_disabled_hover_text(self.lang.tooltip_zoom());
-                        zoom_reset_resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::Role::Button,
-                                !is_default_zoom,
-                                format!("{} ({zoom_pct}%)", self.lang.label_zoom_reset()),
-                            )
-                        });
-                        if zoom_reset_resp.clicked() {
-                            ctx.set_zoom_factor(1.0);
-                        }
-                        let zoom_out_resp = ui
-                            .add(egui::Button::new("A-").min_size(egui::vec2(24.0, 24.0)))
-                            .on_hover_text(self.lang.tooltip_zoom());
-                        zoom_out_resp.widget_info(|| {
-                            egui::WidgetInfo::labeled(
-                                egui::Role::Button,
-                                true,
-                                self.lang.label_zoom_out(),
-                            )
-                        });
-                        if zoom_out_resp.clicked() {
-                            ctx.set_zoom_factor((ctx.zoom_factor() / 1.1).clamp(0.7, 2.0));
-                        }
                         if ui
                             .add(secondary_icon_button(
                                 self.icons.as_ref().map(|i| &i.about),
@@ -1014,11 +967,11 @@ impl eframe::App for App {
                         }
                     });
                 });
-                ui.add_space(4.0);
+                ui.add_space(10.0);
 
                 self.render_queue_card(ui, ctx);
 
-                ui.add_space(6.0);
+                ui.add_space(14.0);
                 let dim_result =
                     types::validate_dimensions_localized(&self.width, &self.height, tr);
                 let limits = dim_result.as_ref().ok().copied();
@@ -1033,11 +986,16 @@ impl eframe::App for App {
 
                 self.render_options_columns(ui, &dim_result);
 
-                ui.horizontal_wrapped(|ui| {
+                ui.add_space(14.0);
+                eink_solid_divider(ui);
+                ui.add_space(12.0);
+
+                ui.horizontal(|ui| {
                     let (out_label, out_tooltip) = match &self.output {
                         Some(p) => {
                             let full = p.display().to_string();
-                            let display = truncate_output_label(&full, 44);
+                            let max_chars = if ui.available_width() < 780.0 { 28 } else { 44 };
+                            let display = truncate_output_label(&full, max_chars);
                             (display, format!("{}\n{full}", tr.tooltip_select_output))
                         }
                         None => (
@@ -1045,17 +1003,14 @@ impl eframe::App for App {
                             tr.tooltip_select_output.to_string(),
                         ),
                     };
-                    let folder_btn = secondary_icon_button(
+                    if show_action_secondary_button(
+                        ui,
                         self.icons.as_ref().map(|i| &i.folder),
                         &out_label,
-                        ui,
                         !self.busy,
-                    );
-                    if ui
-                        .add_enabled(!self.busy, folder_btn)
-                        .on_hover_text(&out_tooltip)
-                        .on_disabled_hover_text(&out_tooltip)
-                        .clicked()
+                        &out_tooltip,
+                    )
+                    .clicked()
                     {
                         if let Some(p) = rfd::FileDialog::new().pick_folder() {
                             self.output = Some(p);
@@ -1071,7 +1026,7 @@ impl eframe::App for App {
                                     egui::RichText::new(format!("⚠ {collision_count}"))
                                         .color(warn_color),
                                 )
-                                .min_size(egui::vec2(38.0, 24.0)),
+                                .min_size(egui::vec2(38.0, 28.0)),
                             )
                             .on_hover_text(format!(
                                 "{}\n{tip}",
@@ -1094,50 +1049,48 @@ impl eframe::App for App {
                         self.show_collision_details = false;
                     }
 
-                    let preview_btn = secondary_icon_button(
-                        self.icons.as_ref().map(|i| &i.preview),
-                        tr.btn_preview,
-                        ui,
-                        ready,
-                    );
-                    if ui
-                        .add_enabled(ready, preview_btn)
-                        .on_hover_text(tr.tooltip_preview)
-                        .on_disabled_hover_text(tr.tooltip_preview)
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        ui.spacing_mut().item_spacing.x = 8.0;
+                        if show_action_primary_button(
+                            ui,
+                            self.icons.as_ref().map(|i| &i.compress),
+                            tr.btn_convert,
+                            convert_ready,
+                            tr.tooltip_convert,
+                        )
                         .clicked()
-                    {
-                        let repaint_ctx = ctx.clone();
-                        let cb: RepaintCallback = Arc::new(move || repaint_ctx.request_repaint());
-                        self.start_batch_with_repaint(
-                            preview_settings,
-                            BatchMode::Preview,
-                            Some(cb),
-                        );
-                    }
+                        {
+                            if let Some(dir) = self.output.clone() {
+                                let repaint_ctx = ctx.clone();
+                                let cb: RepaintCallback =
+                                    Arc::new(move || repaint_ctx.request_repaint());
+                                self.start_batch_with_repaint(
+                                    preview_settings,
+                                    BatchMode::Convert(dir),
+                                    Some(cb),
+                                );
+                            }
+                        }
 
-                    let convert_btn = primary_icon_button(
-                        self.icons.as_ref().map(|i| &i.compress),
-                        tr.btn_convert,
-                        ui,
-                        convert_ready,
-                    );
-                    if ui
-                        .add_enabled(convert_ready, convert_btn)
-                        .on_hover_text(tr.tooltip_convert)
-                        .on_disabled_hover_text(tr.tooltip_convert)
+                        if show_action_secondary_button(
+                            ui,
+                            self.icons.as_ref().map(|i| &i.preview),
+                            tr.btn_preview,
+                            ready,
+                            tr.tooltip_preview,
+                        )
                         .clicked()
-                    {
-                        if let Some(dir) = self.output.clone() {
+                        {
                             let repaint_ctx = ctx.clone();
                             let cb: RepaintCallback =
                                 Arc::new(move || repaint_ctx.request_repaint());
                             self.start_batch_with_repaint(
                                 preview_settings,
-                                BatchMode::Convert(dir),
+                                BatchMode::Preview,
                                 Some(cb),
                             );
                         }
-                    }
+                    });
                 });
 
                 if self.show_collision_details && collision_count > 0 {
@@ -1213,11 +1166,92 @@ impl eframe::App for App {
 
                 self.sync_log_cache();
 
-                ui.add_space(6.0);
-                eink_card_frame(ui).show(ui, |ui| {
+                ui.add_space(12.0);
+                eink_option_card_frame(ui).show(ui, |ui| {
                     ui.set_min_width(ui.available_width());
+                    let avail_h = ui.available_height();
+                    if avail_h > 96.0 {
+                        ui.set_min_height(avail_h - 14.0);
+                    }
 
                     let is_dark = self.theme.is_dark();
+                    let muted = eink_muted_text_color(ui);
+                    let has_logs = !self.log.is_empty();
+                    let now = std::time::Instant::now();
+                    let is_copied = match self.log_copied_until {
+                        Some(until) if until > now => {
+                            ctx.request_repaint_after(until.duration_since(now));
+                            true
+                        }
+                        Some(_) => {
+                            self.log_copied_until = None;
+                            false
+                        }
+                        None => false,
+                    };
+
+                    let mut copy_clicked = false;
+                    let mut clear_log_clicked = false;
+                    ui.horizontal(|ui| {
+                        let line_word = if self.log.len() == 1 { "line" } else { "lines" };
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Console output · selectable ({} {line_word})",
+                                self.log.len()
+                            ))
+                            .family(egui::FontFamily::Monospace)
+                            .size(11.0)
+                            .color(muted),
+                        );
+                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                            ui.spacing_mut().item_spacing.x = 6.0;
+                            if show_console_button(
+                                ui,
+                                self.icons.as_ref().map(|i| &i.clear),
+                                MiniIcon::None,
+                                "Clear log",
+                                has_logs,
+                                "Clear console output",
+                            )
+                            .clicked()
+                            {
+                                clear_log_clicked = true;
+                            }
+                            let (copy_icon, copy_label) = if is_copied {
+                                (MiniIcon::Check, "Copied")
+                            } else {
+                                (MiniIcon::Copy, "Copy log")
+                            };
+                            if show_console_button(
+                                ui,
+                                None,
+                                copy_icon,
+                                copy_label,
+                                has_logs,
+                                "Copy console output to clipboard",
+                            )
+                            .clicked()
+                            {
+                                copy_clicked = true;
+                            }
+                        });
+                    });
+
+                    ui.add_space(6.0);
+                    eink_hairline_divider(ui, true);
+                    ui.add_space(8.0);
+
+                    if copy_clicked {
+                        ctx.copy_text(self.log_text_cache.clone());
+                        self.log_copied_until =
+                            Some(now + std::time::Duration::from_millis(1500));
+                        ctx.request_repaint_after(std::time::Duration::from_millis(1500));
+                    }
+                    if clear_log_clicked {
+                        self.clear_log();
+                        self.log_copied_until = None;
+                    }
+
                     if self.log_truncated_count > 0 {
                         let notice = self.lang.log_truncated_notice(self.log_truncated_count);
                         ui.colored_label(
@@ -1225,21 +1259,34 @@ impl eframe::App for App {
                             format!("… +{}", self.log_truncated_count),
                         )
                         .on_hover_text(notice);
-                        ui.add_space(2.0);
+                        ui.add_space(4.0);
                     }
-                    let font_id = egui::FontId::new(12.0, egui::FontFamily::Proportional);
-                    let full_log = self.log_text_cache.as_str();
-                    let log_lines = &self.log;
-                    let log_rev = self.log_rev;
-                    let log_galley_cache = &mut self.log_galley_cache;
 
-                    egui::ScrollArea::vertical()
-                        .id_salt("console_log_scroll")
-                        .stick_to_bottom(true)
-                        .show(ui, |ui| {
-                            let mut log_slice: &str = full_log;
-                            let mut layouter =
-                                |ui: &egui::Ui, _text: &dyn egui::TextBuffer, wrap_width: f32| {
+                    if self.log.is_empty() {
+                        ui.label(
+                            egui::RichText::new(format!(
+                                "Ready. Run {} or {} to inspect byte savings and cleanup counts.",
+                                tr.btn_preview, tr.btn_convert
+                            ))
+                            .family(egui::FontFamily::Monospace)
+                            .size(11.5)
+                            .color(muted),
+                        );
+                    } else {
+                        let font_id = egui::FontId::new(11.5, egui::FontFamily::Monospace);
+                        let full_log = self.log_text_cache.as_str();
+                        let log_lines = &self.log;
+                        let log_rev = self.log_rev;
+                        let log_galley_cache = &mut self.log_galley_cache;
+
+                        egui::ScrollArea::vertical()
+                            .id_salt("console_log_scroll")
+                            .stick_to_bottom(true)
+                            .show(ui, |ui| {
+                                let mut log_slice: &str = full_log;
+                                let mut layouter = |ui: &egui::Ui,
+                                                    _text: &dyn egui::TextBuffer,
+                                                    wrap_width: f32| {
                                     let wrap_bits = wrap_width.to_bits();
                                     let size_bits = font_id.size.to_bits();
                                     if let Some((rev, wb, dark, sb, ref galley)) = *log_galley_cache
@@ -1268,15 +1315,16 @@ impl eframe::App for App {
                                     ));
                                     galley
                                 };
-                            ui.add(
-                                egui::TextEdit::multiline(&mut log_slice)
-                                    .id(egui::Id::unique("console_log_text"))
-                                    .frame(egui::Frame::NONE)
-                                    .desired_width(f32::INFINITY)
-                                    .desired_rows(5)
-                                    .layouter(&mut layouter),
-                            );
-                        });
+                                ui.add(
+                                    egui::TextEdit::multiline(&mut log_slice)
+                                        .id(egui::Id::unique("console_log_text"))
+                                        .frame(egui::Frame::NONE)
+                                        .desired_width(f32::INFINITY)
+                                        .desired_rows(5)
+                                        .layouter(&mut layouter),
+                                );
+                            });
+                    }
                 });
             });
         });

@@ -322,22 +322,25 @@ fn nf11_accessibility_guards_in_source() {
         .replace("\r\n", "\n");
     assert!(queue.contains("vec2(24.0, 24.0)"));
     assert!(queue.contains("widget_info"));
-    assert!(queue.contains(
-        "!self.busy,\n                                                    format!(\n                                                        \"{} — {}\",\n                                                        tr.tooltip_remove_queue, name"
-    ));
+    assert!(queue.contains("!self.busy,"));
+    assert!(queue.contains("tr.tooltip_remove_queue, name"));
     let app = std::fs::read_to_string(root.join("src/app/mod.rs")).unwrap();
     assert!(app.contains("with_min_inner_size"));
-    assert!(app.contains("zoom_with_keyboard = true"));
+    assert!(app.contains("zoom_with_keyboard = false"));
     assert!(app.contains("interact_size.y"));
     assert!(app.contains("min_size(egui::vec2(72.0, 24.0))"));
-    assert!(app.contains("ctx.zoom_factor()"));
+    assert!(!app.contains("ctx.zoom_factor()"));
+    assert!(!app.contains("set_zoom_factor"));
     let options = std::fs::read_to_string(root.join("src/app/options.rs")).unwrap();
     // Dimension inputs expose distinct width/height names via widget_info
-    // (WidgetInfo::labeled); the quality slider keeps labelled_by.
+    // (WidgetInfo::labeled); preset combo and quality slider accessibility
+    // live in theme.rs.
     assert!(options.matches("WidgetInfo::labeled(").count() >= 2);
     assert!(options.contains("label_max_width()"));
     assert!(options.contains("label_max_height()"));
-    assert!(options.matches(".labelled_by(").count() >= 1);
+    let theme = std::fs::read_to_string(root.join("src/app/theme.rs")).unwrap();
+    assert!(theme.matches(".labelled_by(").count() >= 1);
+    assert!(theme.contains("egui::Role::Slider"));
     let dialogs = std::fs::read_to_string(root.join("src/app/dialogs.rs")).unwrap();
     assert!(dialogs.matches(".labelled_by(").count() >= 2);
 }

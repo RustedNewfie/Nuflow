@@ -5,9 +5,13 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.12.0] - Unreleased
 
 ### Changed
+- **E-Ink GUI layout aligned with web preview (`src/app/{theme,queue,options,console,mod}.rs`):** updated the native desktop UI below the top bar to match the `.preview/` E-Ink layout — framed drop-zone/queue rows with WCAG 24×24 `×` controls, hairline-divided 2-column option cards, segmented `JPEG` / `WEBP` / `PNG` control, custom E-Ink checkboxes and quality slider, and a console card header with **Copy log** / **Clear log** actions.
 - **macOS DMG build logging:** `scripts/build-universal.sh` now logs hybrid-style — concise step lines with architectures, ad-hoc signing/verification, output paths, sizes and SHA-256 per DMG, plus cargo's per-crate `Compiling` lines streamed live under each architecture (`aarch64-apple-darwin` / `x86_64-apple-darwin`) heading, while hdiutil deprecation warnings and other tool chatter are suppressed (captured output is replayed, deprecation lines stripped and already-shown `Compiling` lines omitted, only on failure); `VERBOSE=1 ./scripts/build-universal.sh` shows the full output of every tool exactly as emitted. Build behavior and artifacts are unchanged.
 - **Security patch bumps in `Cargo.lock`:** `zbus` 5.19.1 → 5.19.2, `zbus_macros` 5.19.1 → 5.19.2, `zvariant` 5.15.1 → 5.15.2 and `zvariant_utils` 4.2.0 → 4.2.1, fixing RUSTSEC-2026-0740 / RUSTSEC-2026-0741 (2026-12-29, transitive via eframe/accesskit on Linux); `cargo audit` passes again (3 allowed unmaintained warnings remain).
 - Bumped version from `0.11.0` to `0.12.0` (`CFBundleVersion` `38`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.12.0 (660×440). Supersedes the unreleased 0.11.0; latest published release remains v0.10.9.
+
+### Removed
+- **GUI font/interface scaling (`src/app/mod.rs`, `src/i18n/extra.rs`):** removed the `A-`, `{zoom}%`, and `A+` scaling controls from the Rust GUI top bar and explicitly disabled keyboard zoom scaling (`zoom_with_keyboard = false` in `App::new`). Removed the four unused zoom localization helpers (`tooltip_zoom`, `label_zoom_in`, `label_zoom_out`, `label_zoom_reset`) from `src/i18n/extra.rs`, synced `scripts/generate-preview-locales.py` and `.preview/src/lib/locales.generated.json`, and updated `tests/i18n_tests.rs` and `tests/wave2_tests.rs` (`nf11_accessibility_guards_in_source`).
 
 ## [0.11.0] - Unreleased
 

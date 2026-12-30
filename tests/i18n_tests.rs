@@ -269,9 +269,6 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         assert!(!lang.msg_drop_busy().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_max_width().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_max_height().trim().is_empty(), "{lang:?}");
-        assert!(!lang.label_zoom_in().trim().is_empty(), "{lang:?}");
-        assert!(!lang.label_zoom_out().trim().is_empty(), "{lang:?}");
-        assert!(!lang.label_zoom_reset().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_confirm_clear().trim().is_empty(), "{lang:?}");
         assert!(!lang.label_preset_locked().trim().is_empty(), "{lang:?}");
         assert!(
