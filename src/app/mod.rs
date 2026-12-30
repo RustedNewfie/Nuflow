@@ -109,6 +109,9 @@ pub struct App {
     pub settings_height: String,
     pub settings_user_defined: bool,
     pub settings_lang: i18n::Language,
+    /// True when `lang` is an explicit user pick (persisted); false = OS auto-detection.
+    pub lang_explicit: bool,
+    pub settings_lang_explicit: bool,
     pub settings_theme: types::AppTheme,
     pub settings_append_format_suffix: bool,
     pub settings_status: Option<(bool, String)>,
@@ -196,6 +199,8 @@ impl App {
             settings_height: prefs.default_height.to_string(),
             settings_user_defined: is_user_defined,
             settings_lang: lang,
+            lang_explicit: prefs.language.is_some(),
+            settings_lang_explicit: prefs.language.is_some(),
             settings_theme: theme,
             settings_append_format_suffix: prefs.append_format_suffix,
             settings_status: None,
@@ -738,6 +743,7 @@ impl App {
         self.settings_user_defined =
             types::match_reader_preset(&self.settings_width, &self.settings_height).is_none();
         self.settings_lang = self.lang;
+        self.settings_lang_explicit = self.lang_explicit;
         self.settings_theme = self.theme;
         self.settings_append_format_suffix = self.append_format_suffix;
         self.settings_status = None;
@@ -821,6 +827,8 @@ impl App {
                 let resolved_lang = prefs.language.unwrap_or_else(i18n::detect_system_language);
                 self.lang = resolved_lang;
                 self.settings_lang = resolved_lang;
+                self.lang_explicit = prefs.language.is_some();
+                self.settings_lang_explicit = self.lang_explicit;
                 let resolved_theme = prefs.theme.unwrap_or_default();
                 self.theme = resolved_theme;
                 self.settings_theme = resolved_theme;
