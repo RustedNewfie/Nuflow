@@ -2,6 +2,12 @@
 
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
+
+## [0.13.0] - Unreleased
+
+### Changed
+- Bumped version from `0.12.0` to `0.13.0` (`CFBundleVersion` `39`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.13.0 (660×440) from scratch from the shared companion template. Latest published release is v0.12.0 (2026-12-30).
+
 ## [0.12.0] - 2026-12-30
 
 ### Fixed
