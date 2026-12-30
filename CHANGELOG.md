@@ -6,6 +6,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ### Changed
 - **macOS DMG build logging:** `scripts/build-universal.sh` now logs hybrid-style — concise step lines with architectures, ad-hoc signing/verification, output paths, sizes and SHA-256 per DMG, plus cargo's per-crate `Compiling` lines streamed live under each architecture (`aarch64-apple-darwin` / `x86_64-apple-darwin`) heading, while hdiutil deprecation warnings and other tool chatter are suppressed (captured output is replayed, deprecation lines stripped and already-shown `Compiling` lines omitted, only on failure); `VERBOSE=1 ./scripts/build-universal.sh` shows the full output of every tool exactly as emitted. Build behavior and artifacts are unchanged.
+- **Security patch bumps in `Cargo.lock`:** `zbus` 5.19.1 → 5.19.2, `zbus_macros` 5.19.1 → 5.19.2, `zvariant` 5.15.1 → 5.15.2 and `zvariant_utils` 4.2.0 → 4.2.1, fixing RUSTSEC-2026-0740 / RUSTSEC-2026-0741 (2026-12-29, transitive via eframe/accesskit on Linux); `cargo audit` passes again (3 allowed unmaintained warnings remain).
 - Bumped version from `0.11.0` to `0.12.0` (`CFBundleVersion` `38`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview; regenerated `assets/dmg_background.png` for v0.12.0 (660×440). Supersedes the unreleased 0.11.0; latest published release remains v0.10.9.
 
 ## [0.11.0] - Unreleased
