@@ -366,7 +366,7 @@ impl App {
                                         }
                                         let tip = format!("{label}\n{}", tr.tooltip_clean_text);
                                         if let Some(flag) = self.categories.get_mut(i) {
-                                            eink_checkbox(ui, flag, *label, &tip);
+                                            eink_checkbox(ui, flag, label, &tip);
                                         } else {
                                             ui.label(egui::RichText::new(*label).size(12.0));
                                         }
