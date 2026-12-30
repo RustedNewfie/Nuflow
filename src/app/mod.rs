@@ -1243,8 +1243,7 @@ impl eframe::App for App {
 
                     if copy_clicked {
                         ctx.copy_text(self.log_text_cache.clone());
-                        self.log_copied_until =
-                            Some(now + std::time::Duration::from_millis(1500));
+                        self.log_copied_until = Some(now + std::time::Duration::from_millis(1500));
                         ctx.request_repaint_after(std::time::Duration::from_millis(1500));
                     }
                     if clear_log_clicked {
@@ -1284,37 +1283,39 @@ impl eframe::App for App {
                             .stick_to_bottom(true)
                             .show(ui, |ui| {
                                 let mut log_slice: &str = full_log;
-                                let mut layouter = |ui: &egui::Ui,
-                                                    _text: &dyn egui::TextBuffer,
-                                                    wrap_width: f32| {
-                                    let wrap_bits = wrap_width.to_bits();
-                                    let size_bits = font_id.size.to_bits();
-                                    if let Some((rev, wb, dark, sb, ref galley)) = *log_galley_cache
-                                    {
-                                        if rev == log_rev
-                                            && wb == wrap_bits
-                                            && dark == is_dark
-                                            && sb == size_bits
+                                let mut layouter =
+                                    |ui: &egui::Ui,
+                                     _text: &dyn egui::TextBuffer,
+                                     wrap_width: f32| {
+                                        let wrap_bits = wrap_width.to_bits();
+                                        let size_bits = font_id.size.to_bits();
+                                        if let Some((rev, wb, dark, sb, ref galley)) =
+                                            *log_galley_cache
                                         {
-                                            return Arc::clone(galley);
+                                            if rev == log_rev
+                                                && wb == wrap_bits
+                                                && dark == is_dark
+                                                && sb == size_bits
+                                            {
+                                                return Arc::clone(galley);
+                                            }
                                         }
-                                    }
-                                    let job = build_log_layout_job(
-                                        log_lines,
-                                        font_id.clone(),
-                                        wrap_width,
-                                        is_dark,
-                                    );
-                                    let galley = ui.fonts_mut(|f| f.layout_job(job));
-                                    *log_galley_cache = Some((
-                                        log_rev,
-                                        wrap_bits,
-                                        is_dark,
-                                        size_bits,
-                                        Arc::clone(&galley),
-                                    ));
-                                    galley
-                                };
+                                        let job = build_log_layout_job(
+                                            log_lines,
+                                            font_id.clone(),
+                                            wrap_width,
+                                            is_dark,
+                                        );
+                                        let galley = ui.fonts_mut(|f| f.layout_job(job));
+                                        *log_galley_cache = Some((
+                                            log_rev,
+                                            wrap_bits,
+                                            is_dark,
+                                            size_bits,
+                                            Arc::clone(&galley),
+                                        ));
+                                        galley
+                                    };
                                 ui.add(
                                     egui::TextEdit::multiline(&mut log_slice)
                                         .id(egui::Id::unique("console_log_text"))
