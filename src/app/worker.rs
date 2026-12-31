@@ -117,6 +117,20 @@ pub fn format_error_localized(err: &anyhow::Error, lang: i18n::Language) -> Stri
     }
 }
 
+/// NF2-05: preview result cache keyed by (path, length, mtime, settings).
+/// Re-running Preview on an unchanged queue/settings no longer redoes the
+/// full pipeline per book. Convert never reads the cache (it must write).
+type PreviewCache = std::sync::Mutex<
+    std::collections::HashMap<
+        (PathBuf, u64, Option<std::time::SystemTime>, String),
+        (Option<u64>, Stats),
+    >,
+>;
+fn preview_cache() -> &'static PreviewCache {
+    static CACHE: std::sync::OnceLock<PreviewCache> = std::sync::OnceLock::new();
+    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+}
+
 fn process_one(
     p: &Path,
     settings: Settings,
@@ -126,9 +140,27 @@ fn process_one(
 ) -> Result<(PathBuf, Option<u64>, Stats)> {
     match mode {
         BatchMode::Preview => {
+            let meta = p.metadata().ok();
+            let key = (
+                p.to_path_buf(),
+                meta.as_ref().map(|m| m.len()).unwrap_or(0),
+                meta.and_then(|m| m.modified().ok()),
+                format!("{settings:?}"),
+            );
+            if let Ok(cache) = preview_cache().lock() {
+                if let Some((new_bytes, stats)) = cache.get(&key) {
+                    return Ok((p.to_path_buf(), *new_bytes, stats.clone()));
+                }
+            }
             let tmp = tempfile::tempdir()?;
             let (out, stats) = pipeline::process_cancellable(p, settings, tmp.path(), cancel)?;
             let new_bytes = out.metadata().ok().map(|m| m.len());
+            if let Ok(mut cache) = preview_cache().lock() {
+                if cache.len() >= 256 {
+                    cache.clear();
+                }
+                cache.insert(key, (new_bytes, stats.clone()));
+            }
             Ok((p.to_path_buf(), new_bytes, stats))
         }
         BatchMode::Convert(dir) => pipeline::process_cancellable_with_dir_keys(
@@ -236,105 +268,214 @@ pub(super) fn spawn_batch_worker_with_handle(
             BatchMode::Preview => None,
         };
 
-        for (index, p) in files.into_iter().enumerate() {
+        // NF2-05: bounded book-level parallelism for batches of small books
+        // (image parallelism inside one book cannot help many-small-books).
+        // Large books stay sequential so per-book memory budgets are not
+        // multiplied. Logs/progress are emitted in queue order after each
+        // chunk, so output order stays deterministic; output-name keys are
+        // reserved sequentially before a chunk runs, preserving collision
+        // semantics.
+        let book_threads = {
+            let small = files
+                .iter()
+                .all(|p| p.metadata().map(|m| m.len()).unwrap_or(0) <= 32 * 1024 * 1024);
+            if files.len() < 2 || !small {
+                1
+            } else {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+                    .clamp(1, 4)
+            }
+        };
+        enum Outcome {
+            Ok(PathBuf, Option<u64>, Stats),
+            Err(anyhow::Error),
+            Panic(String),
+        }
+        let mut index = 0usize;
+        while index < files.len() {
             if disconnected || cancel.is_cancelled() {
                 cancelled = !disconnected;
                 break;
             }
-            let current_name = display_file_name(&p);
+            let chunk_end = (index + book_threads).min(files.len());
+            let chunk = &files[index..chunk_end];
             if !notifier.send(
                 &tx,
                 WorkerEvent::Progress {
                     done: index,
                     total,
-                    file: current_name.clone(),
+                    file: display_file_name(&chunk[0]),
                 },
             ) {
                 disconnected = true;
                 cancel.cancel();
                 break;
             }
-            let orig_bytes = p.metadata().ok().map(|m| m.len());
-            // Per-file catch_unwind (NF-05): one panic must not abort the batch.
-            let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                process_one(&p, settings, &mode, &cancel, convert_dir_keys.as_mut())
-            }));
-            match outcome {
-                Ok(Ok((display_path, new_bytes, stats))) => {
-                    success_count += 1;
-                    if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
-                        total_orig_bytes = total_orig_bytes.saturating_add(a);
-                        total_new_bytes = total_new_bytes.saturating_add(b);
+            // Reserve output keys sequentially (Convert only).
+            let mut reserved: Vec<bool> = Vec::with_capacity(chunk.len());
+            for p in chunk {
+                let ok = match (&mode, convert_dir_keys.as_mut()) {
+                    (BatchMode::Convert(_), Some(keys)) => {
+                        let key =
+                            crate::types::collision_key(&pipeline::output_filename(p, settings));
+                        keys.insert(key)
                     }
-                    for line in format_compact_log_lines_localized(
-                        &display_path,
-                        orig_bytes,
-                        new_bytes,
-                        &stats,
-                        settings.format,
-                        lang,
-                    ) {
-                        if !notifier.send(&tx, WorkerEvent::Log(line)) {
+                    _ => true,
+                };
+                reserved.push(ok);
+            }
+            let outcomes: Vec<Outcome> = if book_threads <= 1 {
+                chunk
+                    .iter()
+                    .zip(&reserved)
+                    .map(|(p, &ok)| {
+                        if !ok {
+                            return Outcome::Err(
+                                crate::errors::NuflowError::new(
+                                    ErrorCode::OutputExists,
+                                    format!("Output exists or matches original: {}", p.display()),
+                                )
+                                .into(),
+                            );
+                        }
+                        match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                            process_one(p, settings, &mode, &cancel, None)
+                        })) {
+                            Ok(Ok((d, n, st))) => Outcome::Ok(d, n, st),
+                            Ok(Err(e)) => Outcome::Err(e),
+                            Err(payload) => Outcome::Panic(format_panic_payload(payload.as_ref())),
+                        }
+                    })
+                    .collect()
+            } else {
+                std::thread::scope(|scope| {
+                    let handles: Vec<_> = chunk
+                        .iter()
+                        .zip(&reserved)
+                        .map(|(p, &ok)| {
+                            let mode_ref = &mode;
+                            let cancel_ref = &cancel;
+                            scope.spawn(move || {
+                                if !ok {
+                                    return Outcome::Err(
+                                        crate::errors::NuflowError::new(
+                                            ErrorCode::OutputExists,
+                                            format!(
+                                                "Output exists or matches original: {}",
+                                                p.display()
+                                            ),
+                                        )
+                                        .into(),
+                                    );
+                                }
+                                match std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                                    process_one(p, settings, mode_ref, cancel_ref, None)
+                                })) {
+                                    Ok(Ok((d, n, st))) => Outcome::Ok(d, n, st),
+                                    Ok(Err(e)) => Outcome::Err(e),
+                                    Err(payload) => {
+                                        Outcome::Panic(format_panic_payload(payload.as_ref()))
+                                    }
+                                }
+                            })
+                        })
+                        .collect();
+                    handles
+                        .into_iter()
+                        .map(|h| {
+                            h.join().unwrap_or_else(|payload| {
+                                Outcome::Panic(format_panic_payload(payload.as_ref()))
+                            })
+                        })
+                        .collect()
+                })
+            };
+            for (offset, outcome) in outcomes.into_iter().enumerate() {
+                let p = &chunk[offset];
+                let current_name = display_file_name(p);
+                let orig_bytes = p.metadata().ok().map(|m| m.len());
+                match outcome {
+                    Outcome::Ok(display_path, new_bytes, stats) => {
+                        success_count += 1;
+                        if let (Some(a), Some(b)) = (orig_bytes, new_bytes) {
+                            total_orig_bytes = total_orig_bytes.saturating_add(a);
+                            total_new_bytes = total_new_bytes.saturating_add(b);
+                        }
+                        for line in format_compact_log_lines_localized(
+                            &display_path,
+                            orig_bytes,
+                            new_bytes,
+                            &stats,
+                            settings.format,
+                            lang,
+                        ) {
+                            if !notifier.send(&tx, WorkerEvent::Log(line)) {
+                                disconnected = true;
+                                break;
+                            }
+                        }
+                    }
+                    Outcome::Err(e) => {
+                        if error_code(&e) == Some(ErrorCode::Cancelled) {
+                            cancelled = true;
+                        } else {
+                            let fail_label = match &mode {
+                                BatchMode::Preview => tr.log_preview_failed,
+                                BatchMode::Convert(_) => tr.log_failed,
+                            };
+                            if !notifier.send(
+                                &tx,
+                                WorkerEvent::Log(LogLine {
+                                    kind: LogKind::Error,
+                                    text: format!(
+                                        "✗ {fail_label} {}: {}",
+                                        current_name,
+                                        format_error_localized(&e, lang)
+                                    ),
+                                    bold_range: None,
+                                }),
+                            ) {
+                                disconnected = true;
+                            }
+                        }
+                    }
+                    Outcome::Panic(reason) => {
+                        if !notifier.send(
+                            &tx,
+                            WorkerEvent::Log(LogLine {
+                                kind: LogKind::Error,
+                                text: format!(
+                                    "✗ {} {}: {} ({reason})",
+                                    tr.log_failed,
+                                    current_name,
+                                    lang.error_label(ErrorCode::Internal)
+                                ),
+                                bold_range: None,
+                            }),
+                        ) {
                             disconnected = true;
-                            break;
                         }
                     }
                 }
-                Ok(Err(e)) => {
-                    if error_code(&e) == Some(ErrorCode::Cancelled) {
-                        cancelled = true;
-                        break;
-                    }
-                    let fail_label = match &mode {
-                        BatchMode::Preview => tr.log_preview_failed,
-                        BatchMode::Convert(_) => tr.log_failed,
-                    };
-                    if !notifier.send(
+                if disconnected
+                    || !notifier.send(
                         &tx,
-                        WorkerEvent::Log(LogLine {
-                            kind: LogKind::Error,
-                            text: format!(
-                                "✗ {fail_label} {}: {}",
-                                current_name,
-                                format_error_localized(&e, lang)
-                            ),
-                            bold_range: None,
-                        }),
-                    ) {
-                        disconnected = true;
-                    }
-                }
-                Err(payload) => {
-                    let reason = format_panic_payload(payload.as_ref());
-                    if !notifier.send(
-                        &tx,
-                        WorkerEvent::Log(LogLine {
-                            kind: LogKind::Error,
-                            text: format!(
-                                "✗ {} {}: {} ({reason})",
-                                tr.log_failed,
-                                current_name,
-                                lang.error_label(ErrorCode::Internal)
-                            ),
-                            bold_range: None,
-                        }),
-                    ) {
-                        disconnected = true;
-                    }
+                        WorkerEvent::Progress {
+                            done: index + offset + 1,
+                            total,
+                            file: String::new(),
+                        },
+                    )
+                {
+                    disconnected = true;
+                    cancel.cancel();
+                    break;
                 }
             }
-            if disconnected
-                || !notifier.send(
-                    &tx,
-                    WorkerEvent::Progress {
-                        done: index + 1,
-                        total,
-                        file: String::new(),
-                    },
-                )
-            {
-                disconnected = true;
-                cancel.cancel();
+            index = chunk_end;
+            if cancelled {
                 break;
             }
         }

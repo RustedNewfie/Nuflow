@@ -14,12 +14,11 @@ fn all_forty_four_languages_have_native_names_and_non_empty_strings() {
         assert!(!lang.native_name().is_empty());
         assert_eq!(Language::from_locale(lang.code()), Some(lang));
         let t = lang.tr();
-        let all_fields: [(&str, &str); 97] = [
+        let all_fields: [(&str, &str); 96] = [
             ("menu_about", t.menu_about),
             ("menu_settings", t.menu_settings),
             ("menu_hide", t.menu_hide),
             ("menu_quit", t.menu_quit),
-            ("menu_edit", t.menu_edit),
             ("menu_window", t.menu_window),
             ("btn_settings", t.btn_settings),
             ("tooltip_settings", t.tooltip_settings),

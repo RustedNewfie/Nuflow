@@ -458,6 +458,39 @@ fn detect_windows_language() -> Option<Language> {
 }
 
 #[cfg(target_os = "macos")]
+fn run_defaults_read(key: &str) -> Option<Vec<u8>> {
+    use std::io::Read;
+    let mut child = std::process::Command::new("/usr/bin/defaults")
+        .args(["read", "-g", key])
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => {
+                if !status.success() {
+                    return None;
+                }
+                let mut out = Vec::new();
+                child.stdout.take()?.read_to_end(&mut out).ok()?;
+                return Some(out);
+            }
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(_) => return None,
+        }
+    }
+}
+
+#[cfg(target_os = "macos")]
 fn detect_macos_language() -> Option<Language> {
     // Read the *global* preferred languages first. CFLocaleCopyPreferredLanguages
     // is filtered by the localizations the bundle declares (and any per-app
@@ -466,15 +499,12 @@ fn detect_macos_language() -> Option<Language> {
     // `defaults read -g` returns the user's system list unfiltered, matching
     // Nufolio. CFLocale remains as a fallback below.
     for key in ["AppleLanguages", "AppleLocale"] {
-        if let Ok(out) = std::process::Command::new("defaults")
-            .args(["read", "-g", key])
-            .output()
-        {
-            if out.status.success() {
-                let text = String::from_utf8_lossy(&out.stdout);
-                if let Some(lang) = parse_macos_apple_languages(&text) {
-                    return Some(lang);
-                }
+        // NF2-11: absolute path (no PATH lookup on the startup path) and a
+        // hard timeout so a hung `defaults` cannot stall first launch.
+        if let Some(stdout) = run_defaults_read(key) {
+            let text = String::from_utf8_lossy(&stdout);
+            if let Some(lang) = parse_macos_apple_languages(&text) {
+                return Some(lang);
             }
         }
     }
@@ -585,7 +615,6 @@ pub struct Translations {
     pub menu_settings: &'static str,
     pub menu_hide: &'static str,
     pub menu_quit: &'static str,
-    pub menu_edit: &'static str,
     pub menu_window: &'static str,
 
     pub btn_settings: &'static str,

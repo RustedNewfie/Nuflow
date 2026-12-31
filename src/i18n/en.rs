@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Settings…",
     menu_hide: "Hide Nuflow - EPUB Optimizer",
     menu_quit: "Quit Nuflow - EPUB Optimizer",
-    menu_edit: "Edit",
     menu_window: "Window",
 
     btn_settings: "Settings",

@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Ezarpenak…",
     menu_hide: "Ezkutatu Nuflow - EPUB Optimizer",
     menu_quit: "Irten Nuflow - EPUB Optimizer-etik",
-    menu_edit: "Editatu",
     menu_window: "Leihoa",
 
     btn_settings: "Ezarpenak",

@@ -1350,12 +1350,18 @@ fn worker_cancels_on_receiver_drop_and_app_caps_log_lines() {
     }
     tx.send(WorkerEvent::Done).unwrap();
     app.attach_worker(rx);
-    app.poll_worker_events();
+    // NF2-07: poll drains at most 256 events/frame; loop like the UI does.
+    for _ in 0..20 {
+        app.poll_worker_events();
+        if !app.is_busy() {
+            break;
+        }
+    }
     assert!(!app.is_busy());
     assert_eq!(app.log_lines().len(), 2000);
     assert_eq!(app.log_truncated_count(), 500);
-    assert_eq!(app.log_lines().first().unwrap().text, "line 500");
-    assert_eq!(app.log_lines().last().unwrap().text, "line 2499");
+    assert_eq!(app.log_lines().front().unwrap().text, "line 500");
+    assert_eq!(app.log_lines().back().unwrap().text, "line 2499");
 }
 
 #[test]
@@ -1423,6 +1429,7 @@ fn add_with_report_counts_added_unsupported_and_duplicates() {
             added: 2,
             skipped_unsupported: 1,
             skipped_duplicate: 1,
+            skipped_over_cap: 0,
         }
     );
     assert_eq!(app.files, vec![epub_a, epub_b]);

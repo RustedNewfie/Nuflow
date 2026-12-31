@@ -687,6 +687,13 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Checked construction (NF2-09): validates before returning, so callers
+    /// who build settings programmatically fail fast instead of at encode.
+    pub fn checked(self) -> anyhow::Result<Self> {
+        self.validate()?;
+        Ok(self)
+    }
+
     /// Reject invalid combinations before they reach encoders (NF-14).
     pub fn validate(&self) -> anyhow::Result<()> {
         use crate::errors::{ErrorCode, NuflowError};
@@ -739,7 +746,7 @@ impl CancelToken {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Stats {
     pub images: usize,
     pub resized: usize,
@@ -992,6 +999,8 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
     let mut theme = None;
     let mut append_format_suffix = true;
     let mut issues: Vec<&'static str> = Vec::new();
+    // NF2-14: duplicate keys warn (last still wins, documented).
+    let mut seen_keys: std::collections::HashSet<&str> = std::collections::HashSet::new();
     for line in content.lines() {
         let trimmed = line.trim();
         if trimmed.is_empty() || trimmed.starts_with('#') {
@@ -1003,6 +1012,9 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
         };
         let key = k.trim();
         let val = v.trim();
+        if !seen_keys.insert(key) {
+            issues.push("duplicate key");
+        }
         match key {
             "default_width" => w_str = Some(val),
             "default_height" => h_str = Some(val),
@@ -1038,7 +1050,14 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
                     }
                 };
             }
-            _ => issues.push("unknown key"),
+            // NF2-14: unknown keys are forward-compatibility data (a newer
+            // version may have written them): not an error, and save
+            // preserves them (see save_prefs_to).
+            "version" if val != "1" => {
+                issues.push("unknown settings version");
+            }
+            "version" => {}
+            _ => {}
         }
     }
     let (default_width, default_height) = match (w_str, h_str) {
@@ -1087,6 +1106,53 @@ pub fn load_saved_prefs_from(path: &Path) -> AppPrefs {
     load_saved_prefs_with_warning_from(path).0
 }
 
+const KNOWN_PREF_KEYS: &[&str] = &[
+    "version",
+    "default_width",
+    "default_height",
+    "language",
+    "language_explicit",
+    "theme",
+    "append_format_suffix",
+];
+
+fn preserved_unknown_prefs(path: &Path) -> Vec<(String, String)> {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(path) else {
+        return Vec::new();
+    };
+    let mut buf = Vec::new();
+    if file.take(64 * 1024 + 1).read_to_end(&mut buf).is_err() || buf.len() > 64 * 1024 {
+        return Vec::new();
+    }
+    let Ok(content) = String::from_utf8(buf) else {
+        return Vec::new();
+    };
+    let mut out: Vec<(String, String)> = Vec::new();
+    for line in content.lines() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        let Some((k, v)) = trimmed.split_once('=') else {
+            continue;
+        };
+        let key = k.trim();
+        // Only well-formed unknown keys are carried over.
+        if KNOWN_PREF_KEYS.contains(&key)
+            || key.is_empty()
+            || !key
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            || out.iter().any(|(existing, _)| existing == key)
+        {
+            continue;
+        }
+        out.push((key.to_owned(), v.trim().to_owned()));
+    }
+    out
+}
+
 pub fn save_prefs_to(
     path: &Path,
     width_input: &str,
@@ -1103,8 +1169,11 @@ pub fn save_prefs_to(
         _ => Path::new("."),
     };
     std::fs::create_dir_all(parent).map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
+    // NF2-14: preserve unknown keys from the existing file so a round-trip
+    // through this version does not drop settings a newer version wrote.
+    let preserved = preserved_unknown_prefs(path);
     let mut body = format!(
-        "default_width={w}\ndefault_height={h}\nappend_format_suffix={append_format_suffix}\n"
+        "version=1\ndefault_width={w}\ndefault_height={h}\nappend_format_suffix={append_format_suffix}\n"
     );
     if let Some(lang) = language {
         // `language` here means an explicit user pick; auto-detected language
@@ -1117,6 +1186,9 @@ pub fn save_prefs_to(
     if let Some(th) = theme {
         body.push_str(&format!("theme={}\n", th.as_str()));
     }
+    for (key, val) in &preserved {
+        body.push_str(&format!("{key}={val}\n"));
+    }
     let mut tmp = tempfile::NamedTempFile::new_in(parent)
         .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
     tmp.write_all(body.as_bytes())
@@ -1128,6 +1200,14 @@ pub fn save_prefs_to(
         .map_err(|e| format!("{}: {e}", tr.msg_save_failed))?;
     tmp.persist(path)
         .map_err(|e| format!("{}: {}", tr.msg_save_failed, e.error))?;
+    // NF2-14: fsync the parent directory (Unix) so the rename itself is
+    // durable across a crash, not only the file contents.
+    #[cfg(unix)]
+    {
+        if let Ok(dir) = std::fs::File::open(parent) {
+            let _ = dir.sync_all();
+        }
+    }
     Ok(AppPrefs {
         default_width: w,
         default_height: h,
