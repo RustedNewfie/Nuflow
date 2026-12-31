@@ -31,6 +31,13 @@ pub(crate) const MAX_ENTRY_NAME_BYTES: usize = 1024;
 /// NF-01: non-text entries larger than this are spooled to a temp file and
 /// streamed through, instead of being held in RAM for the whole pipeline.
 pub(crate) const SPOOL_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
+/// NF2-02: aggregate in-RAM budget for spoolable (non-text) entries. The
+/// per-entry threshold alone let thousands of just-under-4-MiB images stay
+/// resident; once cumulative RAM payload passes this budget, further
+/// spoolable entries stream to the spool regardless of their own size.
+/// Text entries stay resident (later passes rewrite them in place) and
+/// remain bounded by `MAX_TOTAL_ARCHIVE_BYTES`.
+pub(crate) const AGGREGATE_RAM_BUDGET_BYTES: u64 = 64 * 1024 * 1024;
 
 fn is_windows_reserved_segment(seg: &str) -> bool {
     if seg.is_empty() {
@@ -390,6 +397,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
     let mut name_keys = HashSet::new();
     let mut total_bytes = 0u64;
     let mut declared_total = 0u64;
+    let mut ram_payload_bytes = 0u64;
     for i in 0..archive.len() {
         let mut f = archive.by_index(i).map_err(|e| {
             anyhow::Error::new(NuflowError::new(
@@ -425,6 +433,35 @@ pub(crate) fn process_cancellable_with_dir_keys(
         }
         let cap = MAX_ZIP_ENTRY_BYTES.saturating_add(1);
         let bytes = if dir {
+            Vec::new()
+        } else if is_spoolable(&name) && ram_payload_bytes > AGGREGATE_RAM_BUDGET_BYTES {
+            // NF2-02 aggregate budget exhausted: stream straight to spool
+            // without a RAM probe prefix.
+            let mut tmp = tempfile::Builder::new()
+                .prefix(".nuflow-spool-")
+                .tempfile_in(spool_root.path())
+                .map_err(|e| {
+                    anyhow::Error::new(NuflowError::new(
+                        ErrorCode::Io,
+                        format!("Creating spool file for {name}: {e}"),
+                    ))
+                })?;
+            let copied = copy_bounded_cancellable(&mut f, &mut tmp, &name, cap, cancel)?;
+            check_entry_limits(
+                &name,
+                copied,
+                compressed_size,
+                MAX_ZIP_ENTRY_BYTES,
+                &mut total_bytes,
+                MAX_TOTAL_ARCHIVE_BYTES,
+            )?;
+            tmp.flush().map_err(|e| {
+                anyhow::Error::new(NuflowError::new(
+                    ErrorCode::Io,
+                    format!("Flushing spool file for {name}: {e}"),
+                ))
+            })?;
+            spool.insert(name.clone(), tmp.into_temp_path());
             Vec::new()
         } else if is_spoolable(&name) {
             // Do not trust central-directory `declared` size: probe up to SPOOL_THRESHOLD_BYTES + 1
@@ -497,6 +534,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
             )?;
             buf
         };
+        ram_payload_bytes = ram_payload_bytes.saturating_add(bytes.len() as u64);
         entries.push((name, bytes, dir));
     }
 
@@ -526,7 +564,10 @@ pub(crate) fn process_cancellable_with_dir_keys(
         for (name, bytes, dir) in &mut entries {
             if !*dir && crate::resources::is_text(name) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
-                    *bytes = crate::resources::rewrite(name, text, &refs).into_bytes();
+                    let rewritten = crate::resources::rewrite(name, text, &refs);
+                    if rewritten != text {
+                        *bytes = rewritten.into_bytes();
+                    }
                 }
             }
         }
@@ -629,7 +670,9 @@ pub(crate) fn process_cancellable_with_dir_keys(
             } else {
                 SimpleFileOptions::default()
                     .compression_method(CompressionMethod::Deflated)
-                    .compression_level(Some(9))
+                    // NF2-12: DEFLATE-9 on multi-MiB text is mostly heat;
+                    // level 6 keeps nearly all of the ratio far faster.
+                    .compression_level(Some(if bytes.len() > 1024 * 1024 { 6 } else { 9 }))
                     .last_modified_time(ZipDateTime::default())
             };
             if *dir {

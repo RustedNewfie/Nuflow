@@ -1,11 +1,19 @@
+//! Nuflow core library: EPUB optimization pipeline, imaging, resources and
+//! i18n. The egui GUI (`app`, `menu`, `macos_open`) is behind the default
+//! `gui` feature (NF2-01); `--no-default-features` builds the headless
+//! core + CLI without eframe/egui.
+
+#[cfg(feature = "gui")]
 pub mod app;
+pub mod cli;
 pub(crate) mod css_cleanup;
 pub mod errors;
 pub(crate) mod html_cleanup;
 pub mod i18n;
 pub(crate) mod imaging;
-#[cfg(target_os = "macos")]
+#[cfg(all(target_os = "macos", feature = "gui"))]
 pub mod macos_open;
+#[cfg(feature = "gui")]
 pub(crate) mod menu;
 pub mod pipeline;
 pub(crate) mod resources;

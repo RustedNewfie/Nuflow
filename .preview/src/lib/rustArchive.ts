@@ -3,6 +3,7 @@ import cargoTomlRaw from '../../../Cargo.toml?raw';
 import buildRsRaw from '../../../build.rs?raw';
 import libRsRaw from '../../../src/lib.rs?raw';
 import mainRsRaw from '../../../src/main.rs?raw';
+import cliRsRaw from '../../../src/cli.rs?raw';
 import appModRsRaw from '../../../src/app/mod.rs?raw';
 import appConsoleRsRaw from '../../../src/app/console.rs?raw';
 import appThemeRsRaw from '../../../src/app/theme.rs?raw';
@@ -41,6 +42,7 @@ import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
 import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
 import wave3TestsRsRaw from '../../../tests/wave3_tests.rs?raw';
+import nf2Wave1TestsRsRaw from '../../../tests/nf2_wave1_tests.rs?raw';
 import epubcheckExportRsRaw from '../../../examples/epubcheck_export.rs?raw';
 import localesGeneratedRaw from './locales.generated.json?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
@@ -183,6 +185,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Rust Modules',
     content: mainRsRaw,
     summary: 'Thin binary launcher (Windows GUI subsystem in release) delegating to nuflow_epub_optimizer::app::run().',
+  },
+  {
+    path: 'src/cli.rs',
+    group: 'Rust Modules',
+    content: cliRsRaw,
+    summary: 'Headless CLI (NF2-01): optimize/--help/--version without the GUI; gui feature gates eframe/egui.',
   },
   {
     path: 'src/app/mod.rs',
@@ -461,6 +469,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Standalone Tests',
     content: wave3TestsRsRaw,
     summary: '8 tests (incl. 1 proptest!): audit Wave 3 (NF-01 spool/caps, NF-06 parallel determinism/cancel, NF-12 proptest properties).',
+  },
+  {
+    path: 'tests/nf2_wave1_tests.rs',
+    group: 'Standalone Tests',
+    content: nf2Wave1TestsRsRaw,
+    summary: 'NF2 wave 1: CLI parsing/end-to-end, CRC/truncated-image validation, XML depth cap, fuzz seeds.',
   },
   {
     path: 'README.md',

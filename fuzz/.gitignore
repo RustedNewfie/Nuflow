@@ -1,3 +1,3 @@
 target/
-corpus/
 artifacts/
+# corpus/ seeds are checked in (NF2-04); prune generated inputs before committing

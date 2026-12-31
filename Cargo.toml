@@ -17,9 +17,15 @@ path = "src/lib.rs"
 name = "nuflow-epub-optimizer"
 path = "src/main.rs"
 
+[features]
+default = ["gui"]
+# NF2-01: headless core/CLI build without eframe/egui:
+#   cargo build --no-default-features
+gui = ["dep:eframe", "dep:rfd", "dep:muda", "dep:objc2", "dep:objc2-foundation"]
+
 [dependencies]
-eframe = { version = "0.38", default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
-rfd = "0.18"
+eframe = { version = "0.38", optional = true, default-features = false, features = ["accesskit", "clipboard", "default_fonts", "glow", "links", "system_fonts", "wayland", "x11"] }
+rfd = { version = "0.18", optional = true }
 zip = { version = "9.9", features = ["deflate"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "gif", "bmp", "tiff", "webp"] }
 # Retained: image 0.25 only decodes WebP and does not provide lossy WebP encoding.
@@ -34,9 +40,9 @@ rayon = { version = "1", default-features = false }
 proptest = "1"
 
 [target.'cfg(target_os = "macos")'.dependencies]
-muda = "0.22"
-objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["objc2-core-services"] }
+muda = { version = "0.22", optional = true }
+objc2 = { version = "0.6", optional = true }
+objc2-foundation = { version = "0.3", optional = true, features = ["objc2-core-services"] }
 
 [package.metadata.bundle]
 name = "Nuflow"
