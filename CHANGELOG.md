@@ -5,6 +5,9 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 ## [0.13.0] - Unreleased
 
+### Added
+- **Homebrew install (recommended on macOS):** `brew install --cask rustednewfie/tap/nuflow` installs the latest published release with no Gatekeeper prompt — the cask removes the macOS quarantine attribute after installation (disclosed in `README.md`/`USER_GUIDE.md` §2: the app is ad-hoc signed and not notarized, so this bypasses Gatekeeper's first-launch check). The DMG download remains available as the alternative, using **System Settings → Privacy & Security → Open Anyway** on first launch.
+
 ### Fixed
 - **Startup language stuck in French:** versions before 0.13 persisted the auto-detected language into `settings.cfg` on every Settings **Save**, so the pre-fix French mis-detection on Polish macOS became a permanent saved override, and **Reset defaults** re-saved the active language instead of restoring auto-detection. Now only an explicitly picked language is persisted (`language=` + `language_explicit=true`); a bare legacy `language=` is treated as auto-detected, so affected installs return to the OS language (Polish/English) on first launch, and Reset restores OS auto-detection as its tooltip promises. Note: a language explicitly picked in an old version is indistinguishable from an auto-persisted one, so it also reverts to auto once — re-pick it in Settings to keep it.
 
