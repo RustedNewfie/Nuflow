@@ -1130,12 +1130,31 @@ pub(crate) fn optimize_spooled(
                 }
             }
         }
+        // NF2-12: bucket by length first (cheap: RAM len / spool metadata);
+        // only length-colliding candidates are hashed. Unique-length images
+        // (the common case) skip hashing entirely.
+        let entry_len = |idx: usize| -> u64 {
+            let (name, bytes, _) = &entries[idx];
+            match spool.get(name) {
+                Some(path) => std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+                None => bytes.len() as u64,
+            }
+        };
+        let mut length_counts: HashMap<u64, usize> = HashMap::new();
+        for path in &image_paths {
+            if let Some(&idx) = path_to_idx.get(path.as_str()) {
+                *length_counts.entry(entry_len(idx)).or_insert(0) += 1;
+            }
+        }
         let mut buckets: HashMap<(u64, u64), Vec<usize>> = HashMap::new();
         for path in &image_paths {
             cancel.check()?;
             let Some(&idx) = path_to_idx.get(path.as_str()) else {
                 continue;
             };
+            if length_counts.get(&entry_len(idx)).copied().unwrap_or(0) < 2 {
+                continue;
+            }
             let key = content_key(entries, spool, idx, cancel)?;
             let bucket = buckets.entry(key).or_default();
             let mut canonical = None;
@@ -1245,7 +1264,10 @@ pub(crate) fn optimize_spooled(
                 continue;
             }
             if let Ok(text) = std::str::from_utf8(bytes) {
-                *bytes = rewrite(name, text, &effective_redirects).into_bytes();
+                let rewritten = rewrite(name, text, &effective_redirects);
+                if rewritten != text {
+                    *bytes = rewritten.into_bytes();
+                }
             }
         }
     }

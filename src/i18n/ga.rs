@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Socruithe…",
     menu_hide: "Folaigh Nuflow - EPUB Optimizer",
     menu_quit: "Scoir Nuflow - EPUB Optimizer",
-    menu_edit: "Eagar",
     menu_window: "Fuinneog",
 
     btn_settings: "Socruithe",

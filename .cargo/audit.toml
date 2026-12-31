@@ -1,8 +1,8 @@
 [advisories]
-# RUSTSEC-2026-0724 (zbus 5.19.0, medium 5.5): a message with an unknown
-# header field can cut a program off from D-Bus. zbus is transitive only
-# (eframe -> accesskit_unix -> zbus) for Linux accessibility; the patched
-# zbus >=6.9.0 is not yet reachable through upstream accesskit_unix/eframe.
-# Review on every dependency bump / quarterly release check: remove this ignore
-# once upstream accesskit_unix/eframe allows zbus >=6.9.0.
-ignore = ["RUSTSEC-2026-0724"]
+# NF2-10 Review 2026-12-31: the former RUSTSEC-2026-0724 ignore was removed.
+# It covered zbus 5.19.0; the lockfile now resolves zbus 5.19.2 (past the
+# RUSTSEC-2026-0740/0741 fixes), so the ignore was stale and only hid future
+# signal. Remaining cargo-audit output is allowed warnings only
+# (unmaintained zbus_names/zvariant/zvariant_derive, yanked field-offset),
+# reviewed quarterly / on every dependency bump. Next review: 2027-03-31.
+ignore = []

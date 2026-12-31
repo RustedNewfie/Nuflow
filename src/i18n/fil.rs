@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Mga Setting…",
     menu_hide: "Itago ang Nuflow - EPUB Optimizer",
     menu_quit: "Isara ang Nuflow - EPUB Optimizer",
-    menu_edit: "I-edit",
     menu_window: "Window",
 
     btn_settings: "Mga Setting",

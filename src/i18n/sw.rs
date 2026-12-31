@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Mipangilio…",
     menu_hide: "Ficha Nuflow - EPUB Optimizer",
     menu_quit: "Toka Nuflow - EPUB Optimizer",
-    menu_edit: "Hariri",
     menu_window: "Dirisha",
 
     btn_settings: "Mipangilio",

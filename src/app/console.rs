@@ -210,9 +210,9 @@ pub fn format_summary_log_line_localized(
     }
 }
 
-pub fn format_full_log(lines: &[LogLine]) -> String {
+pub fn format_full_log<'a>(lines: impl IntoIterator<Item = &'a LogLine>) -> String {
     lines
-        .iter()
+        .into_iter()
         .map(|l| l.text.as_str())
         .collect::<Vec<_>>()
         .join("\n")
@@ -231,8 +231,8 @@ pub fn log_line_color(kind: LogKind, is_dark: bool) -> egui::Color32 {
     }
 }
 
-pub fn build_log_layout_job(
-    lines: &[LogLine],
+pub fn build_log_layout_job<'a>(
+    lines: impl IntoIterator<Item = &'a LogLine>,
     font_id: egui::FontId,
     wrap_width: f32,
     is_dark: bool,
@@ -255,7 +255,7 @@ pub fn build_log_layout_job(
     } else {
         egui::FontId::new(font_id.size, egui::FontFamily::Name("BitterBold".into()))
     };
-    for (idx, line) in lines.iter().enumerate() {
+    for (idx, line) in lines.into_iter().enumerate() {
         if idx > 0 {
             push_section(
                 &mut job,

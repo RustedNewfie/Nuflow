@@ -60,6 +60,9 @@ impl ErrorCode {
 pub struct NuflowError {
     pub code: ErrorCode,
     pub detail: String,
+    /// NF2-09: underlying cause, exposed via `Error::source()` so anyhow
+    /// chains and logging keep the root error instead of flattening it.
+    source: Option<std::sync::Arc<dyn std::error::Error + Send + Sync>>,
 }
 
 impl NuflowError {
@@ -67,6 +70,19 @@ impl NuflowError {
         Self {
             code,
             detail: detail.into(),
+            source: None,
+        }
+    }
+
+    pub fn with_source(
+        code: ErrorCode,
+        detail: impl Into<String>,
+        source: impl std::error::Error + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            code,
+            detail: detail.into(),
+            source: Some(std::sync::Arc::new(source)),
         }
     }
 }
@@ -77,7 +93,13 @@ impl fmt::Display for NuflowError {
     }
 }
 
-impl std::error::Error for NuflowError {}
+impl std::error::Error for NuflowError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        self.source
+            .as_deref()
+            .map(|s| s as &(dyn std::error::Error + 'static))
+    }
+}
 
 /// Extract the typed code from an anyhow error chain, if present.
 pub fn error_code(err: &anyhow::Error) -> Option<ErrorCode> {

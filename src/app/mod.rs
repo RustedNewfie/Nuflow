@@ -28,7 +28,7 @@ use crate::{
 };
 use eframe::egui;
 use std::{
-    collections::{BTreeMap, HashMap, HashSet},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     path::{Path, PathBuf},
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -44,6 +44,13 @@ use theme::{
 };
 
 const MAX_LOG_LINES: usize = 2000;
+/// NF2-07: hard queue cap so a huge folder drop cannot grow state without
+/// bound; excess files are reported as skipped.
+pub const MAX_QUEUE_FILES: usize = 10_000;
+/// NF2-07: folder scan cap per add call (entries examined).
+const MAX_FOLDER_SCAN_ENTRIES: usize = 20_000;
+/// NF2-07: worker events drained per frame, so a log burst cannot stall UI.
+const MAX_EVENTS_PER_FRAME: usize = 256;
 const MAX_DEFERRED_PATHS: usize = 500;
 
 /// Cached duplicate-output collision groups keyed by queue revision, format and suffix flag.
@@ -55,6 +62,8 @@ pub struct AddReport {
     pub added: usize,
     pub skipped_unsupported: usize,
     pub skipped_duplicate: usize,
+    /// NF2-07: files refused because the queue is at `MAX_QUEUE_FILES`.
+    pub skipped_over_cap: usize,
 }
 
 pub struct App {
@@ -67,7 +76,7 @@ pub struct App {
     show_collision_details: bool,
     deferred_paths: Vec<PathBuf>,
     output: Option<PathBuf>,
-    log: Vec<LogLine>,
+    log: VecDeque<LogLine>,
     log_text_cache: String,
     log_dirty: bool,
     log_rev: u64,
@@ -157,7 +166,7 @@ impl App {
             show_collision_details: false,
             deferred_paths: Vec::new(),
             output: None,
-            log: vec![],
+            log: VecDeque::new(),
             log_text_cache: String::new(),
             log_dirty: false,
             log_rev: 0,
@@ -321,15 +330,29 @@ impl App {
         self.reap_finished_workers();
     }
 
+    /// NF2-06: never join the worker on the UI thread. Cancellation is
+    /// cooperative between stages, so a single decode/encode/deflate can
+    /// still be running; park the handles on a detached reaper thread that
+    /// joins them off-thread. The window closes promptly and no zombie
+    /// thread is left unjoined.
     fn join_worker(&mut self) {
         self.cancel.cancel();
         self.rx = None;
         self.worker_completed = None;
+        let mut handles: Vec<std::thread::JoinHandle<()>> =
+            std::mem::take(&mut self.reaping_workers);
         if let Some(handle) = self.worker_handle.take() {
-            let _ = handle.join();
+            handles.push(handle);
         }
-        for handle in self.reaping_workers.drain(..) {
-            let _ = handle.join();
+        let pending: Vec<_> = handles.into_iter().filter(|h| !h.is_finished()).collect();
+        if !pending.is_empty() {
+            let _ = std::thread::Builder::new()
+                .name("nuflow-worker-reaper".into())
+                .spawn(move || {
+                    for handle in pending {
+                        let _ = handle.join();
+                    }
+                });
         }
     }
 
@@ -392,7 +415,7 @@ impl App {
         }
     }
 
-    pub fn log_lines(&self) -> &[LogLine] {
+    pub fn log_lines(&self) -> &VecDeque<LogLine> {
         &self.log
     }
 
@@ -406,7 +429,9 @@ impl App {
         let mut finished = false;
         let mut disconnected_early = false;
         if let Some(rx) = &self.rx {
-            loop {
+            // NF2-07: bound per-frame drain; remainder is handled next frame
+            // (the channel is bounded, so the worker backpressures safely).
+            for _ in 0..MAX_EVENTS_PER_FRAME {
                 match rx.try_recv() {
                     Ok(WorkerEvent::Log(line)) => new_logs.push(line),
                     Ok(WorkerEvent::Progress { done, total, file }) => {
@@ -584,6 +609,8 @@ impl App {
             let key = Self::normalize_queue_key(&f);
             if self.file_keys.contains(&key) {
                 report.skipped_duplicate += 1;
+            } else if self.files.len() >= MAX_QUEUE_FILES {
+                report.skipped_over_cap += 1;
             } else {
                 let size = std::fs::metadata(&f).ok().map(|m| m.len());
                 self.file_sizes.insert(f.clone(), size);
@@ -597,8 +624,10 @@ impl App {
                 // Non-recursive by design: a dropped folder adds its immediate EPUB files.
                 match std::fs::read_dir(&p) {
                     Ok(items) => {
-                        let mut entries: Vec<_> =
-                            items.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                        let mut entries: Vec<_> = items
+                            .take(MAX_FOLDER_SCAN_ENTRIES)
+                            .filter_map(|e| e.ok().map(|e| e.path()))
+                            .collect();
                         entries.sort();
                         for f in entries {
                             if !f.is_file() {
@@ -643,13 +672,16 @@ impl App {
     }
 
     pub fn log_add_report(&mut self, report: AddReport) {
-        if report.skipped_unsupported > 0 || report.skipped_duplicate > 0 {
+        if report.skipped_unsupported > 0
+            || report.skipped_duplicate > 0
+            || report.skipped_over_cap > 0
+        {
             self.push_log(LogLine {
                 kind: LogKind::Warning,
                 text: format!(
                     "⚠ {}",
                     self.lang.format_add_skipped_warning(
-                        report.skipped_unsupported,
+                        report.skipped_unsupported + report.skipped_over_cap,
                         report.skipped_duplicate,
                     )
                 ),
@@ -668,12 +700,13 @@ impl App {
     }
 
     fn push_log(&mut self, line: LogLine) {
-        if self.log.len() >= MAX_LOG_LINES {
-            let drop_count = self.log.len() + 1 - MAX_LOG_LINES;
-            self.log.drain(..drop_count);
-            self.log_truncated_count = self.log_truncated_count.saturating_add(drop_count);
+        // NF2-07: VecDeque pop_front is O(1); the old Vec drain shifted the
+        // whole 2,000-line buffer on every line once at cap.
+        while self.log.len() >= MAX_LOG_LINES {
+            self.log.pop_front();
+            self.log_truncated_count = self.log_truncated_count.saturating_add(1);
         }
-        self.log.push(line);
+        self.log.push_back(line);
         self.log_dirty = true;
         self.log_rev = self.log_rev.wrapping_add(1);
     }

@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Seaded…",
     menu_hide: "Peida Nuflow - EPUB Optimizer",
     menu_quit: "Välju rakendusest Nuflow - EPUB Optimizer",
-    menu_edit: "Muuda",
     menu_window: "Aken",
 
     btn_settings: "Seaded",

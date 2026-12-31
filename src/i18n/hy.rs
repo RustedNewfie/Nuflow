@@ -5,7 +5,6 @@ pub const TR: Translations = Translations {
     menu_settings: "Կարգավորումներ…",
     menu_hide: "Թաքցնել Nuflow - EPUB Optimizer-ը",
     menu_quit: "Դուրս գալ Nuflow - EPUB Optimizer-ից",
-    menu_edit: "Խմբագրել",
     menu_window: "Պատուհան",
 
     btn_settings: "Կարգավորումներ",

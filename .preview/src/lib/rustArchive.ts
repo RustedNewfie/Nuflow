@@ -43,6 +43,7 @@ import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
 import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
 import wave3TestsRsRaw from '../../../tests/wave3_tests.rs?raw';
 import nf2Wave1TestsRsRaw from '../../../tests/nf2_wave1_tests.rs?raw';
+import nf2Wave2TestsRsRaw from '../../../tests/nf2_wave2_tests.rs?raw';
 import epubcheckExportRsRaw from '../../../examples/epubcheck_export.rs?raw';
 import localesGeneratedRaw from './locales.generated.json?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
@@ -475,6 +476,12 @@ export const RUST_FILES: RustFileEntry[] = [
     group: 'Standalone Tests',
     content: nf2Wave1TestsRsRaw,
     summary: 'NF2 wave 1: CLI parsing/end-to-end, CRC/truncated-image validation, XML depth cap, fuzz seeds.',
+  },
+  {
+    path: 'tests/nf2_wave2_tests.rs',
+    group: 'Standalone Tests',
+    content: nf2Wave2TestsRsRaw,
+    summary: 'NF2 waves 2-3: worker parallelism/preview cache, queue cap, error sources, dedup, prefs, i18n parity.',
   },
   {
     path: 'README.md',

@@ -300,6 +300,184 @@ pub fn process_cancellable(
     process_cancellable_with_dir_keys(path, settings, output_dir, cancel, None)
 }
 
+/// NF2-08 transform stage: reference rewriting, alt cleanup, dedup/unused,
+/// HTML repair/clean, font/layout/unused-CSS removal, manifest reconcile.
+/// Extracted from `process_cancellable_with_dir_keys` so stages are
+/// individually reviewable/testable; behaviour is unchanged.
+#[allow(clippy::too_many_arguments)]
+fn transform_entries(
+    entries: &mut Vec<Entry>,
+    refs: &HashMap<String, String>,
+    settings: Settings,
+    stats: &mut Stats,
+    spool: &HashMap<String, tempfile::TempPath>,
+    cancel: &CancelToken,
+) -> Result<()> {
+    // Rewrite original image names to their new paths across all supported resources.
+    cancel.check()?;
+    if !refs.is_empty() {
+        for (name, bytes, dir) in entries.iter_mut() {
+            if !*dir && crate::resources::is_text(name) {
+                if let Ok(text) = std::str::from_utf8(bytes) {
+                    let rewritten = crate::resources::rewrite(name, text, refs);
+                    if rewritten != text {
+                        *bytes = rewritten.into_bytes();
+                    }
+                }
+            }
+        }
+    }
+
+    // Alt cleanup (NF-04): meaningful alt preserved by default; empty/filename-like
+    // removed, or all alt when the opt-in strip setting is on.
+    cancel.check()?;
+    for (name, bytes, dir) in entries.iter_mut() {
+        if *dir || !html_cleanup::is_html_file(name) {
+            continue;
+        }
+        if let Ok(text) = std::str::from_utf8(bytes) {
+            let (cleaned, removed) = html_cleanup::clean_img_alt(text, settings.strip_alt);
+            if removed > 0 {
+                stats.alt_stripped += removed;
+                *bytes = cleaned.into_bytes();
+            }
+        }
+    }
+
+    cancel.check()?;
+    let (duplicates, unused) = crate::resources::optimize_spooled(
+        entries,
+        settings.format,
+        settings.duplicates,
+        settings.unused,
+        spool,
+        cancel,
+    )?;
+    stats.duplicates = duplicates;
+    stats.unused = unused;
+
+    cancel.check()?;
+    if settings.repair || settings.clean {
+        for (name, bytes, dir) in entries.iter_mut() {
+            if *dir || !html_cleanup::is_html_file(name) {
+                continue;
+            }
+            if let Ok(text) = std::str::from_utf8(bytes) {
+                let (out, details) = html_cleanup::transform_html(text, settings);
+                for (label, count) in details {
+                    if label.starts_with("HTML:") {
+                        stats.repair_issues += count;
+                    } else {
+                        stats.clean_issues += count;
+                    }
+                    *stats.details.entry(label).or_insert(0) += count;
+                }
+                if out != text {
+                    *bytes = out.into_bytes();
+                }
+            }
+        }
+    }
+
+    cancel.check()?;
+    if settings.remove_fonts {
+        stats.fonts_removed = css_cleanup::remove_embedded_fonts(entries)?;
+    }
+
+    cancel.check()?;
+    if settings.drop_layout {
+        stats.layout_rules_removed = css_cleanup::drop_unsupported_layout(entries);
+    }
+
+    cancel.check()?;
+    if settings.remove_unused_css {
+        let css_stats = css_cleanup::remove_unused_css(entries)?;
+        stats.unused_css_rules_removed = css_stats.rules_removed;
+        stats.unused_stylesheets_removed = css_stats.stylesheets_removed;
+    }
+
+    cancel.check()?;
+    crate::resources::reconcile_manifest(entries, settings.format)?;
+    Ok(())
+}
+
+/// NF2-08 write stage: serialize entries (+ spooled payloads) to a synced
+/// temp EPUB in the output directory. Validation and noclobber persist stay
+/// with the caller.
+fn write_output_epub(
+    entries: &[Entry],
+    spool: &HashMap<String, tempfile::TempPath>,
+    output_dir: &Path,
+    cancel: &CancelToken,
+) -> Result<tempfile::NamedTempFile> {
+    let tmp = tempfile::Builder::new()
+        .prefix(".nuflow-epub-optimizer-")
+        .tempfile_in(output_dir)?;
+    {
+        let mut writer = ZipWriter::new(tmp.reopen()?);
+        // Normalized entry timestamps (ZIP epoch) make outputs reproducible:
+        // identical input and settings produce byte-identical EPUBs.
+        writer.start_file(
+            "mimetype",
+            SimpleFileOptions::default()
+                .compression_method(CompressionMethod::Stored)
+                .last_modified_time(ZipDateTime::default()),
+        )?;
+        writer.write_all(b"application/epub+zip")?;
+        for (name, bytes, dir) in entries {
+            cancel.check()?;
+            if name == "mimetype" {
+                continue;
+            }
+            let opts = if is_stored_media(name) {
+                SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Stored)
+                    .last_modified_time(ZipDateTime::default())
+            } else {
+                SimpleFileOptions::default()
+                    .compression_method(CompressionMethod::Deflated)
+                    // NF2-12: DEFLATE-9 on multi-MiB text is mostly heat;
+                    // level 6 keeps nearly all of the ratio far faster.
+                    .compression_level(Some(if bytes.len() > 1024 * 1024 { 6 } else { 9 }))
+                    .last_modified_time(ZipDateTime::default())
+            };
+            if *dir {
+                writer.add_directory(name, opts)?;
+            } else {
+                writer.start_file(name, opts)?;
+                match spool.get(name) {
+                    // NF-01: bounded, cancellable stream copy-through for spooled entries.
+                    Some(path) => {
+                        let mut file = File::open(path)?;
+                        let copied = copy_bounded_cancellable(
+                            &mut file,
+                            &mut writer,
+                            name,
+                            MAX_ZIP_ENTRY_BYTES.saturating_add(1),
+                            cancel,
+                        )?;
+                        if copied > MAX_ZIP_ENTRY_BYTES {
+                            return Err(NuflowError::new(
+                            ErrorCode::UnsafeArchive,
+                            format!(
+                                "Spooled entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}"
+                            ),
+                        )
+                        .into());
+                        }
+                    }
+                    None => writer.write_all(bytes)?,
+                }
+            }
+        }
+        let file = writer.finish()?;
+        // Flush to disk before the atomic persist so a crash cannot leave a
+        // truncated EPUB behind (mirrors the settings save in types.rs).
+        file.sync_all()?;
+    }
+    Ok(tmp)
+}
+
 pub(crate) fn process_cancellable_with_dir_keys(
     path: &Path,
     settings: Settings,
@@ -558,157 +736,9 @@ pub(crate) fn process_cancellable_with_dir_keys(
         Some((&mut spool, spool_root.path())),
     )?;
 
-    // Rewrite original image names to their new paths across all supported resources.
-    cancel.check()?;
-    if !refs.is_empty() {
-        for (name, bytes, dir) in &mut entries {
-            if !*dir && crate::resources::is_text(name) {
-                if let Ok(text) = std::str::from_utf8(bytes) {
-                    let rewritten = crate::resources::rewrite(name, text, &refs);
-                    if rewritten != text {
-                        *bytes = rewritten.into_bytes();
-                    }
-                }
-            }
-        }
-    }
+    transform_entries(&mut entries, &refs, settings, &mut stats, &spool, cancel)?;
 
-    // Alt cleanup (NF-04): meaningful alt preserved by default; empty/filename-like
-    // removed, or all alt when the opt-in strip setting is on.
-    cancel.check()?;
-    for (name, bytes, dir) in &mut entries {
-        if *dir || !html_cleanup::is_html_file(name) {
-            continue;
-        }
-        if let Ok(text) = std::str::from_utf8(bytes) {
-            let (cleaned, removed) = html_cleanup::clean_img_alt(text, settings.strip_alt);
-            if removed > 0 {
-                stats.alt_stripped += removed;
-                *bytes = cleaned.into_bytes();
-            }
-        }
-    }
-
-    cancel.check()?;
-    let (duplicates, unused) = crate::resources::optimize_spooled(
-        &mut entries,
-        settings.format,
-        settings.duplicates,
-        settings.unused,
-        &spool,
-        cancel,
-    )?;
-    stats.duplicates = duplicates;
-    stats.unused = unused;
-
-    cancel.check()?;
-    if settings.repair || settings.clean {
-        for (name, bytes, dir) in &mut entries {
-            if *dir || !html_cleanup::is_html_file(name) {
-                continue;
-            }
-            if let Ok(text) = std::str::from_utf8(bytes) {
-                let (out, details) = html_cleanup::transform_html(text, settings);
-                for (label, count) in details {
-                    if label.starts_with("HTML:") {
-                        stats.repair_issues += count;
-                    } else {
-                        stats.clean_issues += count;
-                    }
-                    *stats.details.entry(label).or_insert(0) += count;
-                }
-                if out != text {
-                    *bytes = out.into_bytes();
-                }
-            }
-        }
-    }
-
-    cancel.check()?;
-    if settings.remove_fonts {
-        stats.fonts_removed = css_cleanup::remove_embedded_fonts(&mut entries)?;
-    }
-
-    cancel.check()?;
-    if settings.drop_layout {
-        stats.layout_rules_removed = css_cleanup::drop_unsupported_layout(&mut entries);
-    }
-
-    cancel.check()?;
-    if settings.remove_unused_css {
-        let css_stats = css_cleanup::remove_unused_css(&mut entries)?;
-        stats.unused_css_rules_removed = css_stats.rules_removed;
-        stats.unused_stylesheets_removed = css_stats.stylesheets_removed;
-    }
-
-    cancel.check()?;
-    crate::resources::reconcile_manifest(&mut entries, settings.format)?;
-
-    let tmp = tempfile::Builder::new()
-        .prefix(".nuflow-epub-optimizer-")
-        .tempfile_in(output_dir)?;
-    {
-        let mut writer = ZipWriter::new(tmp.reopen()?);
-        // Normalized entry timestamps (ZIP epoch) make outputs reproducible:
-        // identical input and settings produce byte-identical EPUBs.
-        writer.start_file(
-            "mimetype",
-            SimpleFileOptions::default()
-                .compression_method(CompressionMethod::Stored)
-                .last_modified_time(ZipDateTime::default()),
-        )?;
-        writer.write_all(b"application/epub+zip")?;
-        for (name, bytes, dir) in &entries {
-            cancel.check()?;
-            if name == "mimetype" {
-                continue;
-            }
-            let opts = if is_stored_media(name) {
-                SimpleFileOptions::default()
-                    .compression_method(CompressionMethod::Stored)
-                    .last_modified_time(ZipDateTime::default())
-            } else {
-                SimpleFileOptions::default()
-                    .compression_method(CompressionMethod::Deflated)
-                    // NF2-12: DEFLATE-9 on multi-MiB text is mostly heat;
-                    // level 6 keeps nearly all of the ratio far faster.
-                    .compression_level(Some(if bytes.len() > 1024 * 1024 { 6 } else { 9 }))
-                    .last_modified_time(ZipDateTime::default())
-            };
-            if *dir {
-                writer.add_directory(name, opts)?;
-            } else {
-                writer.start_file(name, opts)?;
-                match spool.get(name) {
-                    // NF-01: bounded, cancellable stream copy-through for spooled entries.
-                    Some(path) => {
-                        let mut file = File::open(path)?;
-                        let copied = copy_bounded_cancellable(
-                            &mut file,
-                            &mut writer,
-                            name,
-                            MAX_ZIP_ENTRY_BYTES.saturating_add(1),
-                            cancel,
-                        )?;
-                        if copied > MAX_ZIP_ENTRY_BYTES {
-                            return Err(NuflowError::new(
-                                ErrorCode::UnsafeArchive,
-                                format!(
-                                    "Spooled entry exceeds size limit ({MAX_ZIP_ENTRY_BYTES} bytes): {name}"
-                                ),
-                            )
-                            .into());
-                        }
-                    }
-                    None => writer.write_all(bytes)?,
-                }
-            }
-        }
-        let file = writer.finish()?;
-        // Flush to disk before the atomic persist so a crash cannot leave a
-        // truncated EPUB behind (mirrors the settings save in types.rs).
-        file.sync_all()?;
-    }
+    let tmp = write_output_epub(&entries, &spool, output_dir, cancel)?;
     drop(entries);
     drop(spool);
     drop(spool_root);
