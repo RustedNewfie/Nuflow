@@ -1,7 +1,7 @@
 mod validator;
 
-pub(crate) use validator::{for_each_css_ref_span, parse_container_rootfiles};
 pub use validator::validate;
+pub(crate) use validator::{for_each_css_ref_span, parse_container_rootfiles};
 
 use crate::{
     css_cleanup,

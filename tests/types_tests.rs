@@ -636,4 +636,3 @@ fn invalid_language_explicit_falls_back_to_auto() {
     assert_eq!(prefs.default_width, 1024);
     assert_eq!(prefs.default_height, 1448);
 }
-

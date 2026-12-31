@@ -4,9 +4,9 @@ use super::{
         skip_quoted_string, split_leading_ws_and_comments, split_selector_list, strip_css_comments,
     },
     shared::{
-        decode_xml_entities_basic, find_pi_end, find_tag_spans_ci, for_each_tag_attr_raw,
-        is_css_file, is_dynamic_script_ext, is_markup_for_css, skip_markup_ignored,
-        skip_markup_ignored_or_pi, skip_raw_tag_end, for_each_style_block, transform_style_blocks,
+        decode_xml_entities_basic, find_pi_end, find_tag_spans_ci, for_each_style_block,
+        for_each_tag_attr_raw, is_css_file, is_dynamic_script_ext, is_markup_for_css,
+        skip_markup_ignored, skip_markup_ignored_or_pi, skip_raw_tag_end, transform_style_blocks,
     },
 };
 use crate::{html_cleanup, resources, types::Entry};

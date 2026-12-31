@@ -486,4 +486,3 @@ fn html_cleanup_preserves_descriptive_alt_with_extension_and_protects_form_code_
     assert!(out.contains("<xmp>a  \u{00AD}b</xmp>"), "{out}");
     assert!(out.contains("<p>outside text</p>"), "{out}");
 }
-

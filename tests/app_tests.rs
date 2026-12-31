@@ -1841,12 +1841,8 @@ fn add_with_report_skips_missing_and_unreadable_paths_cleanly() {
             if !can_still_read {
                 assert_eq!(report_locked.added, 0);
                 assert_eq!(report_locked.skipped_unsupported, 1);
-                assert!(app
-                    .log_lines()
-                    .iter()
-                    .any(|l| l.kind == LogKind::Warning));
+                assert!(app.log_lines().iter().any(|l| l.kind == LogKind::Warning));
             }
         }
     }
 }
-

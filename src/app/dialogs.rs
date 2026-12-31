@@ -529,7 +529,8 @@ impl App {
                 ctx.set_visuals(eink_visuals(self.theme));
                 self.settings_theme = self.theme;
             }
-            if self.settings_lang != self.lang || self.settings_lang_explicit != self.lang_explicit {
+            if self.settings_lang != self.lang || self.settings_lang_explicit != self.lang_explicit
+            {
                 self.settings_lang = self.lang;
                 self.settings_lang_explicit = self.lang_explicit;
             }

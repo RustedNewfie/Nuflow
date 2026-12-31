@@ -1182,4 +1182,3 @@ fn reconcile_manifest_prefers_container_xml_primary_rootfile() {
     assert!(!alt_opf.contains("images/extra.webp"), "{alt_opf}");
     assert!(main_opf.contains("images/extra.webp"), "{main_opf}");
 }
-

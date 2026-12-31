@@ -1277,7 +1277,8 @@ impl eframe::App for App {
                     if self.log.is_empty() {
                         ui.label(
                             egui::RichText::new(
-                                self.lang.label_console_empty(tr.btn_preview, tr.btn_convert),
+                                self.lang
+                                    .label_console_empty(tr.btn_preview, tr.btn_convert),
                             )
                             .family(egui::FontFamily::Monospace)
                             .size(11.5)

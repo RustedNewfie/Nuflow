@@ -911,4 +911,3 @@ fn decode_image_bounded_applies_png_and_webp_exif_orientation() {
     let w_rgb = decoded_webp.to_rgb8();
     assert!(w_rgb.get_pixel(0, 3)[0] > 180 && w_rgb.get_pixel(0, 3)[2] < 80);
 }
-

@@ -1369,7 +1369,8 @@ fn detect_jpeg_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     visit_jpeg_segments_reader(
         r,
         |marker| {
-            marker == 0xE2 || matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF)
+            marker == 0xE2
+                || matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF)
         },
         |marker, payload| {
             if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
