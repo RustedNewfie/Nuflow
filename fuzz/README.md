@@ -21,5 +21,8 @@ cargo +nightly fuzz run css_cleanup -- -max_total_time=60
 cargo +nightly fuzz run imaging_detect -- -max_total_time=60
 ```
 
-CI: `.github/workflows/fuzz.yml` runs each target time-boxed on a weekly
-schedule and on manual dispatch, uploading crash artifacts on failure.
+CI: a scheduled time-boxed fuzz workflow (`.github/workflows/fuzz.yml`,
+weekly + manual dispatch, crash artifacts on failure) is prepared but must
+be added via the GitHub web UI / a token with `workflows` permission — the
+connector used for this change cannot push workflow files (403). Until it
+lands, run the commands above manually.
