@@ -241,6 +241,11 @@ pub(super) enum PresetChange {
     UserDefined,
 }
 
+enum ReaderPresetComboStyle {
+    Compact { combo_width: f32 },
+    Full,
+}
+
 fn reader_preset_combo_impl(
     ui: &mut egui::Ui,
     id_salt: &str,
@@ -248,9 +253,12 @@ fn reader_preset_combo_impl(
     height_field: &mut String,
     user_defined: &mut bool,
     lang: i18n::Language,
-    combo_width: Option<f32>,
-    full_style: bool,
+    style: ReaderPresetComboStyle,
 ) -> PresetChange {
+    let (combo_width, full_style) = match style {
+        ReaderPresetComboStyle::Compact { combo_width } => (Some(combo_width), false),
+        ReaderPresetComboStyle::Full => (None, true),
+    };
     let tooltip = lang.tooltip_reader_preset();
     let label_text = if full_style {
         egui::RichText::new(lang.label_reader_preset())
@@ -359,8 +367,7 @@ pub(super) fn reader_preset_combo(
         height_field,
         user_defined,
         lang,
-        Some(combo_width),
-        false,
+        ReaderPresetComboStyle::Compact { combo_width },
     )
 }
 
@@ -1113,8 +1120,7 @@ pub(super) fn reader_preset_combo_full(
         height_field,
         user_defined,
         lang,
-        None,
-        true,
+        ReaderPresetComboStyle::Full,
     )
 }
 
