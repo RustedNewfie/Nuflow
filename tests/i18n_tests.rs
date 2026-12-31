@@ -308,6 +308,27 @@ fn all_forty_four_languages_have_extra_ui_helpers_and_batch_summaries() {
         Language::Pl.format_add_skipped_warning(0, 3),
         Language::En.format_add_skipped_warning(0, 3)
     );
+
+    for lang in Language::ALL {
+        assert!(!lang.label_console_header(1).trim().is_empty(), "{lang:?}");
+        assert!(!lang.label_console_header(3).trim().is_empty(), "{lang:?}");
+        assert!(lang.label_console_header(3).contains('3'), "{lang:?}");
+        assert!(!lang.btn_clear_log().trim().is_empty(), "{lang:?}");
+        assert!(!lang.tooltip_clear_log().trim().is_empty(), "{lang:?}");
+        assert!(!lang.btn_copy_log().trim().is_empty(), "{lang:?}");
+        assert!(!lang.btn_copied_log().trim().is_empty(), "{lang:?}");
+        assert!(!lang.tooltip_copy_log().trim().is_empty(), "{lang:?}");
+        let empty = lang.label_console_empty("Preview", "Convert");
+        assert!(
+            empty.contains("Preview") && empty.contains("Convert"),
+            "{lang:?}: {empty}"
+        );
+        let scan_err = lang.msg_output_scan_failed("/out", "EACCES");
+        assert!(
+            scan_err.contains("/out") && scan_err.contains("EACCES"),
+            "{lang:?}: {scan_err}"
+        );
+    }
 }
 
 #[test]

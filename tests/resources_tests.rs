@@ -1136,3 +1136,50 @@ fn resources_rewrite_markup_breaks_on_unclosed_tag_without_dos() {
     let res = rewrite("OEBPS/ch1.xhtml", &text, &map);
     assert!(res.contains("a.webp"), "{res}");
 }
+
+#[test]
+fn rewrite_updates_imagesrcset_and_preserves_data_prefix() {
+    let map = HashMap::from([
+        ("OPS/img/a.jpg".into(), "OPS/img/a.webp".into()),
+        ("OPS/img/b.png".into(), "OPS/img/b.webp".into()),
+    ]);
+    let xhtml = r#"<link rel="preload" as="image" data-imagesrcset="img/a.jpg 1x" imagesrcset="img/a.jpg 1x, img/b.png 2x"/>"#;
+    assert_eq!(
+        rewrite("OPS/ch1.xhtml", xhtml, &map),
+        r#"<link rel="preload" as="image" data-imagesrcset="img/a.jpg 1x" imagesrcset="img/a.webp 1x, img/b.webp 2x"/>"#
+    );
+}
+
+#[test]
+fn reconcile_manifest_prefers_container_xml_primary_rootfile() {
+    let mut entries = vec![
+        (
+            "META-INF/container.xml".into(),
+            br#"<container version="1.0"><rootfiles><rootfile full-path="OPS/main.opf" media-type="application/oebps-package+xml"/><rootfile full-path="OPS/alt.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/alt.opf".into(),
+            br#"<package><metadata><dc:title>Alt</dc:title><dc:identifier>urn:alt</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="a1" href="images/existing.webp" media-type="image/webp"/></manifest><spine/></package>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OPS/main.opf".into(),
+            br#"<package><metadata><dc:title>Main</dc:title><dc:identifier>urn:main</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="m1" href="images/existing.webp" media-type="image/webp"/></manifest><spine/></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OPS/images/existing.webp".into(), vec![1], false),
+        ("OPS/images/extra.webp".into(), vec![2], false),
+    ];
+
+    reconcile_manifest(&mut entries, OutputFormat::Webp).unwrap();
+
+    let alt_opf = String::from_utf8(entries[1].1.clone()).unwrap();
+    let main_opf = String::from_utf8(entries[2].1.clone()).unwrap();
+    assert!(!alt_opf.contains("images/extra.webp"), "{alt_opf}");
+    assert!(main_opf.contains("images/extra.webp"), "{main_opf}");
+}
+

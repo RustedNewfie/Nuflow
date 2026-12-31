@@ -21,7 +21,7 @@ pub struct LogLine {
 }
 
 pub fn format_byte_size(bytes: u64) -> String {
-    if bytes > 0 && bytes < 1_000_000 {
+    if bytes < 1_000_000 {
         format!("{:.1} KB", bytes as f64 / 1e3)
     } else {
         format!("{:.2} MB", bytes as f64 / 1e6)
@@ -34,7 +34,7 @@ pub fn format_byte_size_pair(orig_bytes: u64, new_bytes: u64) -> String {
     } else {
         0.0
     };
-    if (orig_bytes > 0 || new_bytes > 0) && orig_bytes < 1_000_000 && new_bytes < 1_000_000 {
+    if orig_bytes < 1_000_000 && new_bytes < 1_000_000 {
         format!(
             "{:.1}→{:.1} KB ({pct:+.1}%)",
             orig_bytes as f64 / 1e3,
@@ -195,8 +195,10 @@ pub fn format_summary_log_line_localized(
     let text = format!("{prefix}{bold_span}");
     let end = text.len();
 
-    let kind = if success_count > 0 {
+    let kind = if total_count > 0 && success_count == total_count {
         LogKind::Success
+    } else if success_count > 0 {
+        LogKind::Warning
     } else {
         LogKind::Error
     };
@@ -237,7 +239,11 @@ pub fn build_log_layout_job(
 ) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = wrap_width;
-    let bold_font_id = egui::FontId::new(font_id.size, egui::FontFamily::Name("BitterBold".into()));
+    let bold_font_id = if font_id.family == egui::FontFamily::Monospace {
+        font_id.clone()
+    } else {
+        egui::FontId::new(font_id.size, egui::FontFamily::Name("BitterBold".into()))
+    };
     for (idx, line) in lines.iter().enumerate() {
         if idx > 0 {
             job.append(

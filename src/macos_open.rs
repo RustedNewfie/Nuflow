@@ -220,12 +220,22 @@ fn extract_and_queue_open_file(filename: *const AnyObject) -> Bool {
 extern "C" fn delegate_open_files(
     _this: *const AnyObject,
     _sel: Sel,
-    _app: *const AnyObject,
+    app: *const AnyObject,
     filenames: *const AnyObject,
 ) {
-    let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+    let handled = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         extract_and_queue_open_files(filenames);
-    }));
+    }))
+    .is_ok();
+    if !app.is_null() {
+        // NSApplicationDelegateReplySuccess = 0, NSApplicationDelegateReplyFailure = 2.
+        let reply: usize = if handled { 0 } else { 2 };
+        // SAFETY: `app` is checked non-null and is the NSApplication instance
+        // passed by AppKit to `application:openFiles:`.
+        unsafe {
+            let _: () = msg_send![app, replyToOpenOrPrint: reply];
+        }
+    }
 }
 
 /// `application:openFile:` injected into winit's delegate class.

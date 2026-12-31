@@ -297,6 +297,53 @@ pub(crate) fn transform_style_blocks(markup: &str, mut f: impl FnMut(&str) -> St
     out
 }
 
+/// Calls `f` with the inner text of each closed `<style>...</style>` block
+/// outside comments/CDATA/PIs and `<script>` blocks without allocating a copy.
+pub(super) fn for_each_style_block(markup: &str, mut f: impl FnMut(&str)) {
+    let bytes = markup.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+
+    while i < len {
+        if bytes[i] == b'<' {
+            if let Some(next) = skip_markup_ignored_or_pi(markup, i) {
+                i = next;
+                continue;
+            }
+            let rest = &markup[i..];
+            if html_cleanup::starts_with_tag_ci(rest, "script") {
+                if let Some(next) = skip_raw_tag_end(markup, i, "script") {
+                    i = next;
+                    continue;
+                }
+            }
+            if html_cleanup::starts_with_tag_ci(rest, "style") {
+                if let Some(open_end) = html_cleanup::find_tag_end(markup, i + 6) {
+                    if markup[i..=open_end].trim_end().ends_with("/>") {
+                        i = open_end + 1;
+                        continue;
+                    }
+                    let inner_start = open_end + 1;
+                    if let Some((close_rel, close_end_rel)) =
+                        html_cleanup::find_closing_tag_bounds_ci(rest, "style")
+                    {
+                        let inner_end = i + close_rel;
+                        let block_end = i + close_end_rel;
+                        if inner_start <= inner_end {
+                            f(&markup[inner_start..inner_end]);
+                            i = block_end;
+                            continue;
+                        }
+                    }
+                    // Fail closed on unclosed <style> block.
+                    break;
+                }
+            }
+        }
+        i += 1;
+    }
+}
+
 fn transform_style_attr_in_tag<F>(tag: &str, transform: &mut F) -> Option<String>
 where
     F: FnMut(&str, bool) -> String,

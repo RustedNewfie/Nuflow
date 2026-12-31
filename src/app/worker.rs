@@ -160,6 +160,10 @@ pub fn spawn_batch_worker_cancellable(
     spawn_batch_worker_with_repaint(files, settings, lang, mode, cancel, None)
 }
 
+/// Spawns a batch worker backed by a bounded `sync_channel(64)`.
+/// If the receiver stops draining (e.g. during a modal OS dialog), sends may
+/// block for backpressure. The `JoinHandle` is detached; internal callers that
+/// need explicit reaping should use `spawn_batch_worker_with_handle`.
 pub fn spawn_batch_worker_with_repaint(
     files: Vec<PathBuf>,
     settings: Settings,
@@ -215,8 +219,11 @@ pub(super) fn spawn_batch_worker_with_handle(
                         WorkerEvent::Log(LogLine {
                             kind: LogKind::Warning,
                             text: format!(
-                                "⚠ Could not scan output folder {}: {err}",
-                                dir.display()
+                                "⚠ {}",
+                                lang.msg_output_scan_failed(
+                                    &dir.display().to_string(),
+                                    &err.to_string(),
+                                )
                             ),
                             bold_range: None,
                         }),

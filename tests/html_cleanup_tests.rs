@@ -449,3 +449,41 @@ fn html_cleanup_clean_img_alt_breaks_on_unclosed_tag_without_dos() {
     assert_eq!(removed, 1);
     assert!(!out.contains(r#"alt="test.jpg""#));
 }
+
+#[test]
+fn html_cleanup_preserves_descriptive_alt_with_extension_and_protects_form_code_tags() {
+    let html = concat!(
+        r#"<img src="a.jpg" alt="Screenshot of example.jpg"/>"#,
+        r#"<img src="b.jpg" alt="IMG_001.jpg"/>"#,
+    );
+    let (cleaned, removed) = clean_img_alt(html, false);
+    assert_eq!(removed, 1, "{cleaned}");
+    assert!(
+        cleaned.contains(r#"alt="Screenshot of example.jpg""#),
+        "{cleaned}"
+    );
+    assert!(!cleaned.contains(r#"alt="IMG_001.jpg""#), "{cleaned}");
+
+    let settings = Settings {
+        repair: false,
+        clean: true,
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
+        ..Default::default()
+    };
+    let input = concat!(
+        "<textarea>a  \u{00AD}b</textarea>",
+        "<kbd>a  b</kbd>",
+        "<samp>a\u{200B}b</samp>",
+        "<var>a  b</var>",
+        "<xmp>a  \u{00AD}b</xmp>",
+        "<p>outside  \u{200B}text</p>",
+    );
+    let (out, _) = transform_html(input, settings);
+    assert!(out.contains("<textarea>a  \u{00AD}b</textarea>"), "{out}");
+    assert!(out.contains("<kbd>a  b</kbd>"), "{out}");
+    assert!(out.contains("<samp>a\u{200B}b</samp>"), "{out}");
+    assert!(out.contains("<var>a  b</var>"), "{out}");
+    assert!(out.contains("<xmp>a  \u{00AD}b</xmp>"), "{out}");
+    assert!(out.contains("<p>outside text</p>"), "{out}");
+}
+

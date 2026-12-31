@@ -621,3 +621,19 @@ fn legacy_saved_language_without_explicit_marker_is_auto_detected() {
     assert!(!body.contains("language="), "{body}");
     assert_eq!(load_saved_prefs_from(&cfg_path).language, None);
 }
+
+#[test]
+fn invalid_language_explicit_falls_back_to_auto() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg_path = tmp.path().join("settings.cfg");
+    std::fs::write(
+        &cfg_path,
+        "default_width=1024\ndefault_height=1448\nlanguage=fr\nlanguage_explicit=maybe\n",
+    )
+    .unwrap();
+    let prefs = load_saved_prefs_from(&cfg_path);
+    assert_eq!(prefs.language, None);
+    assert_eq!(prefs.default_width, 1024);
+    assert_eq!(prefs.default_height, 1448);
+}
+

@@ -1,6 +1,6 @@
 mod validator;
 
-pub(crate) use validator::for_each_css_ref_span;
+pub(crate) use validator::{for_each_css_ref_span, parse_container_rootfiles};
 pub use validator::validate;
 
 use crate::{
@@ -32,6 +32,42 @@ pub(crate) const MAX_ENTRY_NAME_BYTES: usize = 1024;
 /// streamed through, instead of being held in RAM for the whole pipeline.
 pub(crate) const SPOOL_THRESHOLD_BYTES: u64 = 4 * 1024 * 1024;
 
+fn is_windows_reserved_segment(seg: &str) -> bool {
+    if seg.is_empty() {
+        return false;
+    }
+    if seg.ends_with(['.', ' ']) {
+        return true;
+    }
+    let stem = seg.split('.').next().unwrap_or(seg).trim_end_matches(' ');
+    let upper = stem.to_ascii_uppercase();
+    matches!(
+        upper.as_str(),
+        "CON"
+            | "PRN"
+            | "AUX"
+            | "NUL"
+            | "COM1"
+            | "COM2"
+            | "COM3"
+            | "COM4"
+            | "COM5"
+            | "COM6"
+            | "COM7"
+            | "COM8"
+            | "COM9"
+            | "LPT1"
+            | "LPT2"
+            | "LPT3"
+            | "LPT4"
+            | "LPT5"
+            | "LPT6"
+            | "LPT7"
+            | "LPT8"
+            | "LPT9"
+    )
+}
+
 pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
     let bytes = name.as_bytes();
     let has_drive_prefix = bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':';
@@ -40,7 +76,9 @@ pub(crate) fn is_unsafe_zip_entry_path(name: &str) -> bool {
         || name.contains('\\')
         || name.starts_with('/')
         || has_drive_prefix
-        || name.split('/').any(|p| p == "..")
+        || name
+            .split('/')
+            .any(|p| p == ".." || is_windows_reserved_segment(p))
 }
 
 pub(crate) fn read_zip_entry_bounded<R: Read>(
@@ -285,13 +323,19 @@ pub(crate) fn process_cancellable_with_dir_keys(
     let output_key = collision_key(&output_name);
     let case_variant_exists = match dir_keys.as_deref() {
         Some(keys) => keys.contains(&output_key),
-        None => std::fs::read_dir(output_dir)
-            .map(|entries| {
-                entries
-                    .flatten()
-                    .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key)
-            })
-            .unwrap_or(false),
+        None => match std::fs::read_dir(output_dir) {
+            Ok(entries) => entries
+                .flatten()
+                .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key),
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
+            Err(err) => {
+                return Err(NuflowError::new(
+                    ErrorCode::Io,
+                    format!("Reading output directory {}: {err}", output_dir.display()),
+                )
+                .into());
+            }
+        },
     };
     if output == path
         || canon_output == canon_input
@@ -461,6 +505,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
         ..Default::default()
     };
     names.retain(|n| !crate::resources::is_os_artifact(n));
+    spool.retain(|n, _| !crate::resources::is_os_artifact(n));
 
     // NF-07: fail fast on container/OPF/encoding problems before image work;
     // UTF-16 text entries are transcoded to UTF-8 here.
@@ -531,7 +576,9 @@ pub(crate) fn process_cancellable_with_dir_keys(
                     }
                     *stats.details.entry(label).or_insert(0) += count;
                 }
-                *bytes = out.into_bytes();
+                if out != text {
+                    *bytes = out.into_bytes();
+                }
             }
         }
     }
@@ -843,7 +890,12 @@ pub(crate) fn preflight(entries: &mut [Entry]) -> Result<()> {
                     format!("Missing rootfile OPF: {opf_path}"),
                 ))
             })?;
-        let missing = validator::missing_required_metadata(&opf);
+        let missing = validator::check_required_metadata(&opf).map_err(|e| {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::ValidationFailed,
+                format!("Malformed OPF {opf_path}: {e:#}"),
+            ))
+        })?;
         if !missing.is_empty() {
             return Err(NuflowError::new(
                 ErrorCode::ValidationFailed,

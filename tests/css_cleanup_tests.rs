@@ -1196,3 +1196,76 @@ fn css_layout_rendition_layout_handles_namespaced_opf_meta() {
     assert!(opf.contains("reflowable"), "{opf}");
     assert!(!opf.contains("pre-paginated"), "{opf}");
 }
+
+#[test]
+fn remove_unused_css_follows_imports_without_whitespace_before_quote() {
+    let mut entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" href="main.css"/></head><body><p class="a">Hi</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/main.css".into(),
+            br#"@import"live.css";
+@import'live2.css';
+.a { color: #000; }"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/live.css".into(),
+            br#".a { margin: 0; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/live2.css".into(),
+            br#".a { padding: 0; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 0);
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/live.css"));
+    assert!(entries.iter().any(|e| e.0 == "OEBPS/live2.css"));
+}
+
+#[test]
+fn remove_embedded_fonts_preserves_generic_and_kept_families_and_handles_comment_before_colon() {
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="f1" href="Fonts/Dead.ttf" media-type="font/ttf"/><item id="s1" href="main.css" media-type="text/css"/></manifest></package>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/Fonts/Dead.ttf".into(), vec![1, 2, 3], false),
+        (
+            "OEBPS/main.css".into(),
+            br#"@font-face { font-family: "serif"; src: url("Fonts/Dead.ttf"); }
+@font-face { font-family: "Shared"; src: url("Fonts/Dead.ttf"); }
+@font-face { font-family: "Shared"; src: local("Georgia"); }
+@font-face { font-family: "DropMe"; src: url("Fonts/Dead.ttf"); }
+p { font-family: "Shared", serif; }
+span { font-family/*c*/: "DropMe", sans-serif; }"#
+                .to_vec(),
+            false,
+        ),
+    ];
+    assert_eq!(remove_embedded_fonts(&mut entries).unwrap(), 1);
+    let css = String::from_utf8(
+        entries
+            .iter()
+            .find(|e| e.0 == "OEBPS/main.css")
+            .unwrap()
+            .1
+            .clone(),
+    )
+    .unwrap();
+    assert!(css.contains(r#"local("Georgia")"#), "{css}");
+    assert!(css.contains(r#"font-family: "Shared", serif;"#), "{css}");
+    assert!(!css.contains("DropMe"), "{css}");
+    assert!(css.contains("sans-serif;"), "{css}");
+}
+

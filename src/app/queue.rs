@@ -139,63 +139,50 @@ impl App {
                                                 self.icons.as_ref().map(|i| &i.book),
                                                 14.0,
                                             );
-                                            let size_w = size_str
-                                                .as_ref()
-                                                .map(|s| {
-                                                    ui.fonts_mut(|f| {
-                                                        f.layout_no_wrap(
-                                                            s.clone(),
-                                                            egui::FontId::new(
-                                                                11.0,
-                                                                egui::FontFamily::Monospace,
-                                                            ),
-                                                            muted,
-                                                        )
-                                                        .size()
-                                                        .x
-                                                    }) + 8.0
+                                            let row_label = format!("{}. {}", idx + 1, name);
+                                            let size_galley = size_str.as_ref().map(|s| {
+                                                ui.fonts_mut(|f| {
+                                                    f.layout_no_wrap(
+                                                        s.clone(),
+                                                        egui::FontId::new(
+                                                            11.0,
+                                                            egui::FontFamily::Monospace,
+                                                        ),
+                                                        muted,
+                                                    )
                                                 })
+                                            });
+                                            let size_w = size_galley
+                                                .as_ref()
+                                                .map(|g| g.size().x + 8.0)
                                                 .unwrap_or(0.0);
                                             let max_name_w =
                                                 (ui.available_width() - size_w).max(40.0);
-                                            ui.add_sized(
-                                                [
-                                                    max_name_w.min(
-                                                        ui.fonts_mut(|f| {
-                                                            f.layout_no_wrap(
-                                                                format!("{}. {}", idx + 1, name),
-                                                                egui::FontId::new(
-                                                                    12.0,
-                                                                    egui::FontFamily::Monospace,
-                                                                ),
-                                                                queue_ink,
-                                                            )
-                                                            .size()
-                                                            .x
-                                                        }) + 2.0,
+                                            let name_w = ui.fonts_mut(|f| {
+                                                f.layout_no_wrap(
+                                                    row_label.clone(),
+                                                    egui::FontId::new(
+                                                        12.0,
+                                                        egui::FontFamily::Monospace,
                                                     ),
-                                                    row_h,
-                                                ],
+                                                    queue_ink,
+                                                )
+                                                .size()
+                                                .x
+                                            }) + 2.0;
+                                            ui.add_sized(
+                                                [max_name_w.min(name_w), row_h],
                                                 egui::Label::new(
-                                                    egui::RichText::new(format!(
-                                                        "{}. {}",
-                                                        idx + 1,
-                                                        name
-                                                    ))
-                                                    .family(egui::FontFamily::Monospace)
-                                                    .size(12.0)
-                                                    .color(queue_ink),
+                                                    egui::RichText::new(row_label)
+                                                        .family(egui::FontFamily::Monospace)
+                                                        .size(12.0)
+                                                        .color(queue_ink),
                                                 )
                                                 .truncate(),
                                             )
                                             .on_hover_text(p.display().to_string());
-                                            if let Some(sz) = size_str {
-                                                ui.label(
-                                                    egui::RichText::new(sz)
-                                                        .family(egui::FontFamily::Monospace)
-                                                        .size(11.0)
-                                                        .color(muted),
-                                                );
+                                            if let Some(galley) = size_galley {
+                                                ui.label(galley);
                                             }
                                         },
                                     );
@@ -266,11 +253,6 @@ impl App {
         } else if let Some(idx) = remove_idx {
             let removed = self.files.remove(idx);
             self.file_keys.remove(&Self::normalize_queue_key(&removed));
-            self.file_keys = self
-                .files
-                .iter()
-                .map(|p| Self::normalize_queue_key(p))
-                .collect();
             self.file_sizes.remove(&removed);
             self.queue_rev = self.queue_rev.wrapping_add(1);
             self.confirm_clear_queue = false;

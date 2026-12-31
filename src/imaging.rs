@@ -228,6 +228,33 @@ fn visit_jpeg_segments_reader<R: Read + Seek>(
     }
 }
 
+/// Read EXIF orientation tag (0x0112) from raw TIFF bytes without extra dependencies.
+/// Returns 1 when absent or invalid.
+fn read_tiff_exif_orientation(tiff: &[u8]) -> u8 {
+    let mut orientation = 1u8;
+    let mut tiff_cursor = Cursor::new(tiff);
+    if let Some((little_endian, ifd_offset)) = parse_tiff_header_reader(&mut tiff_cursor) {
+        let _ = visit_tiff_ifd_entries_reader(
+            &mut tiff_cursor,
+            tiff.len() as u64,
+            ifd_offset,
+            little_endian,
+            |tag, field_type, count, val_or_off, _| {
+                if tag == 0x0112 && field_type == 3 && count == 1 {
+                    if let Some(orient) = read_u16_slice(&val_or_off[0..2], little_endian) {
+                        if (1..=8).contains(&orient) {
+                            orientation = orient as u8;
+                        }
+                    }
+                    return false;
+                }
+                true
+            },
+        );
+    }
+    orientation
+}
+
 /// Read JPEG EXIF orientation tag (0x0112) from APP1 segment without extra dependencies.
 /// Returns 1 when absent, invalid, or non-JPEG.
 pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
@@ -237,37 +264,77 @@ pub fn read_jpeg_exif_orientation(bytes: &[u8]) -> u8 {
         |marker| marker == 0xE1,
         |marker, payload| {
             if marker == 0xE1 && payload.starts_with(b"Exif\0\0") {
-                let tiff = &payload[6..];
-                let mut tiff_cursor = Cursor::new(tiff);
-                if let Some((little_endian, ifd_offset)) =
-                    parse_tiff_header_reader(&mut tiff_cursor)
-                {
-                    let _ = visit_tiff_ifd_entries_reader(
-                        &mut tiff_cursor,
-                        tiff.len() as u64,
-                        ifd_offset,
-                        little_endian,
-                        |tag, field_type, count, val_or_off, _| {
-                            if tag == 0x0112 && field_type == 3 && count == 1 {
-                                if let Some(orient) =
-                                    read_u16_slice(&val_or_off[0..2], little_endian)
-                                {
-                                    if (1..=8).contains(&orient) {
-                                        orientation = orient as u8;
-                                    }
-                                }
-                                return false;
-                            }
-                            true
-                        },
-                    );
-                }
+                orientation = read_tiff_exif_orientation(&payload[6..]);
                 return false;
             }
             true
         },
     );
     orientation
+}
+
+fn read_png_exif_orientation(bytes: &[u8]) -> u8 {
+    if bytes.len() < 8 || &bytes[0..8] != b"\x89PNG\r\n\x1a\n" {
+        return 1;
+    }
+    let mut pos = 8usize;
+    while pos + 8 <= bytes.len() {
+        let Some(chunk_len) = read_u32_slice(&bytes[pos..pos + 4], false).map(|v| v as usize)
+        else {
+            break;
+        };
+        let chunk_type = &bytes[pos + 4..pos + 8];
+        let payload_start = pos + 8;
+        let Some(payload_end) = payload_start.checked_add(chunk_len) else {
+            break;
+        };
+        let Some(next) = payload_end.checked_add(4) else {
+            break;
+        };
+        if next > bytes.len() {
+            break;
+        }
+        if chunk_type == b"eXIf" {
+            return read_tiff_exif_orientation(&bytes[payload_start..payload_end]);
+        }
+        if chunk_type == b"IEND" {
+            break;
+        }
+        pos = next;
+    }
+    1
+}
+
+fn read_webp_exif_orientation(bytes: &[u8]) -> u8 {
+    if bytes.len() < 12 || &bytes[0..4] != b"RIFF" || &bytes[8..12] != b"WEBP" {
+        return 1;
+    }
+    let mut pos = 12usize;
+    while pos + 8 <= bytes.len() {
+        let fourcc = &bytes[pos..pos + 4];
+        let Some(chunk_len) = read_u32_slice(&bytes[pos + 4..pos + 8], true).map(|v| v as usize)
+        else {
+            break;
+        };
+        let payload_start = pos + 8;
+        let Some(payload_end) = payload_start.checked_add(chunk_len) else {
+            break;
+        };
+        if payload_end > bytes.len() {
+            break;
+        }
+        if fourcc == b"EXIF" {
+            let payload = &bytes[payload_start..payload_end];
+            let tiff = payload.strip_prefix(b"Exif\0\0").unwrap_or(payload);
+            return read_tiff_exif_orientation(tiff);
+        }
+        let padded = chunk_len.saturating_add(chunk_len & 1);
+        let Some(next) = payload_start.checked_add(padded) else {
+            break;
+        };
+        pos = next;
+    }
+    1
 }
 
 fn apply_exif_orientation(mut img: DynamicImage, orientation: u8) -> DynamicImage {
@@ -342,17 +409,20 @@ pub fn decode_image_bounded(bytes: &[u8]) -> Result<DynamicImage> {
             bail!("Unsupported image format: {format:?}");
         }
     }
-    let is_jpeg = reader.format() == Some(ImageFormat::Jpeg) || bytes.starts_with(&[0xFF, 0xD8]);
+    let detected_format = reader.format();
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_IMAGE_WIDTH);
     limits.max_image_height = Some(MAX_IMAGE_HEIGHT);
     limits.max_alloc = Some(MAX_IMAGE_ALLOC_BYTES);
     reader.limits(limits);
     let img = reader.decode()?;
-    let orientation = if is_jpeg {
-        read_jpeg_exif_orientation(bytes)
-    } else {
-        1
+    let orientation = match detected_format {
+        Some(ImageFormat::Jpeg) => read_jpeg_exif_orientation(bytes),
+        Some(ImageFormat::Png) => read_png_exif_orientation(bytes),
+        Some(ImageFormat::WebP) => read_webp_exif_orientation(bytes),
+        Some(ImageFormat::Tiff) => read_tiff_exif_orientation(bytes),
+        None if bytes.starts_with(&[0xFF, 0xD8]) => read_jpeg_exif_orientation(bytes),
+        _ => 1,
     };
     Ok(apply_exif_orientation(img, orientation))
 }
@@ -914,12 +984,23 @@ pub(crate) fn convert_entries_spooled(
         }))
     };
     let run_job = |job: &Job| -> JobOutcome {
-        match execute_job(job) {
-            Ok(Some(item)) => JobOutcome::Ok(item),
-            Ok(None) => JobOutcome::Aborted,
-            Err(err) => {
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| execute_job(job)));
+        match result {
+            Ok(Ok(Some(item))) => JobOutcome::Ok(item),
+            Ok(Ok(None)) => JobOutcome::Aborted,
+            Ok(Err(err)) => {
                 aborted.store(true, std::sync::atomic::Ordering::Relaxed);
                 JobOutcome::Err(err)
+            }
+            Err(_) => {
+                aborted.store(true, std::sync::atomic::Ordering::Relaxed);
+                JobOutcome::Err(
+                    NuflowError::new(
+                        ErrorCode::ImageDecode,
+                        format!("Image worker panicked while decoding {}", job.name),
+                    )
+                    .into(),
+                )
             }
         }
     };
@@ -927,7 +1008,18 @@ pub(crate) fn convert_entries_spooled(
     let results: Vec<JobOutcome> = if threads <= 1 {
         jobs.iter().map(run_job).collect()
     } else if let Some(pool) = shared_image_pool() {
-        pool.install(|| jobs.par_iter().map(run_job).collect())
+        let mut out = Vec::with_capacity(jobs.len());
+        pool.install(|| {
+            for chunk in jobs.chunks(threads) {
+                if aborted.load(std::sync::atomic::Ordering::Relaxed) {
+                    out.extend(chunk.iter().map(|_| JobOutcome::Aborted));
+                    continue;
+                }
+                let chunk_outcomes: Vec<JobOutcome> = chunk.par_iter().map(run_job).collect();
+                out.extend(chunk_outcomes);
+            }
+        });
+        out
     } else {
         jobs.iter().map(run_job).collect()
     };
@@ -1276,11 +1368,15 @@ fn detect_jpeg_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
     let mut traits = ImageTraits::default();
     visit_jpeg_segments_reader(
         r,
-        |marker| marker == 0xE2 || matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB),
+        |marker| {
+            marker == 0xE2 || matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF)
+        },
         |marker, payload| {
             if marker == 0xE2 && payload.starts_with(b"ICC_PROFILE\0") {
                 traits.icc_profile = true;
-            } else if matches!(marker, 0xC0..=0xC3 | 0xC9..=0xCB) && payload.len() >= 6 {
+            } else if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF)
+                && payload.len() >= 6
+            {
                 traits.high_bit_depth |= payload[0] > 8;
                 traits.cmyk |= payload[5] == 4;
             }
@@ -1381,8 +1477,9 @@ fn detect_tiff_reader<R: Read + Seek>(r: &mut R) -> ImageTraits {
                 true
             },
         );
-        pages += 1;
-        let _ = read_any_entry;
+        if read_any_entry {
+            pages += 1;
+        }
         ifd = next_ifd.flatten().unwrap_or(0);
     }
     traits.multi_page = pages > 1;

@@ -829,3 +829,86 @@ fn imaging_round7_structural_gif_frames_and_tiff_edge_cases() {
         .unwrap();
     assert!(!detect_image_traits("still.gif", &single_gif).animated);
 }
+
+#[test]
+fn detect_tiff_empty_second_ifd_is_not_flagged_multi_page() {
+    let mut tiff = vec![0u8; 48];
+    tiff[0..4].copy_from_slice(b"II*\0");
+    tiff[4..8].copy_from_slice(&8u32.to_le_bytes()); // IFD0 at 8
+    tiff[8..10].copy_from_slice(&1u16.to_le_bytes()); // 1 real entry in IFD0
+    tiff[10..12].copy_from_slice(&256u16.to_le_bytes()); // ImageWidth
+    tiff[12..14].copy_from_slice(&4u16.to_le_bytes()); // LONG
+    tiff[14..18].copy_from_slice(&1u32.to_le_bytes()); // count = 1
+    tiff[18..22].copy_from_slice(&16u32.to_le_bytes()); // value = 16
+    tiff[22..26].copy_from_slice(&30u32.to_le_bytes()); // next IFD at 30
+    tiff[30..32].copy_from_slice(&0u16.to_le_bytes()); // 0 entries in trailing IFD
+    tiff[32..36].copy_from_slice(&0u32.to_le_bytes()); // end
+    assert!(!detect_image_traits("empty_tail.tif", &tiff).multi_page);
+}
+
+#[test]
+fn decode_image_bounded_applies_png_and_webp_exif_orientation() {
+    fn tiff_orientation_payload(orientation: u16) -> Vec<u8> {
+        let mut tiff = Vec::new();
+        tiff.extend_from_slice(b"II*\0");
+        tiff.extend_from_slice(&8u32.to_le_bytes());
+        tiff.extend_from_slice(&1u16.to_le_bytes());
+        tiff.extend_from_slice(&0x0112u16.to_le_bytes()); // Orientation tag
+        tiff.extend_from_slice(&3u16.to_le_bytes()); // SHORT
+        tiff.extend_from_slice(&1u32.to_le_bytes()); // count = 1
+        tiff.extend_from_slice(&orientation.to_le_bytes());
+        tiff.extend_from_slice(&[0u8; 2]);
+        tiff.extend_from_slice(&0u32.to_le_bytes());
+        tiff
+    }
+
+    let mut rgb = RgbImage::from_pixel(4, 2, Rgb([20, 40, 220]));
+    rgb.put_pixel(0, 0, Rgb([240, 20, 20]));
+
+    // PNG with eXIf chunk (orientation 6 => 90° CW => 2x4, red pixel at (1, 0)).
+    let mut base_png = Vec::new();
+    image::codecs::png::PngEncoder::new(&mut base_png)
+        .write_image(rgb.as_raw(), 4, 2, ExtendedColorType::Rgb8)
+        .unwrap();
+    let iend_pos = base_png.len() - 12;
+    let exif_tiff = tiff_orientation_payload(6);
+    let mut exif_chunk = b"eXIf".to_vec();
+    exif_chunk.extend_from_slice(&exif_tiff);
+    let mut png_with_exif = base_png[..iend_pos].to_vec();
+    png_with_exif.extend_from_slice(&(exif_tiff.len() as u32).to_be_bytes());
+    png_with_exif.extend_from_slice(&exif_chunk);
+    png_with_exif.extend_from_slice(&crc32_ieee(&exif_chunk).to_be_bytes());
+    png_with_exif.extend_from_slice(&base_png[iend_pos..]);
+
+    let decoded_png = decode_image_bounded(&png_with_exif).unwrap();
+    assert_eq!((decoded_png.width(), decoded_png.height()), (2, 4));
+    let p_rgb = decoded_png.to_rgb8();
+    assert!(p_rgb.get_pixel(1, 0)[0] > 180 && p_rgb.get_pixel(1, 0)[2] < 80);
+
+    // WebP with trailing EXIF chunk (orientation 8 => 90° CCW => 2x4, red pixel at (0, 3)).
+    let mut webp = encode_image(
+        &DynamicImage::ImageRgb8(rgb),
+        Settings {
+            format: OutputFormat::Webp,
+            lossless: true,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut webp_exif = b"Exif\0\0".to_vec();
+    webp_exif.extend_from_slice(&tiff_orientation_payload(8));
+    webp.extend_from_slice(b"EXIF");
+    webp.extend_from_slice(&(webp_exif.len() as u32).to_le_bytes());
+    webp.extend_from_slice(&webp_exif);
+    if webp_exif.len() & 1 == 1 {
+        webp.push(0);
+    }
+    let riff_len = (webp.len() - 8) as u32;
+    webp[4..8].copy_from_slice(&riff_len.to_le_bytes());
+
+    let decoded_webp = decode_image_bounded(&webp).unwrap();
+    assert_eq!((decoded_webp.width(), decoded_webp.height()), (2, 4));
+    let w_rgb = decoded_webp.to_rgb8();
+    assert!(w_rgb.get_pixel(0, 3)[0] > 180 && w_rgb.get_pixel(0, 3)[2] < 80);
+}
+

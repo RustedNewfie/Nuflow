@@ -1013,10 +1013,14 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
                 }
             }
             "language_explicit" => {
-                language_explicit = matches!(
-                    val.to_ascii_lowercase().as_str(),
-                    "true" | "1" | "yes" | "on"
-                );
+                language_explicit = match val.to_ascii_lowercase().as_str() {
+                    "true" | "1" | "yes" | "on" => true,
+                    "false" | "0" | "no" | "off" => false,
+                    _ => {
+                        issues.push("invalid language_explicit");
+                        false
+                    }
+                };
             }
             "theme" => {
                 theme = AppTheme::from_key(val);
@@ -1163,3 +1167,30 @@ pub fn save_prefs(
         tr,
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn invalid_language_explicit_records_warning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let cfg_path = tmp.path().join("settings.cfg");
+        std::fs::write(
+            &cfg_path,
+            "default_width=1024\ndefault_height=1448\nlanguage=fr\nlanguage_explicit=maybe\n",
+        )
+        .unwrap();
+        let (prefs, warning) = load_saved_prefs_with_warning_from(&cfg_path);
+        assert_eq!(prefs.language, None);
+        assert_eq!(prefs.default_width, 1024);
+        assert_eq!(prefs.default_height, 1448);
+        assert!(
+            warning
+                .as_deref()
+                .is_some_and(|w| w.contains("invalid language_explicit")),
+            "expected invalid language_explicit warning, got {warning:?}"
+        );
+    }
+}
+

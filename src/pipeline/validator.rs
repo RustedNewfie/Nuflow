@@ -182,7 +182,9 @@ pub(crate) fn for_each_css_ref_span(css: &str, mut on_ref: impl FnMut(usize, usi
         if b == b'@'
             && i + 7 <= len
             && bytes[i..i + 7].eq_ignore_ascii_case(b"@import")
-            && bytes.get(i + 7).is_some_and(|c| c.is_ascii_whitespace())
+            && bytes
+                .get(i + 7)
+                .is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'"' | b'\''))
         {
             let mut p = i + 7;
             while p < len && bytes[p].is_ascii_whitespace() {
@@ -1048,7 +1050,8 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
 }
 
 /// Required dc metadata present in an OPF document (NF-09 preflight helper).
-pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
+/// Returns an error if the OPF XML is malformed instead of misreporting missing metadata.
+pub(crate) fn check_required_metadata(opf_xml: &str) -> Result<Vec<&'static str>> {
     let mut dc = DcMetadataTracker::default();
     let mut reader = Reader::from_str(strip_utf8_bom(opf_xml));
     loop {
@@ -1062,11 +1065,18 @@ pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
                 let local = e.local_name();
                 let _ = dc.on_end(local.as_ref().as_bytes());
             }
-            Ok(Event::Eof) | Err(_) => break,
+            Ok(Event::Eof) => break,
+            Err(err) => return Err(err).context("Malformed OPF XML"),
             _ => {}
         }
     }
-    dc.missing()
+    Ok(dc.missing())
+}
+
+/// Required dc metadata present in an OPF document (NF-09 preflight helper).
+#[cfg(test)]
+pub(crate) fn missing_required_metadata(opf_xml: &str) -> Vec<&'static str> {
+    check_required_metadata(opf_xml).unwrap_or_else(|_| DcMetadataTracker::default().missing())
 }
 
 #[cfg(test)]

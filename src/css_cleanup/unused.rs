@@ -6,7 +6,7 @@ use super::{
     shared::{
         decode_xml_entities_basic, find_pi_end, find_tag_spans_ci, for_each_tag_attr_raw,
         is_css_file, is_dynamic_script_ext, is_markup_for_css, skip_markup_ignored,
-        skip_markup_ignored_or_pi, skip_raw_tag_end, transform_style_blocks,
+        skip_markup_ignored_or_pi, skip_raw_tag_end, for_each_style_block, transform_style_blocks,
     },
 };
 use crate::{html_cleanup, resources, types::Entry};
@@ -238,7 +238,9 @@ fn collect_css_imports(
         if b == b'@'
             && i + 7 <= len
             && bytes[i..i + 7].eq_ignore_ascii_case(b"@import")
-            && bytes.get(i + 7).is_some_and(|c| c.is_ascii_whitespace())
+            && bytes
+                .get(i + 7)
+                .is_some_and(|c| c.is_ascii_whitespace() || matches!(c, b'"' | b'\''))
         {
             if let Some((vs, ve, next)) = css_import_url_target(&clean, i + 7) {
                 let raw = &clean[vs..ve];
@@ -624,7 +626,7 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 }
             }
 
-            let _ = transform_style_blocks(&stripped, |css| {
+            for_each_style_block(&stripped, |css| {
                 collect_css_imports(
                     name,
                     css,
@@ -633,7 +635,6 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                     &all_css,
                     &mut can_remove_files,
                 );
-                String::new()
             });
         }
 
@@ -653,9 +654,9 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         if can_remove_files {
             let removed_css: HashSet<String> = all_css.difference(&referenced).cloned().collect();
             if !removed_css.is_empty() {
+                resources::remove_opf_items(entries, &removed_css)?;
                 stats.stylesheets_removed = removed_css.len();
                 entries.retain(|(n, _, _)| !removed_css.contains(n));
-                resources::remove_opf_items(entries, &removed_css)?;
             }
         }
     }

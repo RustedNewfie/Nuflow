@@ -255,11 +255,12 @@ fn is_meaningless_alt(alt: &str, src: Option<&str>) -> bool {
         return true;
     }
     let lower = alt.to_ascii_lowercase();
-    if [
-        ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg",
-    ]
-    .iter()
-    .any(|ext| lower.ends_with(ext))
+    if !alt.chars().any(char::is_whitespace)
+        && [
+            ".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".tif", ".tiff", ".svg",
+        ]
+        .iter()
+        .any(|ext| lower.ends_with(ext))
     {
         return true;
     }
@@ -763,6 +764,16 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                     Some(b'p')
                 } else if starts_with_closing_tag_ci(tag, "code") {
                     Some(b'c')
+                } else if starts_with_closing_tag_ci(tag, "textarea") {
+                    Some(b't')
+                } else if starts_with_closing_tag_ci(tag, "kbd") {
+                    Some(b'k')
+                } else if starts_with_closing_tag_ci(tag, "samp") {
+                    Some(b's')
+                } else if starts_with_closing_tag_ci(tag, "var") {
+                    Some(b'v')
+                } else if starts_with_closing_tag_ci(tag, "xmp") {
+                    Some(b'x')
                 } else {
                     None
                 };
@@ -777,6 +788,16 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                         protected_stack.push(b'p');
                     } else if starts_with_tag_ci(tag, "code") {
                         protected_stack.push(b'c');
+                    } else if starts_with_tag_ci(tag, "textarea") {
+                        protected_stack.push(b't');
+                    } else if starts_with_tag_ci(tag, "kbd") {
+                        protected_stack.push(b'k');
+                    } else if starts_with_tag_ci(tag, "samp") {
+                        protected_stack.push(b's');
+                    } else if starts_with_tag_ci(tag, "var") {
+                        protected_stack.push(b'v');
+                    } else if starts_with_tag_ci(tag, "xmp") {
+                        protected_stack.push(b'x');
                     }
                 }
                 if starts_with_tag_ci(tag, "section")
@@ -795,7 +816,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                     || starts_with_tag_ci(tag, "h5")
                     || starts_with_tag_ci(tag, "h6")
                 {
-                    protected_stack.retain(|&k| k != b'c');
+                    protected_stack.retain(|&k| !matches!(k, b'c' | b'k' | b's' | b'v'));
                 }
                 i = tag_end + 1;
                 text_start = i;

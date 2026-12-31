@@ -850,3 +850,90 @@ fn validate_accepts_dtbook_spine_media_type() {
     );
     assert!(validate(&epub, OutputFormat::Webp).is_ok());
 }
+
+#[test]
+fn validate_rejects_import_without_whitespace_before_quote() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("import_no_space.epub");
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><p>ok</p></body></html>"#,
+            ),
+            ("OEBPS/style.css", br#"@import"missing.css";"#),
+        ],
+    );
+    assert!(validate(&epub, OutputFormat::Webp).is_err());
+}
+
+#[test]
+fn process_reports_malformed_opf_xml_instead_of_missing_metadata() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("malformed_opf.epub");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    write_custom_epub(
+        &epub,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>Broken</metadata></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+            ),
+        ],
+    );
+    let err = process(&epub, Settings::default(), &out_dir).unwrap_err();
+    let msg = format!("{err:#}");
+    assert!(
+        msg.contains("Malformed OPF"),
+        "expected Malformed OPF error, got: {msg}"
+    );
+}
+
+#[test]
+fn validate_and_process_reject_windows_reserved_and_trailing_dot_zip_paths() {
+    let tmp = tempfile::tempdir().unwrap();
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    for bad_path in [
+        "OEBPS/CON",
+        "OEBPS/NUL.txt",
+        "OEBPS/com1.xhtml",
+        "OEBPS/dir./a.xhtml",
+        "OEBPS/space /a.xhtml",
+    ] {
+        let epub = tmp.path().join("reserved.epub");
+        write_custom_epub(
+            &epub,
+            &[
+                (
+                    "OEBPS/package.opf",
+                    br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                ),
+                (
+                    "OEBPS/ch1.xhtml",
+                    br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><p>ok</p></body></html>"#,
+                ),
+                (bad_path, b"x"),
+            ],
+        );
+        assert!(
+            validate(&epub, OutputFormat::Webp).is_err(),
+            "validate should reject {bad_path}"
+        );
+        assert!(
+            process(&epub, Settings::default(), &out_dir).is_err(),
+            "process should reject {bad_path}"
+        );
+    }
+}
+

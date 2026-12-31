@@ -2,8 +2,8 @@ use super::{
     console::{log_line_color, LogKind},
     flags::paint_flag_icon,
     theme::{
-        draw_icon, eink_card_frame, eink_visuals, primary_icon_button, reader_preset_combo,
-        render_app_icon, PresetChange,
+        draw_icon, eink_card_frame, eink_checkbox, eink_visuals, primary_icon_button,
+        reader_preset_combo, render_app_icon, PresetChange,
     },
     App,
 };
@@ -176,7 +176,9 @@ impl App {
         }
         let tr = self.lang.tr();
         let mut open = self.show_settings;
-        let mut close_clicked = !self.show_about && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let mut close_clicked = !self.show_about
+            && !egui::Popup::is_any_open(ctx)
+            && ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let mut refresh_menu = false;
 
         let viewport = ctx.content_rect();
@@ -209,7 +211,7 @@ impl App {
             .resizable(true)
             .default_width(win_width)
             .default_height((viewport.height() - 32.0).clamp(300.0, 640.0))
-            .min_height((viewport.height() - 32.0).clamp(300.0, 640.0))
+            .min_height(260.0)
             .anchor(egui::Align2::CENTER_CENTER, [0.0, 0.0])
             .open(&mut open)
             .show(ctx, |ui| {
@@ -336,8 +338,6 @@ impl App {
                                         if clicked && self.settings_lang != candidate {
                                             self.settings_lang = candidate;
                                             self.settings_lang_explicit = true;
-                                            self.lang = candidate;
-                                            refresh_menu = true;
                                             self.settings_status = None;
                                             self.confirm_reset_defaults = false;
                                         }
@@ -386,13 +386,13 @@ impl App {
                             ui.heading(self.lang.settings_output_heading());
                         });
                         ui.add_space(4.0);
-                        if ui
-                            .checkbox(
-                                &mut self.settings_append_format_suffix,
-                                self.lang.chk_append_format_suffix(),
-                            )
-                            .on_hover_text(self.lang.tooltip_append_format_suffix())
-                            .changed()
+                        if eink_checkbox(
+                            ui,
+                            &mut self.settings_append_format_suffix,
+                            self.lang.chk_append_format_suffix(),
+                            self.lang.tooltip_append_format_suffix(),
+                        )
+                        .changed()
                         {
                             self.settings_status = None;
                             self.confirm_reset_defaults = false;
@@ -408,7 +408,7 @@ impl App {
                     self.lang.tr(),
                 );
                 let can_save = live_check.is_ok();
-                let is_dark = self.theme.is_dark();
+                let is_dark = self.settings_theme.is_dark();
                 let unsaved = self.has_unsaved_settings();
                 if let Err(err) = &live_check {
                     ui.colored_label(log_line_color(LogKind::Error, is_dark), err);
@@ -529,10 +529,9 @@ impl App {
                 ctx.set_visuals(eink_visuals(self.theme));
                 self.settings_theme = self.theme;
             }
-            if self.settings_lang != self.lang {
+            if self.settings_lang != self.lang || self.settings_lang_explicit != self.lang_explicit {
                 self.settings_lang = self.lang;
                 self.settings_lang_explicit = self.lang_explicit;
-                self.refresh_native_menu(ctx);
             }
         }
         self.show_settings = open && !close_clicked;

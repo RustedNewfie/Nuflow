@@ -31,6 +31,7 @@ if (-not $SkipTests) {
   }
 }
 
+$env:NUFLOW_REQUIRE_WIN_RESOURCES = "1"
 cargo build --release --locked --target $Target
 if ($LASTEXITCODE -ne 0) {
   throw "cargo build failed with exit code $LASTEXITCODE"

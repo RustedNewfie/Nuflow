@@ -39,10 +39,16 @@ fn embed_windows_resources() -> Result<(), String> {
         .filter_map(|s| s.parse::<u32>().ok())
         .next()
         .unwrap_or(0);
-    let icon_rc = icon_path
-        .to_string_lossy()
-        .replace('\\', "/")
-        .replace('"', "\"\"");
+    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
+    let escape_rc_path = |path: &Path| {
+        let normalized = path.to_string_lossy().replace('\\', "/");
+        if target_env == "gnu" {
+            normalized.replace('"', "\\\"")
+        } else {
+            normalized.replace('"', "\"\"")
+        }
+    };
+    let icon_rc = escape_rc_path(&icon_path);
 
     let manifest_content = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
@@ -65,10 +71,7 @@ fn embed_windows_resources() -> Result<(), String> {
 "#;
     let manifest_path = out_dir.join("nuflow.exe.manifest");
     fs::write(&manifest_path, manifest_content).map_err(|e| format!("write manifest: {e}"))?;
-    let manifest_rc = manifest_path
-        .to_string_lossy()
-        .replace('\\', "/")
-        .replace('"', "\"\"");
+    let manifest_rc = escape_rc_path(&manifest_path);
 
     let rc_content = format!(
         r#"1 ICON "{icon_rc}"
@@ -108,7 +111,6 @@ END
     let rc_path = out_dir.join("nuflow.rc");
     fs::write(&rc_path, rc_content).map_err(|e| format!("write nuflow.rc: {e}"))?;
 
-    let target_env = env::var("CARGO_CFG_TARGET_ENV").unwrap_or_default();
     let target_arch = env::var("CARGO_CFG_TARGET_ARCH").unwrap_or_default();
 
     if target_env == "gnu" {

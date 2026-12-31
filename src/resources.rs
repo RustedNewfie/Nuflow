@@ -658,7 +658,7 @@ fn rewrite_tag_attrs(
         let orig = &tag[val_start..val_end];
         let rewritten = if is_uri_attr_name(name) {
             Some(rewrite_uri(base, orig, map, true))
-        } else if name.eq_ignore_ascii_case("srcset") {
+        } else if name.eq_ignore_ascii_case("srcset") || name.eq_ignore_ascii_case("imagesrcset") {
             Some(rewrite_srcset_value(base, orig, map))
         } else if treat_style_as_css && name.eq_ignore_ascii_case("style") {
             Some(rewrite_outside_css_comments(orig, |seg| {
@@ -823,7 +823,7 @@ fn collect_refs_in_tag(
             if let Some(path) = resolve(base, &decoded) {
                 found.insert(path);
             }
-        } else if name.eq_ignore_ascii_case("srcset") {
+        } else if name.eq_ignore_ascii_case("srcset") || name.eq_ignore_ascii_case("imagesrcset") {
             for item in val.split(',') {
                 if let Some(url) = item.split_whitespace().next() {
                     let decoded = crate::css_cleanup::decode_xml_entities_basic(url);
@@ -1455,7 +1455,14 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
     let media_attr = format!("media-type=\"{target_mime}\"");
 
     let mut claimed = HashSet::new();
-    let first_opf = opfs[0];
+    let container_primary_opf = entries
+        .iter()
+        .find(|(n, _, d)| !*d && n == "META-INF/container.xml")
+        .and_then(|(_, bytes, _)| std::str::from_utf8(bytes).ok())
+        .and_then(|xml| crate::pipeline::parse_container_rootfiles(xml).ok())
+        .and_then(|paths| paths.into_iter().next())
+        .and_then(|primary| opfs.iter().copied().find(|&idx| entries[idx].0 == primary));
+    let first_opf = container_primary_opf.unwrap_or(opfs[0]);
 
     for index in opfs {
         let name = entries[index].0.clone();

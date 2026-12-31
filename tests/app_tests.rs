@@ -458,7 +458,7 @@ fn format_summary_log_line_reports_conversion_efficiency_and_highlights_savings(
     );
 
     let partial = format_summary_log_line_localized(1, 3, 5_000_000, 2_000_000, i18n::Language::En);
-    assert_eq!(partial.kind, LogKind::Success);
+    assert_eq!(partial.kind, LogKind::Warning);
     assert_eq!(
         partial.text,
         "1 out of 3 successfully converted - Saved 3.00 MB (60.0%)"
@@ -500,7 +500,7 @@ fn format_summary_log_line_handles_net_growth_and_localization() {
 
     let pl_grown =
         format_summary_log_line_localized(1, 2, 1_000_000, 1_250_000, i18n::Language::Pl);
-    assert_eq!(pl_grown.kind, LogKind::Success);
+    assert_eq!(pl_grown.kind, LogKind::Warning);
     assert_eq!(
         pl_grown.text,
         "Pomyślnie przekonwertowano 1 z 2 - Większe o 0.25 MB (+25.0%)"
@@ -1386,7 +1386,7 @@ fn made_with_layout_job_themed_switches_heart_color_for_dark_mode() {
 
 #[test]
 fn format_byte_size_and_pair_show_kb_for_small_nonzero_sizes() {
-    assert_eq!(format_byte_size(0), "0.00 MB");
+    assert_eq!(format_byte_size(0), "0.0 KB");
     assert_eq!(format_byte_size(4_200), "4.2 KB");
     assert_eq!(format_byte_size(9_999), "10.0 KB");
     assert_eq!(format_byte_size(10_000), "10.0 KB");
@@ -1396,7 +1396,7 @@ fn format_byte_size_and_pair_show_kb_for_small_nonzero_sizes() {
 
     assert_eq!(format_byte_size_pair(4_200, 2_100), "4.2→2.1 KB (+50.0%)");
     assert_eq!(format_byte_size_pair(20_000, 5_000), "20.0→5.0 KB (+75.0%)");
-    assert_eq!(format_byte_size_pair(0, 0), "0.00→0.00 MB (+0.0%)");
+    assert_eq!(format_byte_size_pair(0, 0), "0.0→0.0 KB (+0.0%)");
     assert_eq!(
         format_byte_size_pair(1_500_000, 500_000),
         "1.50→0.50 MB (+66.7%)"
@@ -1789,3 +1789,64 @@ fn app_queue_remove_item_resyncs_file_keys() {
     assert!(app.file_keys.contains(&App::normalize_queue_key(&epub_b)));
     assert!(!app.file_keys.contains(&App::normalize_queue_key(&epub_a)));
 }
+
+#[test]
+fn settings_unsaved_tracks_language_explicit_change() {
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    assert!(!app.lang_explicit);
+    assert!(!app.settings_lang_explicit);
+    assert!(!app.has_unsaved_settings());
+
+    app.settings_lang_explicit = true;
+    assert!(app.has_unsaved_settings());
+
+    app.settings_lang_explicit = false;
+    assert!(!app.has_unsaved_settings());
+}
+
+#[test]
+fn build_log_layout_job_preserves_monospace_family_for_bold_range() {
+    let summary =
+        format_summary_log_line_localized(2, 2, 10_000_000, 4_000_000, i18n::Language::En);
+    let mono = FontId::new(12.0, FontFamily::Monospace);
+    let job = build_log_layout_job(&[summary], mono.clone(), 600.0, false);
+    assert_eq!(job.sections.len(), 2);
+    assert_eq!(job.sections[0].format.font_id, mono);
+    assert_eq!(job.sections[1].format.font_id, mono);
+}
+
+#[test]
+fn add_with_report_skips_missing_and_unreadable_paths_cleanly() {
+    let tmp = tempfile::tempdir().unwrap();
+    let missing = tmp.path().join("does_not_exist.epub");
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    let report = app.add_with_report(vec![missing]);
+    assert_eq!(report.added, 0);
+    assert_eq!(report.skipped_unsupported, 1);
+    assert!(app.files.is_empty());
+
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let locked = tmp.path().join("locked_dir");
+        std::fs::create_dir_all(&locked).unwrap();
+        let mut perms = std::fs::metadata(&locked).unwrap().permissions();
+        perms.set_mode(0o000);
+        if std::fs::set_permissions(&locked, perms).is_ok() {
+            let can_still_read = std::fs::read_dir(&locked).is_ok();
+            let report_locked = app.add_with_report(vec![locked.clone()]);
+            let mut restore = std::fs::metadata(&locked).unwrap().permissions();
+            restore.set_mode(0o755);
+            let _ = std::fs::set_permissions(&locked, restore);
+            if !can_still_read {
+                assert_eq!(report_locked.added, 0);
+                assert_eq!(report_locked.skipped_unsupported, 1);
+                assert!(app
+                    .log_lines()
+                    .iter()
+                    .any(|l| l.kind == LogKind::Warning));
+            }
+        }
+    }
+}
+

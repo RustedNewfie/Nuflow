@@ -371,6 +371,7 @@ impl App {
         width_diff
             || height_diff
             || self.settings_lang != self.lang
+            || self.settings_lang_explicit != self.lang_explicit
             || self.settings_theme != self.theme
             || self.settings_append_format_suffix != self.append_format_suffix
     }
@@ -578,53 +579,61 @@ impl App {
 
     pub fn add_with_report(&mut self, paths: Vec<PathBuf>) -> AddReport {
         let mut report = AddReport::default();
+        let mut unreadable_dirs: Vec<String> = Vec::new();
+        let mut enqueue_file = |f: PathBuf| {
+            let key = Self::normalize_queue_key(&f);
+            if self.file_keys.contains(&key) {
+                report.skipped_duplicate += 1;
+            } else {
+                let size = std::fs::metadata(&f).ok().map(|m| m.len());
+                self.file_sizes.insert(f.clone(), size);
+                self.file_keys.insert(key);
+                self.files.push(f);
+                report.added += 1;
+            }
+        };
         for p in paths {
             if p.is_dir() {
                 // Non-recursive by design: a dropped folder adds its immediate EPUB files.
-                if let Ok(items) = std::fs::read_dir(&p) {
-                    let mut entries: Vec<_> =
-                        items.filter_map(|e| e.ok().map(|e| e.path())).collect();
-                    entries.sort();
-                    for f in entries {
-                        if !f.is_file() {
-                            continue;
+                match std::fs::read_dir(&p) {
+                    Ok(items) => {
+                        let mut entries: Vec<_> =
+                            items.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                        entries.sort();
+                        for f in entries {
+                            if !f.is_file() {
+                                continue;
+                            }
+                            if !f
+                                .extension()
+                                .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
+                            {
+                                report.skipped_unsupported += 1;
+                                continue;
+                            }
+                            enqueue_file(f);
                         }
-                        if !f
-                            .extension()
-                            .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
-                        {
-                            report.skipped_unsupported += 1;
-                            continue;
-                        }
-                        let key = Self::normalize_queue_key(&f);
-                        if self.file_keys.contains(&key) {
-                            report.skipped_duplicate += 1;
-                        } else {
-                            let size = std::fs::metadata(&f).ok().map(|m| m.len());
-                            self.file_sizes.insert(f.clone(), size);
-                            self.file_keys.insert(key);
-                            self.files.push(f);
-                            report.added += 1;
-                        }
+                    }
+                    Err(err) => {
+                        report.skipped_unsupported += 1;
+                        unreadable_dirs.push(format!("{}: {err}", p.display()));
                     }
                 }
             } else if p.is_file()
                 && p.extension()
                     .is_some_and(|e| e.eq_ignore_ascii_case("epub"))
             {
-                let key = Self::normalize_queue_key(&p);
-                if self.file_keys.contains(&key) {
-                    report.skipped_duplicate += 1;
-                } else {
-                    let size = std::fs::metadata(&p).ok().map(|m| m.len());
-                    self.file_sizes.insert(p.clone(), size);
-                    self.file_keys.insert(key);
-                    self.files.push(p);
-                    report.added += 1;
-                }
+                enqueue_file(p);
             } else {
                 report.skipped_unsupported += 1;
             }
+        }
+        for msg in unreadable_dirs {
+            self.push_log(LogLine {
+                kind: LogKind::Warning,
+                text: format!("⚠ {msg}"),
+                bold_range: None,
+            });
         }
         if report.added > 0 {
             self.queue_rev = self.queue_rev.wrapping_add(1);
@@ -1201,15 +1210,11 @@ impl eframe::App for App {
                     let mut copy_clicked = false;
                     let mut clear_log_clicked = false;
                     ui.horizontal(|ui| {
-                        let line_word = if self.log.len() == 1 { "line" } else { "lines" };
                         ui.label(
-                            egui::RichText::new(format!(
-                                "Console output · selectable ({} {line_word})",
-                                self.log.len()
-                            ))
-                            .family(egui::FontFamily::Monospace)
-                            .size(11.0)
-                            .color(muted),
+                            egui::RichText::new(self.lang.label_console_header(self.log.len()))
+                                .family(egui::FontFamily::Monospace)
+                                .size(11.0)
+                                .color(muted),
                         );
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                             ui.spacing_mut().item_spacing.x = 6.0;
@@ -1217,18 +1222,18 @@ impl eframe::App for App {
                                 ui,
                                 self.icons.as_ref().map(|i| &i.clear),
                                 MiniIcon::None,
-                                "Clear log",
+                                self.lang.btn_clear_log(),
                                 has_logs,
-                                "Clear console output",
+                                self.lang.tooltip_clear_log(),
                             )
                             .clicked()
                             {
                                 clear_log_clicked = true;
                             }
                             let (copy_icon, copy_label) = if is_copied {
-                                (MiniIcon::Check, "Copied")
+                                (MiniIcon::Check, self.lang.btn_copied_log())
                             } else {
-                                (MiniIcon::Copy, "Copy log")
+                                (MiniIcon::Copy, self.lang.btn_copy_log())
                             };
                             if show_console_button(
                                 ui,
@@ -1236,7 +1241,7 @@ impl eframe::App for App {
                                 copy_icon,
                                 copy_label,
                                 has_logs,
-                                "Copy console output to clipboard",
+                                self.lang.tooltip_copy_log(),
                             )
                             .clicked()
                             {
@@ -1271,10 +1276,9 @@ impl eframe::App for App {
 
                     if self.log.is_empty() {
                         ui.label(
-                            egui::RichText::new(format!(
-                                "Ready. Run {} or {} to inspect byte savings and cleanup counts.",
-                                tr.btn_preview, tr.btn_convert
-                            ))
+                            egui::RichText::new(
+                                self.lang.label_console_empty(tr.btn_preview, tr.btn_convert),
+                            )
                             .family(egui::FontFamily::Monospace)
                             .size(11.5)
                             .color(muted),

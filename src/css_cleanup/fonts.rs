@@ -191,7 +191,61 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
     Ok(Some(out))
 }
 
-fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> String {
+fn is_generic_or_css_wide_font_family(norm: &str) -> bool {
+    matches!(
+        norm,
+        "serif"
+            | "sans-serif"
+            | "monospace"
+            | "cursive"
+            | "fantasy"
+            | "system-ui"
+            | "ui-serif"
+            | "ui-sans-serif"
+            | "ui-monospace"
+            | "ui-rounded"
+            | "emoji"
+            | "math"
+            | "fangsong"
+            | "inherit"
+            | "initial"
+            | "unset"
+            | "revert"
+            | "revert-layer"
+    )
+}
+
+fn collect_font_face_families(raw_body: &str, out: &mut HashSet<String>) {
+    for decl in super::layout::split_declarations(raw_body) {
+        let Some((prop, val)) = decl.split_once(':') else {
+            continue;
+        };
+        if !strip_css_comments(prop)
+            .trim()
+            .eq_ignore_ascii_case("font-family")
+        {
+            continue;
+        }
+        let clean_val = strip_css_comments(val);
+        let val_no_imp = important_suffix_re().replace(&clean_val, "");
+        for fam in split_css_commas(&val_no_imp) {
+            let cleaned = fam
+                .trim()
+                .trim_matches(|c| c == '"' || c == '\'')
+                .trim()
+                .to_ascii_lowercase();
+            if !cleaned.is_empty() {
+                out.insert(cleaned);
+            }
+        }
+    }
+}
+
+fn strip_font_face_blocks(
+    css: &str,
+    removed_families: &mut HashSet<String>,
+    kept_families: &mut HashSet<String>,
+) -> String {
     let bytes = css.as_bytes();
     let len = bytes.len();
     let mut out = String::with_capacity(len);
@@ -264,32 +318,11 @@ fn strip_font_face_blocks(css: &str, removed_families: &mut HashSet<String>) -> 
                         let raw_body = &css[bs + 1..brace_end];
                         let clean_body = strip_css_comments(raw_body);
                         if is_external_or_data_font_only(&clean_body) {
+                            collect_font_face_families(raw_body, kept_families);
                             i = brace_end + 1;
                             continue;
                         }
-                        for decl in super::layout::split_declarations(raw_body) {
-                            let Some((prop, val)) = decl.split_once(':') else {
-                                continue;
-                            };
-                            if !strip_css_comments(prop)
-                                .trim()
-                                .eq_ignore_ascii_case("font-family")
-                            {
-                                continue;
-                            }
-                            let clean_val = strip_css_comments(val);
-                            let val_no_imp = important_suffix_re().replace(&clean_val, "");
-                            for fam in split_css_commas(&val_no_imp) {
-                                let cleaned = fam
-                                    .trim()
-                                    .trim_matches(|c| c == '"' || c == '\'')
-                                    .trim()
-                                    .to_ascii_lowercase();
-                                if !cleaned.is_empty() {
-                                    removed_families.insert(cleaned);
-                                }
-                            }
-                        }
+                        collect_font_face_families(raw_body, removed_families);
                         out.push_str(&css[last..i]);
                         last = brace_end + 1;
                         i = last;
@@ -393,8 +426,18 @@ fn clean_removed_font_families(css: &str, removed_families: &HashSet<String>) ->
             let prev_is_ident = css[..i].chars().next_back().is_some_and(is_css_ident_char);
             if !prev_is_ident {
                 let mut scan = i + 11;
-                while scan < len && bytes[scan].is_ascii_whitespace() {
-                    scan += 1;
+                while scan < len {
+                    if bytes[scan].is_ascii_whitespace() {
+                        scan += 1;
+                    } else if bytes[scan] == b'/' && bytes.get(scan + 1) == Some(&b'*') {
+                        if let Some(end) = skip_css_comment(css, scan) {
+                            scan = end;
+                        } else {
+                            break;
+                        }
+                    } else {
+                        break;
+                    }
                 }
                 if scan < len && bytes[scan] == b':' {
                     let val_start = scan + 1;
@@ -524,15 +567,20 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
         }
     }
 
-    // Pass 1: strip @font-face blocks and collect removed font-family names
+    // Pass 1: strip @font-face blocks and collect removed vs kept font-family names
     let mut removed_families = HashSet::new();
+    let mut kept_families = HashSet::new();
     for (name, bytes, dir) in entries.iter_mut() {
         if *dir {
             continue;
         }
         if is_css_file(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
-                *bytes = strip_font_face_blocks(text, &mut removed_families).into_bytes();
+                let updated =
+                    strip_font_face_blocks(text, &mut removed_families, &mut kept_families);
+                if updated != text {
+                    *bytes = updated.into_bytes();
+                }
             }
         } else if is_markup_for_css(name) {
             if let Ok(text) = std::str::from_utf8(bytes) {
@@ -540,13 +588,20 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
                     if is_inline {
                         css.to_owned()
                     } else {
-                        strip_font_face_blocks(css, &mut removed_families)
+                        strip_font_face_blocks(css, &mut removed_families, &mut kept_families)
                     }
                 });
-                *bytes = updated.into_bytes();
+                if updated != text {
+                    *bytes = updated.into_bytes();
+                }
             }
         }
     }
+
+    // Never strip CSS generic/wide keywords or families still declared by a kept
+    // external or data-URI @font-face rule.
+    removed_families
+        .retain(|fam| !is_generic_or_css_wide_font_family(fam) && !kept_families.contains(fam));
 
     // Pass 2: remove references to deleted custom font-family names across CSS & HTML
     if !removed_families.is_empty() {
@@ -556,14 +611,19 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
             }
             if is_css_file(name) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
-                    *bytes = clean_removed_font_families(text, &removed_families).into_bytes();
+                    let updated = clean_removed_font_families(text, &removed_families);
+                    if updated != text {
+                        *bytes = updated.into_bytes();
+                    }
                 }
             } else if is_markup_for_css(name) {
                 if let Ok(text) = std::str::from_utf8(bytes) {
                     let updated = apply_to_html_style_blocks_and_attrs(text, |css, _| {
                         clean_removed_font_families(css, &removed_families)
                     });
-                    *bytes = updated.into_bytes();
+                    if updated != text {
+                        *bytes = updated.into_bytes();
+                    }
                 }
             }
         }

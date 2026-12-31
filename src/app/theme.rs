@@ -241,19 +241,25 @@ pub(super) enum PresetChange {
     UserDefined,
 }
 
-pub(super) fn reader_preset_combo(
+fn reader_preset_combo_impl(
     ui: &mut egui::Ui,
     id_salt: &str,
     width_field: &mut String,
     height_field: &mut String,
     user_defined: &mut bool,
     lang: i18n::Language,
-    combo_width: f32,
+    combo_width: Option<f32>,
+    full_style: bool,
 ) -> PresetChange {
     let tooltip = lang.tooltip_reader_preset();
-    let preset_label = ui
-        .label(egui::RichText::new(lang.label_reader_preset()).size(12.0))
-        .on_hover_text(tooltip);
+    let label_text = if full_style {
+        egui::RichText::new(lang.label_reader_preset())
+            .size(12.0)
+            .color(eink_ink_color(ui))
+    } else {
+        egui::RichText::new(lang.label_reader_preset()).size(12.0)
+    };
+    let preset_label = ui.label(label_text).on_hover_text(tooltip);
     let current = types::match_reader_preset(width_field, height_field);
     let is_user_defined = *user_defined || current.is_none();
     let selected_text = match current {
@@ -264,51 +270,98 @@ pub(super) fn reader_preset_combo(
         Some(preset) if !*user_defined => format!("{}\n\n{}", tooltip, preset.hover_text(lang)),
         _ => tooltip.to_string(),
     };
-    let clamped_width = combo_width.min(ui.available_width().max(120.0));
+    let clamped_width = combo_width
+        .unwrap_or_else(|| ui.available_width())
+        .min(ui.available_width().max(120.0))
+        .max(120.0);
     let mut change = PresetChange::None;
-    egui::ComboBox::from_id_salt(id_salt)
-        .width(clamped_width)
-        .height(320.0)
-        .selected_text(selected_text)
-        .show_ui(ui, |ui| {
-            // Rows must fill the popup width; otherwise the scroll area
-            // sizes to the widest label and its scrollbar floats inside
-            // the wider popup (same fix as the language dropdown).
-            let row_width = ui.available_width();
-            for preset in types::EINK_PRESETS {
-                let selected = !is_user_defined && current.is_some_and(|c| c.id == preset.id);
-                if ui
-                    .add_sized(
-                        [row_width, ui.spacing().interact_size.y],
-                        egui::Button::selectable(selected, preset.display_label(lang)),
-                    )
-                    .on_hover_text(preset.hover_text(lang))
-                    .clicked()
-                    && !selected
-                {
-                    *width_field = preset.width.to_string();
-                    *height_field = preset.height.to_string();
-                    *user_defined = false;
-                    change = PresetChange::Preset;
-                }
+    let combo_resp = ui
+        .scope(|ui| {
+            if full_style {
+                ui.spacing_mut().button_padding = egui::vec2(8.0, 4.5);
             }
-            ui.separator();
-            if ui
-                .add_sized(
-                    [row_width, ui.spacing().interact_size.y],
-                    egui::Button::selectable(is_user_defined, lang.preset_custom()),
-                )
-                .on_hover_text(tooltip)
-                .clicked()
-            {
-                *user_defined = true;
-                change = PresetChange::UserDefined;
-            }
+            let selected_widget = if full_style {
+                egui::RichText::new(selected_text)
+                    .family(egui::FontFamily::Monospace)
+                    .size(11.5)
+            } else {
+                egui::RichText::new(selected_text)
+            };
+            egui::ComboBox::from_id_salt(id_salt)
+                .width(clamped_width)
+                .height(320.0)
+                .selected_text(selected_widget)
+                .show_ui(ui, |ui| {
+                    // Rows must fill the popup width; otherwise the scroll area
+                    // sizes to the widest label and its scrollbar floats inside
+                    // the wider popup (same fix as the language dropdown).
+                    let row_width = ui.available_width();
+                    for preset in types::EINK_PRESETS {
+                        let selected =
+                            !is_user_defined && current.is_some_and(|c| c.id == preset.id);
+                        let item_text = if full_style {
+                            egui::RichText::new(preset.display_label(lang))
+                                .family(egui::FontFamily::Monospace)
+                                .size(11.5)
+                        } else {
+                            egui::RichText::new(preset.display_label(lang))
+                        };
+                        if ui
+                            .add_sized(
+                                [row_width, ui.spacing().interact_size.y],
+                                egui::Button::selectable(selected, item_text),
+                            )
+                            .on_hover_text(preset.hover_text(lang))
+                            .clicked()
+                            && !selected
+                        {
+                            *width_field = preset.width.to_string();
+                            *height_field = preset.height.to_string();
+                            *user_defined = false;
+                            change = PresetChange::Preset;
+                        }
+                    }
+                    ui.separator();
+                    if ui
+                        .add_sized(
+                            [row_width, ui.spacing().interact_size.y],
+                            egui::Button::selectable(is_user_defined, lang.preset_custom()),
+                        )
+                        .on_hover_text(tooltip)
+                        .clicked()
+                    {
+                        *user_defined = true;
+                        change = PresetChange::UserDefined;
+                    }
+                })
+                .response
         })
-        .response
+        .inner;
+    combo_resp
         .labelled_by(preset_label.id)
         .on_hover_text(combo_tooltip);
     change
+}
+
+pub(super) fn reader_preset_combo(
+    ui: &mut egui::Ui,
+    id_salt: &str,
+    width_field: &mut String,
+    height_field: &mut String,
+    user_defined: &mut bool,
+    lang: i18n::Language,
+    combo_width: f32,
+) -> PresetChange {
+    reader_preset_combo_impl(
+        ui,
+        id_salt,
+        width_field,
+        height_field,
+        user_defined,
+        lang,
+        Some(combo_width),
+        false,
+    )
 }
 
 pub(super) fn eink_card_frame(ui: &egui::Ui) -> egui::Frame {
@@ -1053,82 +1106,16 @@ pub(super) fn reader_preset_combo_full(
     user_defined: &mut bool,
     lang: i18n::Language,
 ) -> PresetChange {
-    let tooltip = lang.tooltip_reader_preset();
-    let preset_label = ui
-        .label(
-            egui::RichText::new(lang.label_reader_preset())
-                .size(12.0)
-                .color(eink_ink_color(ui)),
-        )
-        .on_hover_text(tooltip);
-    let current = types::match_reader_preset(width_field, height_field);
-    let is_user_defined = *user_defined || current.is_none();
-    let selected_text = match current {
-        Some(preset) if !*user_defined => preset.display_label(lang),
-        _ => lang.preset_custom().to_string(),
-    };
-    let combo_tooltip = match current {
-        Some(preset) if !*user_defined => format!("{}\n\n{}", tooltip, preset.hover_text(lang)),
-        _ => tooltip.to_string(),
-    };
-    let combo_width = ui.available_width().max(120.0);
-    let mut change = PresetChange::None;
-    let combo_resp = ui
-        .scope(|ui| {
-            ui.spacing_mut().button_padding = egui::vec2(8.0, 4.5);
-            egui::ComboBox::from_id_salt(id_salt)
-                .width(combo_width)
-                .height(320.0)
-                .selected_text(
-                    egui::RichText::new(selected_text)
-                        .family(egui::FontFamily::Monospace)
-                        .size(11.5),
-                )
-                .show_ui(ui, |ui| {
-                    let row_width = ui.available_width();
-                    for preset in types::EINK_PRESETS {
-                        let selected =
-                            !is_user_defined && current.is_some_and(|c| c.id == preset.id);
-                        if ui
-                            .add_sized(
-                                [row_width, ui.spacing().interact_size.y],
-                                egui::Button::selectable(
-                                    selected,
-                                    egui::RichText::new(preset.display_label(lang))
-                                        .family(egui::FontFamily::Monospace)
-                                        .size(11.5),
-                                ),
-                            )
-                            .on_hover_text(preset.hover_text(lang))
-                            .clicked()
-                            && !selected
-                        {
-                            *width_field = preset.width.to_string();
-                            *height_field = preset.height.to_string();
-                            *user_defined = false;
-                            change = PresetChange::Preset;
-                        }
-                    }
-                    ui.separator();
-                    if ui
-                        .add_sized(
-                            [row_width, ui.spacing().interact_size.y],
-                            egui::Button::selectable(is_user_defined, lang.preset_custom()),
-                        )
-                        .on_hover_text(tooltip)
-                        .clicked()
-                    {
-                        *user_defined = true;
-                        change = PresetChange::UserDefined;
-                    }
-                })
-                .response
-        })
-        .inner;
-    combo_resp
-        .labelled_by(preset_label.id)
-        .on_hover_text(combo_tooltip);
-    change
+    reader_preset_combo_impl(
+        ui,
+        id_salt,
+        width_field,
+        height_field,
+        user_defined,
+        lang,
+        None,
+        true,
+    )
 }
 
 pub const DEFAULT_APP_ICON_BYTES: &[u8] = include_bytes!("../../assets/icon.png");
