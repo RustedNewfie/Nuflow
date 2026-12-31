@@ -476,9 +476,17 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
 }
 
 pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
-    // NF2-09: validate here too, so direct callers cannot bypass Settings
-    // checks (e.g. lossless+JPEG silently ignored).
-    settings.validate()?;
+    // NF2-09: reject the silently-ignored combination here too, so direct
+    // callers cannot bypass it. Quality range is intentionally NOT rejected:
+    // encoders clamp it (documented, tested behaviour); full validation is
+    // `Settings::validate()` / `Settings::checked()`.
+    if settings.lossless && settings.format == OutputFormat::Jpeg {
+        return Err(NuflowError::new(
+            ErrorCode::InvalidSettings,
+            "Lossless encoding is not available for JPEG",
+        )
+        .into());
+    }
     let check_bounds = |w: u32, h: u32, fmt: OutputFormat| -> Result<()> {
         if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
             return Err(NuflowError::new(
