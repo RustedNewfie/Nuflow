@@ -65,6 +65,17 @@ A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/
 ## Requirements and building on macOS, Windows & Linux
 
 ### macOS
+
+**Recommended — Homebrew:**
+
+```sh
+brew install --cask rustednewfie/tap/nuflow
+```
+
+This installs the latest published release into `/Applications` and launches with **no Gatekeeper prompt**: the cask removes the macOS quarantine attribute from `Nuflow.app` after installation. Disclosure: Nuflow is ad-hoc signed and **not notarized** by Apple, so stripping quarantine bypasses Gatekeeper's first-launch check for this app — install this way only if you trust this repository and its releases. Update later with `brew upgrade --cask rustednewfie/tap/nuflow`.
+
+**Alternative — DMG:**
+
 - **macOS** 11.0+ (Apple Silicon or Intel). Pre-built DMGs are ad-hoc signed (not notarized): if Gatekeeper blocks the first launch, use **System Settings → Privacy & Security → Open Anyway** on current macOS (Control-click → **Open** on older versions); see [USER_GUIDE.md](USER_GUIDE.md) §2 for details including the `xattr -dr com.apple.quarantine` fallback.
 - **Xcode Command Line Tools:** `xcode-select --install`
 - **Rust toolchain:** [https://rustup.rs](https://rustup.rs) (1.96+, per `rust-version` in `Cargo.toml`; dependencies pinned in the committed `Cargo.lock`)

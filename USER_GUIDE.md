@@ -34,7 +34,15 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
 
 > **Note:** v0.13.0 is not released yet — the latest published release is **v0.12.0**, so downloaded asset filenames currently carry `0.12.0` instead of the `0.13.0` names shown below.
 
-### macOS — Option A: Pre-Built `.dmg` Installer
+### macOS — Option A: Homebrew (Recommended)
+1. Install the latest published release from the author's Homebrew tap:
+   ```sh
+   brew install --cask rustednewfie/tap/nuflow
+   ```
+2. Launch **Nuflow** from `/Applications` (or Spotlight). There is **no Gatekeeper prompt** on first launch: the cask removes the macOS quarantine attribute from `Nuflow.app` after installation. Disclosure: Nuflow is ad-hoc signed and **not notarized** by Apple, so stripping quarantine bypasses Gatekeeper's first-launch check for this app — install this way only if you trust this repository and its releases.
+3. Update later with `brew upgrade --cask rustednewfie/tap/nuflow`, or remove it with `brew uninstall --cask rustednewfie/tap/nuflow`.
+
+### macOS — Option B: Pre-Built `.dmg` Installer
 1. Download the `.dmg` matching your Mac (`Nuflow-0.13.0-universal.dmg`, `Nuflow-0.13.0-apple-silicon.dmg`, or `Nuflow-0.13.0-intel.dmg` for macOS 11.0+) from GitHub Releases (or build locally), along with its matching `.dmg.sha256` file or `SHA256SUMS.txt`.
 2. Optional checksum verification in Terminal:
    ```sh
@@ -43,7 +51,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
 3. Open the E-Ink styled `.dmg` window (`E-Ink Edition for macOS · v0.13.0`) and drag `Nuflow.app` across the arrow into the `Applications` box.
 4. If macOS Gatekeeper blocks the first launch of this ad-hoc signed (not notarized) release, open **System Settings → Privacy & Security**, scroll to the message about `Nuflow.app` being blocked, click **Open Anyway**, and confirm. On older macOS versions, **Control-click** (right-click) `Nuflow.app` in Finder, choose **Open**, and confirm **Open** instead. If the app only bounces in the Dock without any dialog, clear the quarantine flag in Terminal: `xattr -dr com.apple.quarantine /Applications/Nuflow.app`.
 
-### macOS — Option B: Building from Source
+### macOS — Option C: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.96+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
 2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.13.0-universal.dmg`, `Nuflow-0.13.0-apple-silicon.dmg`, `Nuflow-0.13.0-intel.dmg`):
    ```sh
