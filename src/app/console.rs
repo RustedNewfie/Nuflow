@@ -239,6 +239,17 @@ pub fn build_log_layout_job(
 ) -> egui::text::LayoutJob {
     let mut job = egui::text::LayoutJob::default();
     job.wrap.max_width = wrap_width;
+    // Push sections directly instead of `LayoutJob::append`, which merges
+    // adjacent same-format sections: with a Monospace base font the bold
+    // range keeps the same font_id/color as normal text, and merging would
+    // silently drop the bold-range section boundary.
+    fn push_section(job: &mut egui::text::LayoutJob, text: &str, format: egui::TextFormat) {
+        let start = job.text.len();
+        job.text += text;
+        let byte_range = egui::text::ByteIndex(start)..egui::text::ByteIndex(job.text.len());
+        job.sections
+            .push(egui::text::LayoutSection::new(byte_range, format));
+    }
     let bold_font_id = if font_id.family == egui::FontFamily::Monospace {
         font_id.clone()
     } else {
@@ -246,9 +257,9 @@ pub fn build_log_layout_job(
     };
     for (idx, line) in lines.iter().enumerate() {
         if idx > 0 {
-            job.append(
+            push_section(
+                &mut job,
                 "\n",
-                0.0_f32,
                 egui::TextFormat {
                     font_id: font_id.clone(),
                     color: log_line_color(LogKind::Info, is_dark),
@@ -269,11 +280,11 @@ pub fn build_log_layout_job(
                 && line.text.is_char_boundary(range.end)
             {
                 if range.start > 0 {
-                    job.append(&line.text[..range.start], 0.0_f32, normal_fmt.clone());
+                    push_section(&mut job, &line.text[..range.start], normal_fmt.clone());
                 }
-                job.append(
+                push_section(
+                    &mut job,
                     &line.text[range.start..range.end],
-                    0.0_f32,
                     egui::TextFormat {
                         font_id: bold_font_id.clone(),
                         color,
@@ -281,12 +292,12 @@ pub fn build_log_layout_job(
                     },
                 );
                 if range.end < line.text.len() {
-                    job.append(&line.text[range.end..], 0.0_f32, normal_fmt);
+                    push_section(&mut job, &line.text[range.end..], normal_fmt);
                 }
                 continue;
             }
         }
-        job.append(&line.text, 0.0_f32, normal_fmt);
+        push_section(&mut job, &line.text, normal_fmt);
     }
     job
 }

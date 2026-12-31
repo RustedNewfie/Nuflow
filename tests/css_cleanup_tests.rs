@@ -1268,4 +1268,3 @@ span { font-family/*c*/: "DropMe", sans-serif; }"#
     assert!(!css.contains("DropMe"), "{css}");
     assert!(css.contains("sans-serif;"), "{css}");
 }
-
