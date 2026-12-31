@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:title>T</dc:title>
+<dc:identifier id="id">urn:x:1</dc:identifier><dc:language>en</dc:language></metadata>
+<manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/>
+<item id="i1" href="img/a%20b.png" media-type="image/png"/></manifest>
+<spine><itemref idref="c1"/></spine></package>

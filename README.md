@@ -122,9 +122,28 @@ bash scripts/build-linux.sh
 
 This builds `target/release/nuflow-epub-optimizer` (`--release --locked`), stages `AppRun`, `installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop`, and `assets/icon.png` into an `AppDir`, packages `dist/Nuflow-0.13.0-linux-x86_64.AppImage` or `dist/Nuflow-0.13.0-linux-aarch64.AppImage` using pinned `AppImage/appimagetool` (`APPIMAGETOOL_VERSION=1.9.1`, with `APPIMAGE_EXTRACT_AND_RUN=1 --no-appstream` and default-pinned `1.9.1` SHA-256 verification for `x86_64` and `aarch64`, overridable via `APPIMAGETOOL_SHA256` / enforced with `APPIMAGETOOL_REQUIRE_SHA256=1` in release CI), and writes a matching `.sha256` checksum. At runtime the AppImage uses the host system's GTK3 (`libgtk-3-0`) and OpenGL/EGL; on Ubuntu 22.04+/24.04 without FUSE2 (`libfuse2`/`libfuse2t64`), run with `--appimage-extract-and-run`.
 
+## Command line (headless)
+
+The same binary works without the GUI, and a build without the default
+`gui` feature (`cargo build --no-default-features`) contains no
+eframe/egui at all:
+
+```sh
+nuflow-epub-optimizer optimize --output <dir> [--format jpeg|webp|png] \
+    [--quality 1-100] [--lossless] [--no-suffix] <book.epub>...
+nuflow-epub-optimizer --help
+nuflow-epub-optimizer --version
+```
+
+Exit code is `0` when every book succeeded, `1` if any failed, `2` on a
+usage error. The CLI uses the same pipeline guarantees as the GUI:
+originals are never modified and existing outputs are never overwritten.
+With no arguments (or plain EPUB paths, e.g. from "Open With") the GUI
+starts as before.
+
 ## Unit and regression tests
 
-The codebase includes **251 standalone integration tests** across 12 per-module files in `tests/` (sharing `tests/common/mod.rs`), plus **5 inline unit tests** in `src/pipeline/validator.rs`, `src/types.rs`, and `src/css_cleanup/{layout,scanner,unused}.rs` (**256 tests total** on Linux/Windows; 2 further inline tests in `src/macos_open.rs` run only on macOS):
+The codebase includes **257 standalone integration tests** across 12 per-module files in `tests/` (sharing `tests/common/mod.rs`), plus **5 inline unit tests** in `src/pipeline/validator.rs`, `src/types.rs`, and `src/css_cleanup/{layout,scanner,unused}.rs` (**262 tests total** on Linux/Windows; 2 further inline tests in `src/macos_open.rs` run only on macOS):
 
 - `tests/html_cleanup_tests.rs` (24 tests): `is_html_file` detection, `<img>` `alt` removal (`alt="cover.png"`, `alt='image.jpg'`, `alt=""`, unquoted/boolean/`alt`-only, unquoted `alt=foo/>` self-closing preservation, missing `alt`, `data-alt` preservation, UTF-8-safe percent-decoded filename alt cleanup, multi-word caption preservation, multiple images per XHTML, Polish filenames, comment/CDATA/`<script>`/`<style>`/self-closing `<script/>`/`<style/>`/`<image>` skipping, backtick fallback), all 6 unclosed entities + tag-attribute/URL protection + consecutive `&amp&amp` repair, nested `<pre><code>` / `<textarea>` / `<kbd>` / `<samp>` / `<var>` / `<xmp>` / `<script>` / `<style>` / self-closing `<script/>` protection, bare `<` / quoted `>` edge cases, all invisible chars, ligatures, tabs, and `U+00A0` toggles, and Windows CRLF line-ending handling.
 - `tests/css_cleanup_tests.rs` (26 tests): `is_font_file`/`is_css_file` checks, embedded font file removal + no-font no-op + OPF/partial-`META-INF/encryption.xml`/relative `META-INF/` fallback/SVG `<style>`/`@font-face`/`font-family` cleanup (incl. commented `@font-face`, comment before `:`, generic/kept family preservation, trailing comment after `!important`, quoted strings, external/data-URI/`local()`-only `@font-face` preservation, `quick-xml` `encryption.xml` handling), `fixed`/`sticky`/`absolute`/`flex`/`grid` CSS cleanup (incl. comments before `!important`), quote-aware `style` attribute rewriting, attribute-order-independent `<meta name="viewport">` removal (ignoring raw HTML blocks, OPF XML comments, CDATA incl. `<!--` inside CDATA, and hyphenated `data-*`/`max-width` prefixes), comments/escaped quotes (`/* } */`, `\"}\"`, `content: "{"`), opt-in unused CSS cleanup (unreferenced `.css` + OPF sync, quote-aware & whitespace-less `@import` chaining & cycles, `<?xml-stylesheet?>`, SVG `<style>`, short `<style>` blocks, `<script>` text inside `<style>`, quote-aware `<link>` + entity-decoded `href`, commented `<style>` skipping, empty `@supports`, UTF-8 selectors, quoted braces/escapes, protected at-rules/selectors, `<script>`/`.js`/non-UTF-8/unresolvable-link fail-closed guards), and Windows CRLF stylesheets/media queries.
@@ -165,7 +184,7 @@ After verifying builds, inspect representative output EPUBs with **EPUBCheck**, 
 - Lossy WebP and JPEG compression may blur exact 4-level E-Ink grayscale steps.
 - Some legacy e-readers lack WebP support; choose JPEG or PNG for maximum compatibility.
 - DRM-protected EPUBs are unsupported.
-- Built-in `validate()` verifies ZIP packaging, UTF-8 text integrity, XML/XHTML well-formedness, OPF manifest IDs/`<spine>`/`toc`/`cover` cross-references, image MIME types, and internal file references; it is **not** a substitute for full W3C/IDPF EPUBCheck conformance validation.
+- Built-in `validate()` stream-decompresses **every** entry verifying length and CRC-32 (binary entries included), checks image head/tail sanity for preserved images, and verifies ZIP packaging, UTF-8 text integrity, XML/XHTML well-formedness, OPF manifest IDs/`<spine>`/`toc`/`cover` cross-references, image MIME types, and internal file references; it is **not** a substitute for full W3C/IDPF EPUBCheck conformance validation.
 
 ## Repository structure
 

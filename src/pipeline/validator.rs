@@ -1,15 +1,15 @@
-use crate::{css_cleanup, resources, types::OutputFormat};
+use crate::{
+    css_cleanup,
+    errors::{error_code, ErrorCode, NuflowError},
+    resources,
+    types::OutputFormat,
+};
 use anyhow::{bail, Context, Result};
 use quick_xml::{
     events::{BytesStart, Event},
     Reader, XmlVersion,
 };
-use std::{
-    collections::{BTreeMap, HashSet},
-    fs::File,
-    io::Read,
-    path::Path,
-};
+use std::{collections::HashSet, fs::File, io::Read, path::Path};
 use zip::{CompressionMethod, ZipArchive};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -63,6 +63,8 @@ fn xml_doc_kind(name: &str) -> Option<XmlDocKind> {
         _ => None,
     }
 }
+
+pub(crate) const MAX_XML_DEPTH: usize = 512;
 
 fn strip_utf8_bom(s: &str) -> &str {
     s.strip_prefix('\u{FEFF}').unwrap_or(s)
@@ -391,6 +393,11 @@ fn validate_xml_stream(
                     in_style += 1;
                 }
 
+                // NF2-16: cap nesting so a hostile document cannot grow the
+                // tag stack without bound (entry cap alone allowed ~10^7 tags).
+                if stack.len() >= MAX_XML_DEPTH {
+                    bail!("XML nesting deeper than {MAX_XML_DEPTH} in {name}");
+                }
                 if strict_xml {
                     stack.push(e.name().as_ref().as_bytes().to_vec());
                 } else if !is_html_void_tag(&local) {
@@ -908,7 +915,190 @@ fn validate_opf(
     state.finish()
 }
 
+/// CRC-32 (IEEE) table for NF2-03 streaming verification; computed ourselves
+/// so validation does not depend on the zip reader's CRC behaviour.
+const CRC32_TABLE: [u32; 256] = {
+    let mut table = [0u32; 256];
+    let mut i = 0;
+    while i < 256 {
+        let mut crc = i as u32;
+        let mut k = 0;
+        while k < 8 {
+            crc = if crc & 1 != 0 {
+                (crc >> 1) ^ 0xEDB8_8320
+            } else {
+                crc >> 1
+            };
+            k += 1;
+        }
+        table[i] = crc;
+        i += 1;
+    }
+    table
+};
+
+fn crc32_update(mut crc: u32, bytes: &[u8]) -> u32 {
+    for &b in bytes {
+        crc = CRC32_TABLE[((crc ^ b as u32) & 0xFF) as usize] ^ (crc >> 8);
+    }
+    crc
+}
+
+/// NF2-03: stream-decompress one entry fully, verifying actual length vs the
+/// central-directory declaration and the stored CRC-32. Returns (head, tail)
+/// samples for image sanity checks. Memory is O(chunk), never O(entry).
+fn stream_verify_entry<R: Read>(
+    mut reader: R,
+    name: &str,
+    declared: u64,
+    expected_crc: u32,
+    total_bytes: &mut u64,
+) -> Result<([u8; 16], usize, [u8; 16], usize)> {
+    let mut buf = [0u8; 64 * 1024];
+    let mut actual = 0u64;
+    let mut crc = 0xFFFF_FFFFu32;
+    let mut head = [0u8; 16];
+    let mut head_len = 0usize;
+    let mut tail = [0u8; 16];
+    let mut tail_len = 0usize;
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .with_context(|| format!("Decompressing ZIP entry {name}"))?;
+        if n == 0 {
+            break;
+        }
+        let chunk = &buf[..n];
+        actual = actual.saturating_add(n as u64);
+        if actual > super::MAX_ZIP_ENTRY_BYTES {
+            bail!(
+                "ZIP entry exceeds size limit ({} bytes): {name}",
+                super::MAX_ZIP_ENTRY_BYTES
+            );
+        }
+        crc = crc32_update(crc, chunk);
+        if head_len < head.len() {
+            let take = (head.len() - head_len).min(n);
+            head[head_len..head_len + take].copy_from_slice(&chunk[..take]);
+            head_len += take;
+        }
+        if n >= tail.len() {
+            tail.copy_from_slice(&chunk[n - 16..]);
+            tail_len = tail.len();
+        } else {
+            let keep = tail_len.min(tail.len() - n);
+            tail.copy_within(tail_len - keep..tail_len, 0);
+            tail[keep..keep + n].copy_from_slice(chunk);
+            tail_len = keep + n;
+        }
+    }
+    if actual != declared {
+        bail!("ZIP entry {name} decompressed to {actual} bytes, central directory declares {declared}");
+    }
+    if !crc != expected_crc {
+        bail!("CRC-32 mismatch in ZIP entry {name}: data is corrupt");
+    }
+    *total_bytes = total_bytes
+        .checked_add(actual)
+        .ok_or_else(|| anyhow::anyhow!("Archive decompressed size overflow at {name}"))?;
+    if *total_bytes > super::MAX_TOTAL_ARCHIVE_BYTES {
+        bail!(
+            "EPUB exceeds total decompressed size limit ({} bytes)",
+            super::MAX_TOTAL_ARCHIVE_BYTES
+        );
+    }
+    Ok((head, head_len, tail, tail_len))
+}
+
+/// NF2-03: cheap head/tail sanity for images validation does not decode
+/// (preserved animated/multi-page/CMYK files included): magic must match the
+/// extension family and the format trailer must be present, so a truncated
+/// or corrupt-beyond-header image cannot pass as "validated".
+fn check_image_head_tail(name: &str, len: u64, head: &[u8], tail: &[u8]) -> Result<()> {
+    let ext = name.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    let bad = |what: &str| anyhow::anyhow!("Corrupt image {name}: {what}");
+    match ext.as_str() {
+        "jpg" | "jpeg" => {
+            if !head.starts_with(&[0xFF, 0xD8]) {
+                return Err(bad("missing JPEG SOI marker"));
+            }
+            if len < 4 || !tail.ends_with(&[0xFF, 0xD9]) {
+                return Err(bad("missing JPEG EOI marker (truncated?)"));
+            }
+        }
+        "png" => {
+            if !head.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+                return Err(bad("missing PNG signature"));
+            }
+            // IEND chunk: length 0, "IEND", CRC AE426082.
+            if !tail.ends_with(&[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xAE, 0x42, 0x60, 0x82]) {
+                return Err(bad("missing PNG IEND chunk (truncated?)"));
+            }
+        }
+        "gif" => {
+            if !(head.starts_with(b"GIF87a") || head.starts_with(b"GIF89a")) {
+                return Err(bad("missing GIF header"));
+            }
+            if tail.last() != Some(&0x3B) {
+                return Err(bad("missing GIF trailer (truncated?)"));
+            }
+        }
+        "webp" => {
+            if head.len() < 12 || &head[0..4] != b"RIFF" || &head[8..12] != b"WEBP" {
+                return Err(bad("missing RIFF/WEBP header"));
+            }
+            let riff_len = u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as u64;
+            if riff_len + 8 != len {
+                return Err(bad("RIFF size does not match entry length (truncated?)"));
+            }
+        }
+        "bmp" => {
+            if !head.starts_with(b"BM") {
+                return Err(bad("missing BMP signature"));
+            }
+        }
+        "tif" | "tiff" => {
+            if !(head.starts_with(b"II* ") || head.starts_with(b"MM *")) {
+                return Err(bad("missing TIFF header"));
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+fn read_text_entry(zip: &mut ZipArchive<File>, index: usize, name: &str) -> Result<String> {
+    let f = zip.by_index(index)?;
+    let compressed_size = f.compressed_size();
+    let mut total = 0u64;
+    let bytes = super::read_zip_entry_bounded(
+        f,
+        name,
+        compressed_size,
+        super::MAX_ZIP_ENTRY_BYTES,
+        &mut total,
+        super::MAX_TOTAL_ARCHIVE_BYTES,
+    )?;
+    String::from_utf8(bytes).with_context(|| format!("Invalid UTF-8 in {name}"))
+}
+
+/// Validate an EPUB output. NF2-09: failures always carry a typed
+/// `ErrorCode` (untyped internals are mapped to `ValidationFailed` here, at
+/// the boundary, with the original detail preserved).
 pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
+    validate_inner(path, format).map_err(|e| {
+        if error_code(&e).is_some() {
+            e
+        } else {
+            anyhow::Error::new(NuflowError::new(
+                ErrorCode::ValidationFailed,
+                format!("{e:#}"),
+            ))
+        }
+    })
+}
+
+fn validate_inner(path: &Path, format: OutputFormat) -> Result<()> {
     let mut zip = ZipArchive::new(File::open(path)?)?;
     if zip.len() < 3 {
         bail!("EPUB has too few entries");
@@ -937,10 +1127,16 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         }
     }
 
+    // Pass 1 (NF2-02/NF2-03): metadata checks plus full streaming
+    // decompression of EVERY entry (binary included) verifying length and
+    // CRC-32. No entry payload is retained; text documents are re-read one
+    // at a time in pass 2, so validator RAM is O(largest document), not
+    // O(all text).
     let mut seen_entries = HashSet::new();
     let mut archive_files = HashSet::new();
     let mut archive_file_keys = HashSet::new();
-    let mut text_entries = BTreeMap::new();
+    let mut text_indices: Vec<(usize, String)> = Vec::new();
+    let mut container_index: Option<usize> = None;
     let mut total_bytes = 0u64;
     let mut declared_total = 0u64;
     for i in 0..zip.len() {
@@ -964,50 +1160,61 @@ pub fn validate(path: &Path, format: OutputFormat) -> Result<()> {
         if f.is_dir() {
             continue;
         }
-        super::check_declared_limits(&name, f.size(), f.compressed_size(), &mut declared_total)?;
+        let declared = f.size();
+        let crc = f.crc32();
+        super::check_declared_limits(&name, declared, f.compressed_size(), &mut declared_total)?;
         archive_files.insert(name.clone());
+        let (head, head_len, tail, tail_len) =
+            stream_verify_entry(f, &name, declared, crc, &mut total_bytes)?;
+        check_image_head_tail(&name, declared, &head[..head_len], &tail[..tail_len])?;
+        if name == "META-INF/container.xml" {
+            container_index = Some(i);
+        }
         if xml_doc_kind(&name).is_some() || css_cleanup::is_css_file(&name) {
-            let compressed_size = f.compressed_size();
-            let bytes = super::read_zip_entry_bounded(
-                f,
-                &name,
-                compressed_size,
-                super::MAX_ZIP_ENTRY_BYTES,
-                &mut total_bytes,
-                super::MAX_TOTAL_ARCHIVE_BYTES,
-            )?;
-            let text =
-                String::from_utf8(bytes).with_context(|| format!("Invalid UTF-8 in {name}"))?;
-            text_entries.insert(name, text);
+            text_indices.push((i, name));
         }
     }
 
-    let container_xml = text_entries
-        .get("META-INF/container.xml")
-        .ok_or_else(|| anyhow::anyhow!("Missing META-INF/container.xml"))?;
-    let opf_paths = parse_container_rootfiles(container_xml)?;
+    // Pass 2: container + OPF(s), then each remaining text document alone.
+    let container_index =
+        container_index.ok_or_else(|| anyhow::anyhow!("Missing META-INF/container.xml"))?;
+    let container_xml = read_text_entry(&mut zip, container_index, "META-INF/container.xml")?;
+    let opf_paths = parse_container_rootfiles(&container_xml)?;
+    drop(container_xml);
 
+    let index_of = |target: &str| {
+        text_indices
+            .iter()
+            .find(|(_, n)| n == target)
+            .map(|(i, _)| *i)
+    };
     for opf_path in &opf_paths {
-        let opf_xml = text_entries
-            .get(opf_path)
+        let idx = index_of(opf_path)
             .ok_or_else(|| anyhow::anyhow!("Missing rootfile OPF: {opf_path}"))?;
-        validate_opf(opf_path, opf_xml, format, &archive_files)?;
+        let opf_xml = read_text_entry(&mut zip, idx, opf_path)?;
+        validate_opf(opf_path, &opf_xml, format, &archive_files)?;
     }
 
     let mut collected_refs = Vec::new();
     // NF-09: fragment (#id) targets must exist in the target document.
-    // Collected in the same single pass respecting HTML void tags (R-04).
     let mut doc_ids: std::collections::HashMap<String, HashSet<String>> = Default::default();
-    for (name, text) in &text_entries {
+    for (idx, name) in &text_indices {
         if name == "META-INF/container.xml" || resources::is_opf_file(name) {
             continue;
         }
+        let text = read_text_entry(&mut zip, *idx, name)?;
         if let Some(kind) = xml_doc_kind(name) {
             let mut ids = HashSet::new();
-            validate_xml_and_collect_refs_and_ids(name, text, kind, &mut collected_refs, &mut ids)?;
+            validate_xml_and_collect_refs_and_ids(
+                name,
+                &text,
+                kind,
+                &mut collected_refs,
+                &mut ids,
+            )?;
             doc_ids.insert(name.clone(), ids);
         } else if css_cleanup::is_css_file(name) {
-            for uri in extract_css_refs(text) {
+            for uri in extract_css_refs(&text) {
                 collected_refs.push((name.clone(), uri));
             }
         }

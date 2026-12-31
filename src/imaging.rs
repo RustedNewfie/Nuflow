@@ -476,6 +476,9 @@ pub fn apply_eink_grayscale(img: DynamicImage) -> DynamicImage {
 }
 
 pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
+    // NF2-09: validate here too, so direct callers cannot bypass Settings
+    // checks (e.g. lossless+JPEG silently ignored).
+    settings.validate()?;
     let check_bounds = |w: u32, h: u32, fmt: OutputFormat| -> Result<()> {
         if w == 0 || h == 0 || w > MAX_IMAGE_WIDTH || h > MAX_IMAGE_HEIGHT {
             return Err(NuflowError::new(
@@ -915,6 +918,11 @@ pub(crate) fn convert_entries_spooled(
         })
         .unwrap_or_default();
     let aborted = std::sync::atomic::AtomicBool::new(false);
+    // NF2-02: aggregate budget for converted outputs kept in RAM. Outputs
+    // above the per-item spool threshold already spool; this also spools
+    // later small outputs once cumulative RAM payload passes the budget,
+    // instead of retaining e.g. 1,000 x ~4 MiB results until apply.
+    let ram_output_bytes = std::sync::atomic::AtomicU64::new(0);
     let execute_job = |job: &Job| -> Result<Option<Converted>> {
         cancel.check()?;
         if aborted.load(std::sync::atomic::Ordering::Relaxed) {
@@ -951,8 +959,11 @@ pub(crate) fn convert_entries_spooled(
             return Ok(None);
         }
         let encoded = encode_image(&img, settings)?;
+        let over_aggregate = ram_output_bytes
+            .fetch_add(encoded.len() as u64, std::sync::atomic::Ordering::Relaxed)
+            > crate::pipeline::AGGREGATE_RAM_BUDGET_BYTES;
         let payload = if let Some(dir) = spool_dir {
-            if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES {
+            if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES || over_aggregate {
                 let mut tmp = tempfile::Builder::new()
                     .prefix(".nuflow-spool-")
                     .tempfile_in(dir)
@@ -1004,24 +1015,23 @@ pub(crate) fn convert_entries_spooled(
             }
         }
     };
-    // Reuse a process-wide bounded pool and cap concurrent decodes via chunks(threads).
+    // NF2-05: work-stealing over all jobs (rayon par_iter) instead of
+    // chunks(threads) barriers where one slow image idled its chunk-mates.
+    // Concurrency is bounded by a scoped pool sized `threads` (the memory
+    // budget above), falling back to sequential if pool creation fails.
+    // Results stay in job order (par_iter().collect() is ordered), so apply
+    // order, warnings and first-error selection remain deterministic.
     let results: Vec<JobOutcome> = if threads <= 1 {
         jobs.iter().map(run_job).collect()
-    } else if let Some(pool) = shared_image_pool() {
-        let mut out = Vec::with_capacity(jobs.len());
-        pool.install(|| {
-            for chunk in jobs.chunks(threads) {
-                if aborted.load(std::sync::atomic::Ordering::Relaxed) {
-                    out.extend(chunk.iter().map(|_| JobOutcome::Aborted));
-                    continue;
-                }
-                let chunk_outcomes: Vec<JobOutcome> = chunk.par_iter().map(run_job).collect();
-                out.extend(chunk_outcomes);
-            }
-        });
-        out
     } else {
-        jobs.iter().map(run_job).collect()
+        match rayon::ThreadPoolBuilder::new()
+            .num_threads(threads)
+            .thread_name(|i| format!("nuflow-image-{i}"))
+            .build()
+        {
+            Ok(pool) => pool.install(|| jobs.par_iter().map(run_job).collect()),
+            Err(_) => jobs.iter().map(run_job).collect(),
+        }
     };
 
     // Sequential apply in entry order; first real error in entry order wins and
@@ -1220,21 +1230,6 @@ fn count_complete_gif_frames<R: Read>(r: &mut R, max_frames: usize) -> usize {
         }
     }
     frames
-}
-
-fn shared_image_pool() -> Option<&'static rayon::ThreadPool> {
-    static POOL: std::sync::OnceLock<Option<rayon::ThreadPool>> = std::sync::OnceLock::new();
-    POOL.get_or_init(|| {
-        let max_threads = std::thread::available_parallelism()
-            .map(|n| n.get())
-            .unwrap_or(4)
-            .clamp(2, 8);
-        rayon::ThreadPoolBuilder::new()
-            .num_threads(max_threads)
-            .build()
-            .ok()
-    })
-    .as_ref()
 }
 
 fn detect_gif_reader<R: Read + Seek>(r: &mut R) -> (ImageTraits, Option<(u32, u32)>) {

@@ -1,0 +1,4 @@
+@font-face { font-family: "X"; src: url(fonts/x.woff2); }
+body { margin: 0; position: fixed; } /* comment url(fake.png) */
+.a { content: "url(not-a-ref.png)"; background: url( img/a.png ); }
+@import "other.css";

@@ -643,7 +643,7 @@ impl CleanCategories {
     }
 }
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Debug)]
 pub struct Settings {
     pub format: OutputFormat,
     pub lossless: bool,

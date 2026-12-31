@@ -9,7 +9,7 @@ cargo-fuzz = true
 
 [dependencies]
 libfuzzer-sys = "0.4"
-nuflow-epub-optimizer = { path = ".." }
+nuflow-epub-optimizer = { path = "..", default-features = false }
 
 # Separate workspace so the main build/CI never needs nightly + libFuzzer.
 [workspace]
