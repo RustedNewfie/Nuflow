@@ -1057,10 +1057,8 @@ fn check_image_head_tail(name: &str, len: u64, head: &[u8], tail: &[u8]) -> Resu
                 return Err(bad("missing BMP signature"));
             }
         }
-        "tif" | "tiff" => {
-            if !(head.starts_with(b"II* ") || head.starts_with(b"MM *")) {
-                return Err(bad("missing TIFF header"));
-            }
+        "tif" | "tiff" if !(head.starts_with(b"II*\0") || head.starts_with(b"MM\0*")) => {
+            return Err(bad("missing TIFF header"));
         }
         _ => {}
     }
