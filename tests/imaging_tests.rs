@@ -3,10 +3,11 @@ use image::{
     RgbaImage,
 };
 use nuflow_epub_optimizer::{
-    apply_eink_grayscale, convert_entries, decode_image_bounded, detect_image_traits, encode_image,
-    is_convertible_image, read_jpeg_exif_orientation,
-    types::{Entry, OutputFormat, Settings, Stats},
-    MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
+    apply_eink_grayscale, convert_entries, convert_entries_cancellable, decode_image_bounded,
+    detect_image_traits, encode_image, ensure_image_format_matches_extension, is_convertible_image,
+    read_jpeg_exif_orientation,
+    types::{CancelToken, Entry, OutputFormat, Settings, Stats},
+    ImageTraits, MAX_IMAGE_HEIGHT, MAX_IMAGE_WIDTH,
 };
 use std::collections::HashSet;
 
@@ -1001,4 +1002,134 @@ fn nf02_animated_webp_and_16bit_png_detected() {
     convert_entries(&mut entries, &mut names, Settings::default(), &mut stats).unwrap();
     assert_eq!(stats.images, 1);
     assert!(stats.warnings.iter().any(|w| w.contains("16-bit")));
+}
+
+#[test]
+fn ensure_image_format_matches_extension_and_error_codes() {
+    use nuflow_epub_optimizer::errors::{error_code, ErrorCode};
+    use std::io::Cursor;
+
+    let img = sample_rgba(20, 120, 200, 255);
+    let png = png_bytes(4, 4);
+    let webp = encode_image(
+        &img,
+        Settings {
+            format: OutputFormat::Webp,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut jpeg = Vec::new();
+    img.to_rgb8()
+        .write_to(&mut Cursor::new(&mut jpeg), ImageFormat::Jpeg)
+        .unwrap();
+    let mut gif = Vec::new();
+    img.write_to(&mut Cursor::new(&mut gif), ImageFormat::Gif)
+        .unwrap();
+    let mut bmp = Vec::new();
+    img.to_rgb8()
+        .write_to(&mut Cursor::new(&mut bmp), ImageFormat::Bmp)
+        .unwrap();
+    let mut tiff = Vec::new();
+    img.to_rgb8()
+        .write_to(&mut Cursor::new(&mut tiff), ImageFormat::Tiff)
+        .unwrap();
+
+    for (name, bytes) in [
+        ("a.png", png.as_slice()),
+        ("a.PNG", png.as_slice()),
+        ("a.jpg", jpeg.as_slice()),
+        ("a.jpeg", jpeg.as_slice()),
+        ("a.webp", webp.as_slice()),
+        ("a.gif", gif.as_slice()),
+        ("a.bmp", bmp.as_slice()),
+        ("a.tif", tiff.as_slice()),
+        ("a.tiff", tiff.as_slice()),
+    ] {
+        assert!(
+            ensure_image_format_matches_extension(name, bytes).is_ok(),
+            "expected valid match for {name}"
+        );
+    }
+
+    for (name, bytes) in [
+        ("fake.jpg", png.as_slice()),
+        ("fake.png", jpeg.as_slice()),
+        ("fake.webp", gif.as_slice()),
+    ] {
+        let err = ensure_image_format_matches_extension(name, bytes).unwrap_err();
+        assert_eq!(
+            error_code(&err),
+            Some(ErrorCode::ImageFormatMismatch),
+            "expected ImageFormatMismatch for {name}"
+        );
+    }
+
+    let decode_err = ensure_image_format_matches_extension("empty.png", &[]).unwrap_err();
+    assert_eq!(error_code(&decode_err), Some(ErrorCode::ImageDecode));
+    assert!(ensure_image_format_matches_extension("vector.svg", b"<svg/>").is_err());
+}
+
+#[test]
+fn convert_entries_cancellable_and_target_exists_error_code() {
+    use nuflow_epub_optimizer::errors::{error_code, ErrorCode};
+
+    assert!(!ImageTraits::default().must_preserve());
+    assert!(ImageTraits::default().describe().is_empty());
+    let all = ImageTraits {
+        animated: true,
+        multi_page: true,
+        cmyk: true,
+        high_bit_depth: true,
+        icc_profile: true,
+    };
+    assert!(all.must_preserve());
+    assert_eq!(
+        all.describe(),
+        vec!["animated", "multi-page", "CMYK", "16-bit", "ICC profile"]
+    );
+
+    let png = png_bytes(4, 4);
+    let mut entries: Vec<Entry> = vec![("OEBPS/img/a.png".into(), png.clone(), false)];
+    let mut names: HashSet<String> = ["OEBPS/img/a.png".into()].into();
+    let mut stats = Stats::default();
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let err = convert_entries_cancellable(
+        &mut entries,
+        &mut names,
+        Settings::default(),
+        &mut stats,
+        &cancel,
+    )
+    .unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::Cancelled));
+    assert_eq!(stats.images, 0);
+    assert_eq!(entries[0].0, "OEBPS/img/a.png");
+
+    let webp = encode_image(
+        &sample_rgba(10, 20, 30, 255),
+        Settings {
+            format: OutputFormat::Webp,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    let mut colliding: Vec<Entry> = vec![
+        ("OEBPS/img/a.png".into(), png, false),
+        ("OEBPS/img/a.webp".into(), webp, false),
+    ];
+    let mut col_names: HashSet<String> = colliding.iter().map(|e| e.0.clone()).collect();
+    let mut col_stats = Stats::default();
+    let col_err = convert_entries(
+        &mut colliding,
+        &mut col_names,
+        Settings {
+            format: OutputFormat::Webp,
+            ..Default::default()
+        },
+        &mut col_stats,
+    )
+    .unwrap_err();
+    assert_eq!(error_code(&col_err), Some(ErrorCode::TargetExists));
 }

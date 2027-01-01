@@ -1439,3 +1439,59 @@ fn parallel_conversion_deterministic_and_cancellable() {
     assert_eq!(std::fs::read_dir(&out_dir).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn process_missing_and_malformed_container_return_typed_error() {
+    use nuflow_epub_optimizer::errors::{error_code, ErrorCode};
+
+    let dir = pipeline_temp_dir("missing-container");
+    let out_dir = dir.join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // 1. Archive without META-INF/container.xml -> MissingContainer.
+    let no_container = dir.join("no-container.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&no_container).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file(
+            "OEBPS/package.opf",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+        )
+        .unwrap();
+        zip.write_all(&pipeline_opf("")).unwrap();
+        zip.finish().unwrap();
+    }
+    let err = process(&no_container, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::MissingContainer));
+
+    // 2. Archive with empty/malformed container.xml (no <rootfile>) -> MissingContainer.
+    let bad_container = dir.join("bad-container.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&bad_container).unwrap());
+        zip.start_file(
+            "mimetype",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Stored),
+        )
+        .unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file(
+            "META-INF/container.xml",
+            SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
+        )
+        .unwrap();
+        zip.write_all(
+            br#"<?xml version="1.0"?><container version="1.0"><rootfiles/></container>"#,
+        )
+        .unwrap();
+        zip.finish().unwrap();
+    }
+    let err2 = process(&bad_container, Settings::default(), &out_dir).unwrap_err();
+    assert_eq!(error_code(&err2), Some(ErrorCode::MissingContainer));
+    assert_eq!(std::fs::read_dir(&out_dir).unwrap().count(), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}

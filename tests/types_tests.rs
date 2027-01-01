@@ -707,3 +707,61 @@ fn nf14_settings_validation_and_categories() {
     assert!(cats.invisible && !cats.soft_hyphen && cats.ligatures);
     assert_eq!(cats.as_array(), [true, false, true, false, true]);
 }
+
+#[test]
+fn error_code_all_unique_display_and_non_nuflow_error() {
+    use nuflow_epub_optimizer::errors::{error_code, ErrorCode, NuflowError};
+    use std::{collections::HashSet, error::Error as _};
+
+    assert_eq!(ErrorCode::ALL.len(), 13);
+    let mut seen = HashSet::new();
+    for code in ErrorCode::ALL {
+        let s = code.as_str();
+        assert!(!s.is_empty(), "empty as_str for {code:?}");
+        assert!(seen.insert(s), "duplicate ErrorCode::as_str: {s}");
+        let err = NuflowError::new(code, "detail");
+        assert_eq!(err.to_string(), format!("[{s}] detail"));
+        assert!(err.source().is_none());
+        let wrapped = anyhow::Error::new(err);
+        assert_eq!(error_code(&wrapped), Some(code));
+    }
+
+    // Confirm ErrorCode::Internal and plain anyhow errors behave cleanly.
+    assert_eq!(ErrorCode::Internal.as_str(), "internal_error");
+    assert_eq!(error_code(&anyhow::anyhow!("plain error")), None);
+}
+
+#[test]
+fn clean_categories_get_mut_and_validate_dimensions_localized() {
+    use nuflow_epub_optimizer::types::{validate_dimensions_localized, CleanCategories};
+
+    let mut cats = CleanCategories::default();
+    for i in 0..5 {
+        *cats.get_mut(i).unwrap() = i % 2 == 0;
+    }
+    assert!(cats.get_mut(5).is_none());
+    assert_eq!(cats.as_array(), [true, false, true, false, true]);
+
+    let en = Language::En.tr();
+    let pl = Language::Pl.tr();
+    assert_eq!(
+        validate_dimensions_localized("  800  ", " 1280 ", pl),
+        Ok((800, 1280))
+    );
+    assert_eq!(
+        validate_dimensions_localized("100", "1280", pl),
+        Err(pl.err_width_range.to_string())
+    );
+    assert_eq!(
+        validate_dimensions_localized("800", "99999", pl),
+        Err(pl.err_height_range.to_string())
+    );
+    assert_eq!(
+        validate_dimensions_localized("bad", "bad", pl),
+        Err(pl.err_both_range.to_string())
+    );
+    assert_ne!(
+        validate_dimensions_localized("100", "1280", pl),
+        validate_dimensions_localized("100", "1280", en)
+    );
+}

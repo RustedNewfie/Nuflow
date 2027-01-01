@@ -1,6 +1,8 @@
 //! Property-based tests (`proptest!`) for href resolution, Unicode collision
 //! keys, and idempotent image alt cleanup (NF-12, R2-20).
-use nuflow_epub_optimizer::{clean_img_alt, relative, resolve, types::collision_key};
+use nuflow_epub_optimizer::{
+    clean_img_alt, relative, resolve, strip_css_comments, types::collision_key,
+};
 use proptest::prelude::*;
 
 fn path_segment() -> impl Strategy<Value = String> {
@@ -77,5 +79,15 @@ proptest! {
         let kb = collision_key(&b);
         prop_assert_eq!(ka.clone(), kb);
         prop_assert_eq!(collision_key(&ka), ka);
+    }
+
+    /// strip_css_comments is idempotent across arbitrary CSS tokens, comments, quotes, and UTF-8.
+    #[test]
+    fn strip_css_comments_idempotent(
+        css in r#"[a-zA-Z0-9ąćęłńóśźż{}:;.,/*"'\\ \n]{0,60}"#,
+    ) {
+        let once = strip_css_comments(&css);
+        let twice = strip_css_comments(&once);
+        prop_assert_eq!(once, twice);
     }
 }

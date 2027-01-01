@@ -1,6 +1,6 @@
 use nuflow_epub_optimizer::{
     drop_unsupported_layout, is_css_file, is_font_file, remove_embedded_fonts, remove_unused_css,
-    strip_unsupported_layout_css,
+    strip_css_comments, strip_unsupported_layout_css,
 };
 
 #[test]
@@ -1391,4 +1391,19 @@ fn r20b_encryption_xml_preserves_comment_before_encrypted_data() {
     assert!(cleaned.contains("<!-- keep-comment -->"), "{cleaned}");
     assert!(!cleaned.contains("OEBPS/fonts/a.woff2"), "{cleaned}");
     assert!(cleaned.contains("OEBPS/secret.bin"), "{cleaned}");
+}
+
+#[test]
+fn strip_css_comments_handles_strings_escapes_utf8_and_adjacent_tokens() {
+    assert_eq!(strip_css_comments("a/*c*/b"), "a b");
+    assert_eq!(strip_css_comments("/*one*//*two*/p{color:red}"), "  p{color:red}");
+    assert_eq!(strip_css_comments("p::before { content: \"/* keep */\"; }"), "p::before { content: \"/* keep */\"; }");
+    assert_eq!(strip_css_comments("p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }"), "p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }");
+    assert_eq!(strip_css_comments("/* ąćęłńóśźż */ .klasa { content: \"łódź /* nie */\"; }"), "  .klasa { content: \"łódź /* nie */\"; }");
+    // Unclosed quote preserves tail without panicking.
+    let unclosed_quote = "p { content: \"/* open";
+    assert_eq!(strip_css_comments(unclosed_quote), unclosed_quote);
+    // Unclosed comment preserves tail without panicking.
+    let unclosed_comment = "p { color: black; } /* trailing";
+    assert_eq!(strip_css_comments(unclosed_comment), unclosed_comment);
 }
