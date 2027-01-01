@@ -1484,10 +1484,8 @@ fn process_missing_and_malformed_container_return_typed_error() {
             SimpleFileOptions::default().compression_method(CompressionMethod::Deflated),
         )
         .unwrap();
-        zip.write_all(
-            br#"<?xml version="1.0"?><container version="1.0"><rootfiles/></container>"#,
-        )
-        .unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0"><rootfiles/></container>"#)
+            .unwrap();
         zip.finish().unwrap();
     }
     let err2 = process(&bad_container, Settings::default(), &out_dir).unwrap_err();
@@ -1549,4 +1547,3 @@ fn aud05_aud09_directory_entries_stored_and_extraction_precancel() {
     assert_eq!(std::fs::read_dir(&cancel_out).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).ok();
 }
-

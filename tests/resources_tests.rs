@@ -1298,7 +1298,11 @@ fn aud12_aud15_aud16_scoped_opf_sections_self_closing_manifest_and_utf8_error() 
         br#"<package><metadata><item id="stray" href="img/keep.png"/></metadata><manifest><item id="k" href="img/keep.png" media-type="image/png"/></manifest></package>"#.to_vec(),
         false,
     )];
-    remove_opf_items(&mut rm_entries, &HashSet::from(["OEBPS/img/keep.png".into()])).unwrap();
+    remove_opf_items(
+        &mut rm_entries,
+        &HashSet::from(["OEBPS/img/keep.png".into()]),
+    )
+    .unwrap();
     let rm_opf = std::str::from_utf8(&rm_entries[0].1).unwrap();
     assert!(rm_opf.contains(r#"id="stray""#), "{rm_opf}");
     assert!(!rm_opf.contains(r#"id="k""#), "{rm_opf}");
@@ -1326,8 +1330,14 @@ fn aud12_aud15_aud16_scoped_opf_sections_self_closing_manifest_and_utf8_error() 
     ];
     reconcile_manifest(&mut self_closing_add, OutputFormat::Webp).unwrap();
     let expanded_opf = std::str::from_utf8(&self_closing_add[0].1).unwrap();
-    assert!(expanded_opf.contains(r#"<opf:manifest id="m">"#), "{expanded_opf}");
-    assert!(expanded_opf.contains(r#"href="img/added.webp""#), "{expanded_opf}");
+    assert!(
+        expanded_opf.contains(r#"<opf:manifest id="m">"#),
+        "{expanded_opf}"
+    );
+    assert!(
+        expanded_opf.contains(r#"href="img/added.webp""#),
+        "{expanded_opf}"
+    );
     assert!(expanded_opf.contains("</opf:manifest>"), "{expanded_opf}");
 
     // AUD-12: invalid UTF-8 OPF returns ErrorCode::UnsupportedEncoding.
@@ -1339,4 +1349,3 @@ fn aud12_aud15_aud16_scoped_opf_sections_self_closing_manifest_and_utf8_error() 
     let err = reconcile_manifest(&mut bad_utf8_opf, OutputFormat::Png).unwrap_err();
     assert_eq!(error_code(&err), Some(ErrorCode::UnsupportedEncoding));
 }
-

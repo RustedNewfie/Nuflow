@@ -972,8 +972,8 @@ pub(crate) fn convert_entries_spooled(
             let should_spool = if encoded_len > crate::pipeline::SPOOL_THRESHOLD_BYTES {
                 true
             } else {
-                let prev = ram_output_bytes
-                    .fetch_add(encoded_len, std::sync::atomic::Ordering::Relaxed);
+                let prev =
+                    ram_output_bytes.fetch_add(encoded_len, std::sync::atomic::Ordering::Relaxed);
                 if prev.saturating_add(encoded_len) > crate::pipeline::AGGREGATE_RAM_BUDGET_BYTES {
                     ram_output_bytes.fetch_sub(encoded_len, std::sync::atomic::Ordering::Relaxed);
                     true

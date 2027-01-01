@@ -122,7 +122,7 @@ pub fn format_error_localized(err: &anyhow::Error, lang: i18n::Language) -> Stri
 /// full pipeline per book. Convert never reads the cache (it must write).
 const PREVIEW_CACHE_CAP: usize = 256;
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 struct PreviewSettingsKey {
     format: u8,
     lossless: bool,
@@ -482,7 +482,7 @@ pub(super) fn spawn_batch_worker_with_handle(
                 })
             };
             for (offset, (outcome, (_, reserved_key))) in
-                outcomes.into_iter().zip(reserved.into_iter()).enumerate()
+                outcomes.into_iter().zip(reserved).enumerate()
             {
                 let p = &chunk[offset];
                 let current_name = display_file_name(p);
