@@ -1221,7 +1221,12 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     let ci = include_str!("../.github/workflows/ci.yml");
 
     // Every CI job is time-boxed (NF-13).
-    assert_eq!(ci.matches("timeout-minutes:").count(), 8, "{ci}");
+    // 9 jobs since the NF2-10 cargo-deny job landed (2027-01-01).
+    assert_eq!(ci.matches("timeout-minutes:").count(), 9, "{ci}");
+    assert!(
+        ci.contains("cargo-deny:") && ci.contains("cargo deny check"),
+        "CI must have a cargo-deny supply-chain job (NF2-10)"
+    );
     // MSRV declared in Cargo.toml (1.96) is actually exercised.
     assert!(ci.contains("msrv:"), "CI must have an MSRV job");
     assert!(

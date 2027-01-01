@@ -6,17 +6,13 @@ all-features = true
 
 [advisories]
 version = 2
-# Yanked crates are denied except the known transitive field-offset 0.3.7
-# (via eframe/accesskit), which cargo audit already reports as an allowed
-# warning; remove this exception when upstream moves off it.
-yanked = "deny"
-ignore = [
-    # Unmaintained notices with no fixed upgrade (also allowed warnings in
-    # cargo audit); review quarterly / on every dependency bump.
-    "RUSTSEC-2026-0370", # zvariant
-    "RUSTSEC-2026-0371", # zbus_names
-    "RUSTSEC-2026-0372", # zvariant_derive
-]
+# Yanked crates warn, not deny: the only yanked crate in the graph is the
+# known transitive field-offset 0.3.7 (via gtk/muda), which cargo audit
+# already reports as an allowed warning and bans.skip-tree cannot exempt
+# from the advisories check (first cargo-deny CI run, 2027-01-01). Restore
+# "deny" when upstream moves off field-offset 0.3.7.
+yanked = "warn"
+ignore = []
 
 [bans]
 multiple-versions = "warn"
@@ -39,10 +35,13 @@ allow = [
     "Zlib",
     "Unicode-3.0",
     "Unicode-DFS-2016",
-    "MPL-2.0",
     "CC0-1.0",
     "BSL-1.0",
-    "OpenSSL",
+    # Bundled fonts in epaint_default_fonts (egui default fonts).
+    "OFL-1.1",
+    "Ubuntu-font-1.0",
+    # libbz2-rs-sys (via zip bzip2 support).
+    "bzip2-1.0.6",
 ]
 confidence-threshold = 0.8
 
