@@ -35,22 +35,23 @@ fn rewrite_rendition_layout(opf: &str) -> (String, usize) {
         let mut is_meta = crate::html_cleanup::starts_with_tag_ci(rest, "meta");
         let mut tag_name_len = 4usize;
         if !is_meta {
-            if let Some(colon) = rest.find(':') {
-                if colon < 20
-                    && rest.get(1..colon).is_some_and(|ns| {
-                        ns.chars()
-                            .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-                    })
-                    && rest[colon + 1..].len() > 4
-                    && rest[colon + 1..colon + 5].eq_ignore_ascii_case("meta")
-                    && matches!(
-                        rest.as_bytes()[colon + 5],
-                        b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>'
-                    )
-                {
-                    is_meta = true;
-                    tag_name_len = colon + 4;
-                }
+            let rb = rest.as_bytes();
+            let mut colon = 1usize;
+            while colon < rb.len()
+                && colon < 21
+                && (rb[colon].is_ascii_alphanumeric() || rb[colon] == b'_' || rb[colon] == b'-')
+            {
+                colon += 1;
+            }
+            if colon > 1
+                && colon < rb.len()
+                && rb[colon] == b':'
+                && rb.len() > colon + 5
+                && rb[colon + 1..colon + 5].eq_ignore_ascii_case(b"meta")
+                && matches!(rb[colon + 5], b' ' | b'\t' | b'\n' | b'\r' | b'/' | b'>')
+            {
+                is_meta = true;
+                tag_name_len = colon + 4;
             }
         }
         if is_meta {
@@ -333,9 +334,19 @@ fn has_unescaped_brace(css: &str) -> bool {
     false
 }
 
+const MAX_CSS_NESTING_DEPTH: usize = 128;
+
 /// Remove fixed, flex, and grid CSS rules from stylesheets or inline style strings.
 /// Leaves normal typography, chapters, body text, and TOC untouched.
 pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usize) {
+    strip_unsupported_layout_css_depth(css, is_inline, 0)
+}
+
+fn strip_unsupported_layout_css_depth(
+    css: &str,
+    is_inline: bool,
+    depth: usize,
+) -> (String, usize) {
     if is_inline {
         return clean_declaration_block(css);
     }
@@ -387,14 +398,18 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
                     let body = &css[i + 1..end_brace];
                     // At-rules like @media { ... } contain nested rules rather than declarations
                     if has_unescaped_brace(body) {
-                        let (inner_cleaned, inner_removed) =
-                            strip_unsupported_layout_css(body, false);
-                        total_removed += inner_removed;
-                        if !inner_cleaned.trim().is_empty() {
-                            out.push_str(selector);
-                            out.push('{');
-                            out.push_str(&inner_cleaned);
-                            out.push('}');
+                        if depth >= MAX_CSS_NESTING_DEPTH {
+                            out.push_str(&css[seg_start..=end_brace]);
+                        } else {
+                            let (inner_cleaned, inner_removed) =
+                                strip_unsupported_layout_css_depth(body, false, depth + 1);
+                            total_removed += inner_removed;
+                            if !inner_cleaned.trim().is_empty() {
+                                out.push_str(selector);
+                                out.push('{');
+                                out.push_str(&inner_cleaned);
+                                out.push('}');
+                            }
                         }
                     } else {
                         let (cleaned_body, removed) = clean_declaration_block(body);
@@ -496,7 +511,7 @@ pub fn drop_unsupported_layout(entries: &mut [Entry]) -> usize {
 
 #[cfg(test)]
 mod tests {
-    use super::rewrite_rendition_layout;
+    use super::{rewrite_rendition_layout, strip_unsupported_layout_css, MAX_CSS_NESTING_DEPTH};
 
     #[test]
     fn r01_multibyte_utf8_after_rendition_layout_does_not_panic() {
@@ -509,5 +524,34 @@ mod tests {
         let (out2, count2) = rewrite_rendition_layout(non_closing);
         assert_eq!(count2, 0);
         assert_eq!(out2, non_closing);
+    }
+
+    #[test]
+    fn utf8_tag_with_later_colon_does_not_panic_in_rendition_layout() {
+        let opf = r#"<ééé title="a:b"><opf:meta property="rendition:layout">pre-paginated</opf:meta>"#;
+        let (out, count) = rewrite_rendition_layout(opf);
+        assert_eq!(count, 1);
+        assert!(out.contains("reflowable</opf:meta>"), "{out}");
+
+        let bad_ns = r#"<é:meta property="rendition:layout">pre-paginated</é:meta>"#;
+        let (out2, count2) = rewrite_rendition_layout(bad_ns);
+        assert_eq!(count2, 0);
+        assert_eq!(out2, bad_ns);
+    }
+
+    #[test]
+    fn deep_css_nesting_respects_depth_limit_and_stays_safe() {
+        let depth = MAX_CSS_NESTING_DEPTH + 40;
+        let mut css = String::new();
+        for _ in 0..depth {
+            css.push_str("@media all { ");
+        }
+        css.push_str(".a { position: fixed; color: red; }");
+        for _ in 0..depth {
+            css.push('}');
+        }
+        let (out, removed) = strip_unsupported_layout_css(&css, false);
+        assert_eq!(removed, 0);
+        assert!(out.contains("position: fixed"), "{out}");
     }
 }

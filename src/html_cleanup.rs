@@ -217,6 +217,93 @@ pub(crate) fn find_tag_end(source: &str, mut pos: usize) -> Option<usize> {
     None
 }
 
+pub(crate) fn for_each_tag_attr_spans(
+    tag: &str,
+    stop_at_pi: bool,
+    mut f: impl FnMut(&str, usize, usize),
+) {
+    let bytes = tag.as_bytes();
+    let len = bytes.len();
+    let mut i = 0usize;
+    if bytes.first() == Some(&b'<') {
+        i = if stop_at_pi && bytes.get(1) == Some(&b'?') {
+            2
+        } else {
+            1
+        };
+        while i < len
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'>' | b'/')
+            && (!stop_at_pi || bytes[i] != b'?')
+        {
+            i += 1;
+        }
+    }
+    while i < len {
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || matches!(bytes[i], b'>' | b'/') || (stop_at_pi && bytes[i] == b'?') {
+            break;
+        }
+        let name_start = i;
+        while i < len
+            && !bytes[i].is_ascii_whitespace()
+            && !matches!(bytes[i], b'=' | b'>' | b'/')
+            && (!stop_at_pi || bytes[i] != b'?')
+        {
+            i += 1;
+        }
+        let name_end = i;
+        if name_end == name_start {
+            i += 1;
+            continue;
+        }
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len || bytes[i] != b'=' {
+            continue;
+        }
+        i += 1;
+        while i < len && bytes[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        if i >= len {
+            break;
+        }
+        if bytes[i] == b'"' || bytes[i] == b'\'' {
+            let q = bytes[i];
+            let val_start = i + 1;
+            let mut p = val_start;
+            while p < len && bytes[p] != q {
+                p += 1;
+            }
+            if p >= len {
+                break;
+            }
+            f(&tag[name_start..name_end], val_start, p);
+            i = p + 1;
+        } else {
+            let val_start = i;
+            let mut p = val_start;
+            while p < len {
+                let b = bytes[p];
+                if b.is_ascii_whitespace()
+                    || b == b'>'
+                    || (stop_at_pi && b == b'?')
+                    || (b == b'/' && tag[p + 1..].trim_start() == ">")
+                {
+                    break;
+                }
+                p += 1;
+            }
+            f(&tag[name_start..name_end], val_start, p);
+            i = p;
+        }
+    }
+}
+
 fn attr_value(full: &str) -> Option<&str> {
     let (_, value) = full.split_once('=')?;
     let value = value.trim();
@@ -321,10 +408,12 @@ fn strip_alt_from_img_inner(inner: &str, strip_all: bool) -> Option<(String, usi
             pos += 1;
         }
         if pos < len && bytes[pos] == b'=' {
-            pos += 1;
+            let eq_end = pos + 1;
+            pos = eq_end;
             while pos < len && bytes[pos].is_ascii_whitespace() {
                 pos += 1;
             }
+            let had_ws_after_eq = pos > eq_end;
             if pos < len {
                 let q = bytes[pos];
                 if q == b'"' || q == b'\'' {
@@ -336,11 +425,15 @@ fn strip_alt_from_img_inner(inner: &str, strip_all: bool) -> Option<(String, usi
                         pos += 1;
                     }
                 } else {
+                    let val_start = pos;
                     while pos < len
                         && !bytes[pos].is_ascii_whitespace()
                         && !(bytes[pos] == b'/' && inner[pos + 1..].trim_start().is_empty())
                     {
                         pos += 1;
+                    }
+                    if had_ws_after_eq && inner[val_start..pos].contains('=') {
+                        pos = eq_end;
                     }
                 }
             }
@@ -426,11 +519,11 @@ fn repair_missing_entities(input: &str) -> (std::borrow::Cow<'_, str>, usize) {
             let mut matched = None;
             for &name in NAMES {
                 let end = i + 1 + name.len();
-                if end <= len && &bytes[i + 1..end] == name.as_bytes() {
+                if end <= len && bytes[i + 1..end].eq_ignore_ascii_case(name.as_bytes()) {
                     let next = bytes.get(end).copied();
                     let needs_semi = match next {
                         None => true,
-                        Some(b) => !b.is_ascii_alphanumeric() && b != b';',
+                        Some(b) => !b.is_ascii_alphanumeric() && b != b'_' && b != b';',
                     };
                     if needs_semi {
                         matched = Some((name, end));

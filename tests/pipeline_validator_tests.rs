@@ -1106,3 +1106,138 @@ fn r04_validator_handles_html_void_tags_xml_id_and_query_fragments() {
     );
     validate(&src, OutputFormat::Png).unwrap();
 }
+
+#[test]
+fn aud20_validator_css_image_set_and_bmp_tiff_header_bounds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let img_a = tiny_png(10, 20, 30, 255);
+    let img_b = tiny_png(40, 50, 60, 255);
+
+    // 1. Valid CSS image-set() referencing two PNGs and a `type("image/png")` hint passes.
+    let valid_iset = tmp.path().join("valid_image_set.epub");
+    write_custom_epub(
+        &valid_iset,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:iset:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/><item id="p1" href="img/a.png" media-type="image/png"/><item id="p2" href="img/b.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><div class="hero">ok</div></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                br#".hero { background-image: image-set("img/a.png" 1x, url("img/b.png") 2x type("image/png")); }"#,
+            ),
+            ("OEBPS/img/a.png", &img_a),
+            ("OEBPS/img/b.png", &img_b),
+        ],
+    );
+    validate(&valid_iset, OutputFormat::Png).unwrap();
+
+    // 2. Broken bare image-set() candidate inside -webkit-image-set() must fail validation.
+    let broken_iset = tmp.path().join("broken_image_set.epub");
+    write_custom_epub(
+        &broken_iset,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:iset:2</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="s1" href="style.css" media-type="text/css"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><head><link rel="stylesheet" href="style.css"/></head><body><div class="hero">ok</div></body></html>"#,
+            ),
+            (
+                "OEBPS/style.css",
+                br#".hero { background-image: -webkit-image-set("img/missing.png" 1x); }"#,
+            ),
+        ],
+    );
+    assert!(validate(&broken_iset, OutputFormat::Png).is_err());
+
+    // 3. Truncated BMP (declares 4096 bytes in header, only 20 bytes present) must fail,
+    // while a valid 64-byte BMP matching bfSize passes.
+    let mut bad_bmp = vec![0u8; 20];
+    bad_bmp[0..2].copy_from_slice(b"BM");
+    bad_bmp[2..6].copy_from_slice(&4096u32.to_le_bytes());
+    let bmp_trunc = tmp.path().join("bad_bmp.epub");
+    write_custom_epub(
+        &bmp_trunc,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:bmp:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="b1" href="img/a.bmp" media-type="image/bmp"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.bmp"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.bmp", &bad_bmp),
+        ],
+    );
+    assert!(validate(&bmp_trunc, OutputFormat::Png).is_err());
+
+    let mut good_bmp = vec![0u8; 64];
+    good_bmp[0..2].copy_from_slice(b"BM");
+    good_bmp[2..6].copy_from_slice(&64u32.to_le_bytes());
+    let bmp_ok = tmp.path().join("good_bmp.epub");
+    write_custom_epub(
+        &bmp_ok,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:bmp:2</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="b1" href="img/a.bmp" media-type="image/bmp"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.bmp"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.bmp", &good_bmp),
+        ],
+    );
+    validate(&bmp_ok, OutputFormat::Png).unwrap();
+
+    // 4. Truncated TIFF (IFD offset past end of entry) fails; minimal bounded TIFF passes.
+    let mut bad_tiff = vec![0u8; 16];
+    bad_tiff[0..4].copy_from_slice(b"II*\0");
+    bad_tiff[4..8].copy_from_slice(&128u32.to_le_bytes());
+    let tiff_trunc = tmp.path().join("bad_tiff.epub");
+    write_custom_epub(
+        &tiff_trunc,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:tiff:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="t1" href="img/a.tif" media-type="image/tiff"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.tif"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.tif", &bad_tiff),
+        ],
+    );
+    assert!(validate(&tiff_trunc, OutputFormat::Png).is_err());
+
+    let mut good_tiff = vec![0u8; 16];
+    good_tiff[0..4].copy_from_slice(b"II*\0");
+    good_tiff[4..8].copy_from_slice(&8u32.to_le_bytes());
+    let tiff_ok = tmp.path().join("good_tiff.epub");
+    write_custom_epub(
+        &tiff_ok,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:tiff:2</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="t1" href="img/a.tif" media-type="image/tiff"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.tif"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.tif", &good_tiff),
+        ],
+    );
+    validate(&tiff_ok, OutputFormat::Png).unwrap();
+}
+

@@ -206,3 +206,71 @@ fn cli_optimize_no_suffix_lossless_webp_and_partial_failure() {
     let mut archive = zip::ZipArchive::new(std::fs::File::open(&out_book).unwrap()).unwrap();
     assert!(archive.by_name("OEBPS/img/a.webp").is_ok());
 }
+
+#[test]
+fn aud25_cli_flags_inline_values_and_missing_output_dir() {
+    let opts = cli::parse_optimize(&[
+        "-o=out-eq".into(),
+        "--format=webp".into(),
+        "--quality=75".into(),
+        "--max-width=800".into(),
+        "--max-height=1000".into(),
+        "--grayscale".into(),
+        "--duplicates".into(),
+        "--unused".into(),
+        "--keep-fonts".into(),
+        "--drop-layout".into(),
+        "--remove-unused-css".into(),
+        "--repair".into(),
+        "--clean".into(),
+        "--strip-alt".into(),
+        "--no-suffix".into(),
+        "book.epub".into(),
+    ])
+    .unwrap();
+    assert_eq!(opts.output_dir, std::path::PathBuf::from("out-eq"));
+    assert_eq!(opts.settings.format, OutputFormat::Webp);
+    assert!((opts.settings.quality - 75.0).abs() < f32::EPSILON);
+    assert_eq!(opts.settings.limits, Some((800, 1000)));
+    assert!(opts.settings.grayscale);
+    assert!(opts.settings.duplicates);
+    assert!(opts.settings.unused);
+    assert!(!opts.settings.remove_fonts);
+    assert!(opts.settings.drop_layout);
+    assert!(opts.settings.remove_unused_css);
+    assert!(opts.settings.repair);
+    assert!(opts.settings.clean);
+    assert!(opts.settings.strip_alt);
+    assert!(!opts.settings.append_format_suffix);
+
+    for bad_inline in ["--lossless=true", "--grayscale=1", "--repair=yes"] {
+        let err = cli::parse_optimize(&[
+            "--output=out".into(),
+            bad_inline.into(),
+            "book.epub".into(),
+        ])
+        .unwrap_err();
+        assert!(err.contains("does not take a value"), "{bad_inline}: {err}");
+    }
+
+    let tmp = tempfile::tempdir().unwrap();
+    let book = tmp.path().join("book.epub");
+    write_custom_epub(
+        &book,
+        &[
+            ("OEBPS/package.opf", OPF_PNG),
+            ("OEBPS/ch1.xhtml", CH1),
+            ("OEBPS/img/a.png", &tiny_png(20, 40, 60, 255)),
+        ],
+    );
+    let missing_dir = tmp.path().join("does-not-exist");
+    assert_eq!(
+        cli::run(&[
+            "optimize".into(),
+            format!("--output={}", missing_dir.display()),
+            book.display().to_string(),
+        ]),
+        1
+    );
+}
+

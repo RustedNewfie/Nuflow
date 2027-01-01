@@ -11,11 +11,11 @@
 
 use crate::{
     pipeline,
-    types::{OutputFormat, Settings},
+    types::{OutputFormat, Settings, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH},
 };
 use std::path::PathBuf;
 
-pub const USAGE: &str = "Nuflow - EPUB Optimizer\n\nUSAGE:\n    nuflow-epub-optimizer optimize --output <dir> [OPTIONS] <book.epub>...\n    nuflow-epub-optimizer --help\n    nuflow-epub-optimizer --version\n\nOPTIONS:\n    --output <dir>     Output directory (required, must exist)\n    --format <fmt>     jpeg (default), webp or png\n    --quality <1-100>  Lossy quality (default 80)\n    --lossless         Lossless WebP/PNG encoding\n    --no-suffix        Do not append _jpeg/_webp/_png to output names\n\nWith no arguments the GUI starts (gui feature). EPUB paths as plain\narguments also start the GUI with those books queued (Open With).";
+pub const USAGE: &str = "Nuflow - EPUB Optimizer\n\nUSAGE:\n    nuflow-epub-optimizer optimize --output <dir> [OPTIONS] <book.epub>...\n    nuflow-epub-optimizer --help\n    nuflow-epub-optimizer --version\n\nOPTIONS:\n    --output <dir>       Output directory (required, must exist)\n    --format <fmt>       jpeg (default), webp or png\n    --quality <1-100>    Lossy quality (default 80)\n    --lossless           Lossless WebP/PNG encoding\n    --max-width <px>     Maximum image width (default 1200)\n    --max-height <px>    Maximum image height (default 1800)\n    --grayscale          Convert images to 4-level E-Ink grayscale\n    --duplicates         Remove duplicate images\n    --unused             Remove unreferenced images\n    --keep-fonts         Keep embedded font files\n    --drop-layout        Drop fixed/flex/grid layout CSS\n    --remove-unused-css  Remove unused CSS rules & stylesheets\n    --repair             Repair broken HTML entities\n    --clean              Clean invisible characters, soft hyphens, ligatures & spaces\n    --strip-alt          Strip all image alt attributes\n    --no-suffix          Do not append _jpeg/_webp/_png to output names\n\nWith no arguments the GUI starts (gui feature). EPUB paths as plain\narguments also start the GUI with those books queued (Open With).";
 
 /// True when argv asks for the CLI instead of the GUI.
 pub fn wants_cli(args: &[String]) -> bool {
@@ -39,13 +39,27 @@ pub fn parse_optimize(args: &[String]) -> Result<CliOptions, String> {
     let mut i = 0;
     while i < args.len() {
         let arg = &args[i];
+        let (opt_name, inline_val) = match arg.split_once('=') {
+            Some((name, val)) if name.starts_with('-') => (name, Some(val)),
+            _ => (arg.as_str(), None),
+        };
         let mut value = |name: &str| -> Result<String, String> {
+            if let Some(v) = inline_val {
+                return Ok(v.to_owned());
+            }
             i += 1;
             args.get(i)
                 .cloned()
                 .ok_or_else(|| format!("{name} requires a value"))
         };
-        match arg.as_str() {
+        let reject_inline = |name: &str| -> Result<(), String> {
+            if inline_val.is_some() {
+                Err(format!("{name} does not take a value"))
+            } else {
+                Ok(())
+            }
+        };
+        match opt_name {
             "--output" | "-o" => output_dir = Some(PathBuf::from(value("--output")?)),
             "--format" => {
                 settings.format = match value("--format")?.to_ascii_lowercase().as_str() {
@@ -61,9 +75,70 @@ pub fn parse_optimize(args: &[String]) -> Result<CliOptions, String> {
                     .parse::<f32>()
                     .map_err(|_| format!("--quality must be a number, got '{raw}'"))?;
             }
-            "--lossless" => settings.lossless = true,
-            "--no-suffix" => settings.append_format_suffix = false,
-            "--" => {
+            "--max-width" => {
+                let raw = value("--max-width")?;
+                let w = raw
+                    .parse::<u32>()
+                    .map_err(|_| format!("--max-width must be an integer, got '{raw}'"))?;
+                let h = settings
+                    .limits
+                    .map(|(_, h)| h)
+                    .unwrap_or(DEFAULT_MAX_HEIGHT);
+                settings.limits = Some((w, h));
+            }
+            "--max-height" => {
+                let raw = value("--max-height")?;
+                let h = raw
+                    .parse::<u32>()
+                    .map_err(|_| format!("--max-height must be an integer, got '{raw}'"))?;
+                let w = settings.limits.map(|(w, _)| w).unwrap_or(DEFAULT_MAX_WIDTH);
+                settings.limits = Some((w, h));
+            }
+            "--lossless" => {
+                reject_inline("--lossless")?;
+                settings.lossless = true;
+            }
+            "--no-suffix" => {
+                reject_inline("--no-suffix")?;
+                settings.append_format_suffix = false;
+            }
+            "--grayscale" => {
+                reject_inline("--grayscale")?;
+                settings.grayscale = true;
+            }
+            "--duplicates" => {
+                reject_inline("--duplicates")?;
+                settings.duplicates = true;
+            }
+            "--unused" => {
+                reject_inline("--unused")?;
+                settings.unused = true;
+            }
+            "--keep-fonts" => {
+                reject_inline("--keep-fonts")?;
+                settings.remove_fonts = false;
+            }
+            "--drop-layout" => {
+                reject_inline("--drop-layout")?;
+                settings.drop_layout = true;
+            }
+            "--remove-unused-css" => {
+                reject_inline("--remove-unused-css")?;
+                settings.remove_unused_css = true;
+            }
+            "--repair" => {
+                reject_inline("--repair")?;
+                settings.repair = true;
+            }
+            "--clean" => {
+                reject_inline("--clean")?;
+                settings.clean = true;
+            }
+            "--strip-alt" => {
+                reject_inline("--strip-alt")?;
+                settings.strip_alt = true;
+            }
+            "--" if inline_val.is_none() => {
                 files.extend(args[i + 1..].iter().map(PathBuf::from));
                 break;
             }
@@ -97,6 +172,13 @@ pub fn run(args: &[String]) -> i32 {
         }
         Some("optimize") => match parse_optimize(&args[1..]) {
             Ok(opts) => {
+                if !opts.output_dir.is_dir() {
+                    eprintln!(
+                        "FAILED: output folder is not a directory: {}",
+                        opts.output_dir.display()
+                    );
+                    return 1;
+                }
                 let mut failed = 0usize;
                 for file in &opts.files {
                     match pipeline::process(file, opts.settings, &opts.output_dir) {

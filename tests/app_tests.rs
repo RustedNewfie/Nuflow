@@ -1267,6 +1267,11 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     let release = include_str!("../.github/workflows/release.yml");
     assert_eq!(nightly.matches("timeout-minutes:").count(), 1, "{nightly}");
     assert_eq!(release.matches("timeout-minutes:").count(), 6, "{release}");
+    assert!(!nightly.contains("toolchain: stable"));
+    assert!(!release.contains("toolchain: stable"));
+    assert_eq!(ci.matches("cargo clippy --locked --all-targets -- -D warnings").count(), 3);
+    assert_eq!(ci.matches("cargo fmt --check").count(), 3);
+    assert!(ci.contains("--test resources_tests --test types_tests"));
 }
 
 #[test]
@@ -2038,3 +2043,95 @@ fn nf11_accessibility_guards_in_source() {
     let dialogs = std::fs::read_to_string(root.join("src/app/dialogs.rs")).unwrap();
     assert!(dialogs.matches(".labelled_by(").count() >= 2);
 }
+
+#[test]
+fn aud25_queue_cli_files_filters_flags_and_non_epubs() {
+    let tmp = tempfile::tempdir().unwrap();
+    let epub = tmp.path().join("book.epub");
+    let txt = tmp.path().join("notes.txt");
+    let missing = tmp.path().join("missing.epub");
+    std::fs::write(&epub, b"epub").unwrap();
+    std::fs::write(&txt, b"notes").unwrap();
+
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.queue_cli_files([
+        "--format=webp".into(),
+        "-o".into(),
+        txt,
+        missing,
+        epub.clone(),
+    ]);
+    assert_eq!(app.files, vec![epub]);
+}
+
+#[test]
+fn aud03_aud23_batch_worker_releases_failed_key_and_emits_intermediate_filename() {
+    use nuflow_epub_optimizer::app::spawn_batch_worker_cancellable;
+
+    let tmp = tempfile::tempdir().unwrap();
+    let dir_bad = tmp.path().join("bad");
+    let dir_ok = tmp.path().join("ok");
+    let out_dir = tmp.path().join("out");
+    std::fs::create_dir_all(&dir_bad).unwrap();
+    std::fs::create_dir_all(&dir_ok).unwrap();
+    std::fs::create_dir_all(&out_dir).unwrap();
+
+    // First book uses same basename `shared.epub` and is >32 MiB sparse corrupt ZIP so
+    // `book_threads == 1` deterministically: chunk 0 fails InvalidArchive and must release
+    // `shared.epub` so chunk 1 (`ok/shared.epub`) converts cleanly instead of OutputExists.
+    let bad_book = dir_bad.join("shared.epub");
+    let f = std::fs::File::create(&bad_book).unwrap();
+    f.set_len(33 * 1024 * 1024).unwrap();
+
+    let good_book = dir_ok.join("shared.epub");
+    write_custom_epub(
+        &good_book,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:w:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+            ),
+            (
+                "OEBPS/ch1.xhtml",
+                br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(5, 6, 7, 255)),
+        ],
+    );
+
+    let settings = types::Settings {
+        append_format_suffix: false,
+        ..types::Settings::default()
+    };
+    let rx = spawn_batch_worker_cancellable(
+        vec![bad_book, good_book],
+        settings,
+        i18n::Language::En,
+        BatchMode::Convert(out_dir.clone()),
+        types::CancelToken::new(),
+    );
+
+    let mut progress = Vec::new();
+    for ev in rx {
+        match ev {
+            WorkerEvent::Progress { done, total, file } => progress.push((done, total, file)),
+            WorkerEvent::Done => break,
+            WorkerEvent::Log(_) => {}
+        }
+    }
+
+    assert!(out_dir.join("shared.epub").is_file());
+    assert!(
+        progress
+            .iter()
+            .any(|(d, t, f)| *d == 1 && *t == 2 && !f.is_empty()),
+        "expected non-empty intermediate filename on done=1/total=2, got: {progress:?}"
+    );
+    assert!(
+        progress
+            .iter()
+            .any(|(d, t, f)| *d == 2 && *t == 2 && f.is_empty()),
+        "expected empty final progress filename on done=2/total=2, got: {progress:?}"
+    );
+}
+

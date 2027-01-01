@@ -1257,3 +1257,86 @@ fn r09_reconcile_manifest_avoids_id_collision_with_external_item() {
     );
     assert!(out_opf.contains(r#"href="img/new.png""#), "{out_opf}");
 }
+
+#[test]
+fn aud12_aud15_aud16_scoped_opf_sections_self_closing_manifest_and_utf8_error() {
+    use nuflow_epub_optimizer::errors::{error_code, ErrorCode};
+
+    // AUD-15: <item> outside <manifest> and <meta> outside <metadata> must be ignored.
+    let mut scoped = vec![
+        (
+            "OEBPS/package.opf".to_string(),
+            concat!(
+                r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0">"#,
+                r#"<metadata><item href="img/keep.png"/><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata>"#,
+                r#"<manifest><meta name="cover" content="missing_outside_meta"/><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="k" href="img/keep.png" media-type="image/png"/><item id="d" href="img/dead.png" media-type="image/png"/></manifest>"#,
+                r#"<spine><itemref idref="ch"/></spine>"#,
+                r#"</package>"#,
+            )
+            .as_bytes()
+            .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><img src="img/keep.png"/></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/keep.png".to_string(), tiny_png(1, 2, 3, 255), false),
+        ("OEBPS/img/dead.png".to_string(), tiny_png(9, 8, 7, 255), false),
+    ];
+    let (_dups, unused) = optimize(&mut scoped, OutputFormat::Png, false, true).unwrap();
+    assert_eq!(unused, 1);
+    let out_opf = std::str::from_utf8(&scoped[0].1).unwrap();
+    assert!(out_opf.contains(r#"<metadata><item href="img/keep.png"/>"#));
+    assert!(out_opf.contains(r#"id="k""#));
+    assert!(!out_opf.contains(r#"id="d""#));
+
+    // remove_opf_items only drops matching items inside <manifest>, not outside elements.
+    let mut rm_entries = vec![(
+        "OEBPS/package.opf".to_string(),
+        br#"<package><metadata><item id="stray" href="img/keep.png"/></metadata><manifest><item id="k" href="img/keep.png" media-type="image/png"/></manifest></package>"#.to_vec(),
+        false,
+    )];
+    remove_opf_items(&mut rm_entries, &HashSet::from(["OEBPS/img/keep.png".into()])).unwrap();
+    let rm_opf = std::str::from_utf8(&rm_entries[0].1).unwrap();
+    assert!(rm_opf.contains(r#"id="stray""#), "{rm_opf}");
+    assert!(!rm_opf.contains(r#"id="k""#), "{rm_opf}");
+
+    // AUD-16: empty <manifest/> stays self-closing when nothing is added,
+    // and <opf:manifest id="m"/> expands to open/close tags when adding items.
+    let mut empty_manifest = vec![(
+        "OEBPS/package.opf".to_string(),
+        br#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest/></package>"#.to_vec(),
+        false,
+    )];
+    reconcile_manifest(&mut empty_manifest, OutputFormat::Webp).unwrap();
+    assert_eq!(
+        std::str::from_utf8(&empty_manifest[0].1).unwrap(),
+        r#"<package><metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata><manifest/></package>"#
+    );
+
+    let mut self_closing_add = vec![
+        (
+            "OEBPS/package.opf".to_string(),
+            br#"<opf:package><opf:metadata><dc:title>T</dc:title></opf:metadata><opf:manifest id="m"/></opf:package>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/added.webp".to_string(), vec![1, 2, 3], false),
+    ];
+    reconcile_manifest(&mut self_closing_add, OutputFormat::Webp).unwrap();
+    let expanded_opf = std::str::from_utf8(&self_closing_add[0].1).unwrap();
+    assert!(expanded_opf.contains(r#"<opf:manifest id="m">"#), "{expanded_opf}");
+    assert!(expanded_opf.contains(r#"href="img/added.webp""#), "{expanded_opf}");
+    assert!(expanded_opf.contains("</opf:manifest>"), "{expanded_opf}");
+
+    // AUD-12: invalid UTF-8 OPF returns ErrorCode::UnsupportedEncoding.
+    let mut bad_utf8_opf = vec![(
+        "OEBPS/package.opf".to_string(),
+        vec![0xFF, 0xFE, 0x80],
+        false,
+    )];
+    let err = reconcile_manifest(&mut bad_utf8_opf, OutputFormat::Png).unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::UnsupportedEncoding));
+}
+

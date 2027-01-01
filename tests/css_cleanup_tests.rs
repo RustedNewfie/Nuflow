@@ -1407,3 +1407,54 @@ fn strip_css_comments_handles_strings_escapes_utf8_and_adjacent_tokens() {
     let unclosed_comment = "p { color: black; } /* trailing";
     assert_eq!(strip_css_comments(unclosed_comment), unclosed_comment);
 }
+
+#[test]
+fn aud02_aud20_deep_css_nesting_and_xml_stylesheet_preservation() {
+    let mut deep_css = String::new();
+    for _ in 0..150 {
+        deep_css.push_str("@media screen { ");
+    }
+    deep_css.push_str(".flex { display: flex; }");
+    for _ in 0..150 {
+        deep_css.push('}');
+    }
+    let (layout_out, _) = strip_unsupported_layout_css(&deep_css, false);
+    assert!(layout_out.contains(".flex { display: flex; }"));
+
+    let mut deep_entries = vec![
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><head><link rel="stylesheet" href="deep.css"/></head><body><p class="keep">ok</p></body></html>"#
+                .to_vec(),
+            false,
+        ),
+        ("OEBPS/deep.css".into(), deep_css.into_bytes(), false),
+    ];
+    let _ = remove_unused_css(&mut deep_entries).unwrap();
+    assert!(deep_entries.iter().any(|e| e.0 == "OEBPS/deep.css"));
+
+    // Plain .xml document with <?xml-stylesheet?> must keep its referenced CSS alive.
+    let mut xml_entries = vec![
+        (
+            "OEBPS/toc.xml".into(),
+            br#"<?xml version="1.0"?><?xml-stylesheet type="text/css" href="styles/book.css"?><book><item class="live">1</item></book>"#
+                .to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/book.css".into(),
+            br#".live { color: #000; }"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/styles/orphan.css".into(),
+            br#".dead { color: #999; }"#.to_vec(),
+            false,
+        ),
+    ];
+    let stats = remove_unused_css(&mut xml_entries).unwrap();
+    assert_eq!(stats.stylesheets_removed, 1);
+    assert!(xml_entries.iter().any(|e| e.0 == "OEBPS/styles/book.css"));
+    assert!(!xml_entries.iter().any(|e| e.0 == "OEBPS/styles/orphan.css"));
+}
+

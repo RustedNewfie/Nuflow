@@ -943,27 +943,36 @@ pub fn default_settings_path() -> Option<PathBuf> {
     )
 }
 
-pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Option<String>) {
+const MAX_PREFS_BYTES: u64 = 64 * 1024;
+
+enum PrefsReadError {
+    NotFound,
+    TooLarge,
+    InvalidUtf8,
+    Io(std::io::Error),
+}
+
+fn read_prefs_file_bounded(path: &Path) -> Result<String, PrefsReadError> {
     use std::io::Read;
-    const MAX_PREFS_BYTES: u64 = 64 * 1024;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            return (AppPrefs::default(), None);
-        }
-        Err(e) => {
-            return (
-                AppPrefs::default(),
-                Some(format!(
-                    "Ignoring unreadable settings file {}: {e}",
-                    path.display()
-                )),
-            );
-        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Err(PrefsReadError::NotFound),
+        Err(e) => return Err(PrefsReadError::Io(e)),
     };
     let mut buf = Vec::new();
     match file.take(MAX_PREFS_BYTES + 1).read_to_end(&mut buf) {
-        Ok(_) if buf.len() as u64 > MAX_PREFS_BYTES => {
+        Ok(_) if buf.len() as u64 > MAX_PREFS_BYTES => return Err(PrefsReadError::TooLarge),
+        Ok(_) => {}
+        Err(e) => return Err(PrefsReadError::Io(e)),
+    }
+    String::from_utf8(buf).map_err(|_| PrefsReadError::InvalidUtf8)
+}
+
+pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Option<String>) {
+    let content = match read_prefs_file_bounded(path) {
+        Ok(text) => text,
+        Err(PrefsReadError::NotFound) => return (AppPrefs::default(), None),
+        Err(PrefsReadError::TooLarge) => {
             return (
                 AppPrefs::default(),
                 Some(format!(
@@ -972,8 +981,16 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
                 )),
             );
         }
-        Ok(_) => {}
-        Err(e) => {
+        Err(PrefsReadError::InvalidUtf8) => {
+            return (
+                AppPrefs::default(),
+                Some(format!(
+                    "Ignoring non-UTF-8 settings file {}",
+                    path.display()
+                )),
+            );
+        }
+        Err(PrefsReadError::Io(e)) => {
             return (
                 AppPrefs::default(),
                 Some(format!(
@@ -982,15 +999,6 @@ pub(crate) fn load_saved_prefs_with_warning_from(path: &Path) -> (AppPrefs, Opti
                 )),
             );
         }
-    }
-    let Ok(content) = String::from_utf8(buf) else {
-        return (
-            AppPrefs::default(),
-            Some(format!(
-                "Ignoring non-UTF-8 settings file {}",
-                path.display()
-            )),
-        );
     };
     let mut w_str = None;
     let mut h_str = None;
@@ -1117,15 +1125,7 @@ const KNOWN_PREF_KEYS: &[&str] = &[
 ];
 
 fn preserved_unknown_prefs(path: &Path) -> Vec<(String, String)> {
-    use std::io::Read;
-    let Ok(file) = std::fs::File::open(path) else {
-        return Vec::new();
-    };
-    let mut buf = Vec::new();
-    if file.take(64 * 1024 + 1).read_to_end(&mut buf).is_err() || buf.len() > 64 * 1024 {
-        return Vec::new();
-    }
-    let Ok(content) = String::from_utf8(buf) else {
+    let Ok(content) = read_prefs_file_bounded(path) else {
         return Vec::new();
     };
     let mut out: Vec<(String, String)> = Vec::new();
@@ -1138,17 +1138,21 @@ fn preserved_unknown_prefs(path: &Path) -> Vec<(String, String)> {
             continue;
         };
         let key = k.trim();
-        // Only well-formed unknown keys are carried over.
+        // Only well-formed unknown keys are carried over (last value wins).
         if KNOWN_PREF_KEYS.contains(&key)
             || key.is_empty()
             || !key
                 .chars()
                 .all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-')
-            || out.iter().any(|(existing, _)| existing == key)
         {
             continue;
         }
-        out.push((key.to_owned(), v.trim().to_owned()));
+        let val = v.trim().to_owned();
+        if let Some((_, existing_val)) = out.iter_mut().find(|(existing, _)| existing == key) {
+            *existing_val = val;
+        } else {
+            out.push((key.to_owned(), val));
+        }
     }
     out
 }

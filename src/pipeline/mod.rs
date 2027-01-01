@@ -429,7 +429,15 @@ fn write_output_epub(
             if name == "mimetype" {
                 continue;
             }
-            let opts = if is_stored_media(name) {
+            let uncompressed_len = if *dir {
+                0
+            } else {
+                match spool.get(name) {
+                    Some(path) => std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
+                    None => bytes.len() as u64,
+                }
+            };
+            let opts = if *dir || is_stored_media(name) {
                 SimpleFileOptions::default()
                     .compression_method(CompressionMethod::Stored)
                     .last_modified_time(ZipDateTime::default())
@@ -438,7 +446,7 @@ fn write_output_epub(
                     .compression_method(CompressionMethod::Deflated)
                     // NF2-12: DEFLATE-9 on multi-MiB text is mostly heat;
                     // level 6 keeps nearly all of the ratio far faster.
-                    .compression_level(Some(if bytes.len() > 1024 * 1024 { 6 } else { 9 }))
+                    .compression_level(Some(if uncompressed_len > 1024 * 1024 { 6 } else { 9 }))
                     .last_modified_time(ZipDateTime::default())
             };
             if *dir {
@@ -577,6 +585,7 @@ pub(crate) fn process_cancellable_with_dir_keys(
     let mut declared_total = 0u64;
     let mut ram_payload_bytes = 0u64;
     for i in 0..archive.len() {
+        cancel.check()?;
         let mut f = archive.by_index(i).map_err(|e| {
             anyhow::Error::new(NuflowError::new(
                 ErrorCode::UnsafeArchive,

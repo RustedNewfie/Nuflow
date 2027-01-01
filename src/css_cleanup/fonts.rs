@@ -5,7 +5,11 @@ use super::{
     },
     shared::{apply_to_html_style_blocks_and_attrs, is_css_file, is_markup_for_css},
 };
-use crate::{resources, types::Entry};
+use crate::{
+    errors::{ErrorCode, NuflowError},
+    resources,
+    types::Entry,
+};
 use anyhow::Result;
 use quick_xml::{events::Event, Reader, XmlVersion};
 use regex::Regex;
@@ -170,7 +174,13 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                 }
             }
             Ok(Event::Eof) => break,
-            Err(e) => return Err(anyhow::anyhow!("Malformed META-INF/encryption.xml: {e}")),
+            Err(e) => {
+                return Err(NuflowError::new(
+                    ErrorCode::ValidationFailed,
+                    format!("Malformed META-INF/encryption.xml: {e}"),
+                )
+                .into())
+            }
             _ => {}
         }
     }
@@ -555,8 +565,12 @@ pub fn remove_embedded_fonts(entries: &mut Vec<Entry>) -> Result<usize> {
         .iter()
         .position(|(n, _, d)| !*d && n == "META-INF/encryption.xml")
     {
-        let xml = std::str::from_utf8(&entries[enc_idx].1)
-            .map_err(|_| anyhow::anyhow!("Invalid UTF-8 in META-INF/encryption.xml"))?;
+        let xml = std::str::from_utf8(&entries[enc_idx].1).map_err(|_| {
+            NuflowError::new(
+                ErrorCode::UnsupportedEncoding,
+                "Invalid UTF-8 in META-INF/encryption.xml",
+            )
+        })?;
         match clean_encryption_xml(xml, &removed_fonts)? {
             None => {
                 entries.remove(enc_idx);

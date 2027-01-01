@@ -181,6 +181,112 @@ pub(crate) fn for_each_css_ref_span(css: &str, mut on_ref: impl FnMut(usize, usi
             i = p;
             continue;
         }
+        let image_set_len = if (b == b'i' || b == b'I')
+            && i + 10 <= len
+            && bytes[i..i + 10].eq_ignore_ascii_case(b"image-set(")
+        {
+            Some(10usize)
+        } else if b == b'-'
+            && i + 18 <= len
+            && bytes[i..i + 18].eq_ignore_ascii_case(b"-webkit-image-set(")
+        {
+            Some(18usize)
+        } else {
+            None
+        };
+        if let Some(prefix_len) = image_set_len {
+            let word_boundary = i == 0
+                || css[..i]
+                    .chars()
+                    .next_back()
+                    .is_none_or(|ch| !css_cleanup::is_css_ident_char(ch));
+            if word_boundary {
+                let mut p = i + prefix_len;
+                let mut paren = 1usize;
+                while p < len && paren > 0 {
+                    let pb = bytes[p];
+                    if pb >= 0x80 {
+                        let Some(ch) = css[p..].chars().next() else {
+                            break;
+                        };
+                        p += ch.len_utf8();
+                        continue;
+                    }
+                    if (pb == b'u' || pb == b'U')
+                        && p + 4 <= len
+                        && bytes[p..p + 4].eq_ignore_ascii_case(b"url(")
+                        && css[..p]
+                            .chars()
+                            .next_back()
+                            .is_none_or(|ch| !css_cleanup::is_css_ident_char(ch))
+                    {
+                        let mut q = p + 4;
+                        while q < len && bytes[q].is_ascii_whitespace() {
+                            q += 1;
+                        }
+                        if q < len && (bytes[q] == b'"' || bytes[q] == b'\'') {
+                            let quote = bytes[q];
+                            let start = q + 1;
+                            if let Some(end_after_quote) = css_cleanup::skip_quoted_string(css, q) {
+                                let end = if end_after_quote > start
+                                    && bytes[end_after_quote - 1] == quote
+                                {
+                                    end_after_quote - 1
+                                } else {
+                                    end_after_quote
+                                };
+                                if start < end {
+                                    on_ref(start, end);
+                                }
+                                p = end_after_quote;
+                                continue;
+                            }
+                            p = len;
+                            break;
+                        }
+                        let start = q;
+                        while q < len && !bytes[q].is_ascii_whitespace() && bytes[q] != b')' {
+                            q += 1;
+                        }
+                        if start < q {
+                            on_ref(start, q);
+                        }
+                        p = q;
+                        continue;
+                    }
+                    if pb == b'"' || pb == b'\'' {
+                        let quote = pb;
+                        let start = p + 1;
+                        if let Some(end_after_quote) = css_cleanup::skip_quoted_string(css, p) {
+                            if paren == 1 {
+                                let end = if end_after_quote > start
+                                    && bytes[end_after_quote - 1] == quote
+                                {
+                                    end_after_quote - 1
+                                } else {
+                                    end_after_quote
+                                };
+                                if start < end {
+                                    on_ref(start, end);
+                                }
+                            }
+                            p = end_after_quote;
+                            continue;
+                        }
+                        p = len;
+                        break;
+                    }
+                    match pb {
+                        b'(' => paren += 1,
+                        b')' => paren -= 1,
+                        _ => {}
+                    }
+                    p += 1;
+                }
+                i = p;
+                continue;
+            }
+        }
         if b == b'@'
             && i + 7 <= len
             && bytes[i..i + 7].eq_ignore_ascii_case(b"@import")
@@ -1053,12 +1159,26 @@ fn check_image_head_tail(name: &str, len: u64, head: &[u8], tail: &[u8]) -> Resu
             }
         }
         "bmp" => {
-            if !head.starts_with(b"BM") {
-                return Err(bad("missing BMP signature"));
+            if head.len() < 14 || &head[0..2] != b"BM" {
+                return Err(bad("missing or truncated BMP header"));
+            }
+            let file_size = u32::from_le_bytes([head[2], head[3], head[4], head[5]]) as u64;
+            if file_size < 14 || len < file_size {
+                return Err(bad("BMP file size truncated compared to header"));
             }
         }
-        "tif" | "tiff" if !(head.starts_with(b"II*\0") || head.starts_with(b"MM\0*")) => {
-            return Err(bad("missing TIFF header"));
+        "tif" | "tiff" => {
+            if head.len() < 8 || !(head.starts_with(b"II*\0") || head.starts_with(b"MM\0*")) {
+                return Err(bad("missing TIFF header"));
+            }
+            let ifd_offset = if &head[0..2] == b"II" {
+                u32::from_le_bytes([head[4], head[5], head[6], head[7]]) as u64
+            } else {
+                u32::from_be_bytes([head[4], head[5], head[6], head[7]]) as u64
+            };
+            if ifd_offset < 8 || ifd_offset.saturating_add(2) > len {
+                return Err(bad("TIFF IFD offset outside image bounds (truncated?)"));
+            }
         }
         _ => {}
     }

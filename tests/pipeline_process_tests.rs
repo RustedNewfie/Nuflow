@@ -1495,3 +1495,58 @@ fn process_missing_and_malformed_container_return_typed_error() {
     assert_eq!(std::fs::read_dir(&out_dir).unwrap().count(), 0);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+#[test]
+fn aud05_aud09_directory_entries_stored_and_extraction_precancel() {
+    use nuflow_epub_optimizer::{
+        errors::{error_code, ErrorCode},
+        pipeline::process_cancellable,
+        types::CancelToken,
+    };
+
+    let dir = pipeline_temp_dir("dir-stored-cancel");
+    let src = dir.join("with_dir.epub");
+    {
+        let mut zip = ZipWriter::new(File::create(&src).unwrap());
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+        zip.start_file("mimetype", stored).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("META-INF/container.xml", opts).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.add_directory("OEBPS/extra/", opts).unwrap();
+        zip.start_file("OEBPS/package.opf", opts).unwrap();
+        zip.write_all(&pipeline_opf(
+            r#"<item id="im" href="img/a.png" media-type="image/png"/>"#,
+        ))
+        .unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", opts).unwrap();
+        zip.write_all(
+            br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#,
+        )
+        .unwrap();
+        zip.start_file("OEBPS/img/a.png", opts).unwrap();
+        zip.write_all(&tiny_png(4, 5, 6, 255)).unwrap();
+        zip.finish().unwrap();
+    }
+
+    let out_dir = dir.join("out");
+    std::fs::create_dir_all(&out_dir).unwrap();
+    let (out_epub, _) = process(&src, Settings::default(), &out_dir).unwrap();
+    validate(&out_epub, OutputFormat::Jpeg).unwrap();
+
+    let mut out_zip = ZipArchive::new(File::open(&out_epub).unwrap()).unwrap();
+    let dir_entry = out_zip.by_name("OEBPS/extra/").unwrap();
+    assert!(dir_entry.is_dir());
+    assert_eq!(dir_entry.compression(), CompressionMethod::Stored);
+
+    let cancel = CancelToken::new();
+    cancel.cancel();
+    let cancel_out = dir.join("cancel-out");
+    std::fs::create_dir_all(&cancel_out).unwrap();
+    let err = process_cancellable(&src, Settings::default(), &cancel_out, &cancel).unwrap_err();
+    assert_eq!(error_code(&err), Some(ErrorCode::Cancelled));
+    assert_eq!(std::fs::read_dir(&cancel_out).unwrap().count(), 0);
+    std::fs::remove_dir_all(&dir).ok();
+}
+

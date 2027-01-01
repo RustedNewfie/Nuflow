@@ -166,79 +166,9 @@ pub(super) fn find_tag_spans_ci(markup: &str, tag_name: &str) -> Vec<(usize, usi
 }
 
 pub(super) fn for_each_tag_attr_raw(tag: &str, mut f: impl FnMut(&str, &str)) {
-    let bytes = tag.as_bytes();
-    let len = bytes.len();
-    let mut i = 0usize;
-    if bytes.first() == Some(&b'<') {
-        // Processing instructions (<?xml-stylesheet ...?>) carry attributes
-        // after the PI target name; skip the '?' so they are parsed too.
-        i = if bytes.get(1) == Some(&b'?') { 2 } else { 1 };
-        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/' | b'?')
-        {
-            i += 1;
-        }
-    }
-    while i < len {
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len || matches!(bytes[i], b'>' | b'/' | b'?') {
-            break;
-        }
-        let name_start = i;
-        while i < len
-            && !bytes[i].is_ascii_whitespace()
-            && !matches!(bytes[i], b'=' | b'>' | b'/' | b'?')
-        {
-            i += 1;
-        }
-        let name_end = i;
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len || bytes[i] != b'=' {
-            continue;
-        }
-        i += 1;
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len {
-            break;
-        }
-        if bytes[i] == b'"' || bytes[i] == b'\'' {
-            let q = bytes[i];
-            let val_start = i + 1;
-            let mut p = val_start;
-            while p < len && bytes[p] != q {
-                p += 1;
-            }
-            if p >= len {
-                break;
-            }
-            if name_end > name_start {
-                f(&tag[name_start..name_end], &tag[val_start..p]);
-            }
-            i = p + 1;
-        } else {
-            let val_start = i;
-            let mut p = val_start;
-            while p < len {
-                let b = bytes[p];
-                if b.is_ascii_whitespace()
-                    || matches!(b, b'>' | b'?')
-                    || (b == b'/' && tag[p + 1..].trim_start() == ">")
-                {
-                    break;
-                }
-                p += 1;
-            }
-            if name_end > name_start {
-                f(&tag[name_start..name_end], &tag[val_start..p]);
-            }
-            i = p;
-        }
-    }
+    html_cleanup::for_each_tag_attr_spans(tag, true, |name, val_start, val_end| {
+        f(name, &tag[val_start..val_end]);
+    });
 }
 
 /// Visit every `<style>...</style>` block outside HTML comments, CDATA sections,

@@ -50,12 +50,21 @@ pub fn set_repaint_ctx(ctx: egui::Context) {
 }
 
 fn queue_path(path: PathBuf) {
-    if let Ok(mut queue) = PENDING.lock() {
-        queue.push(path);
-    }
-    let ctx = REPAINT_CTX.lock().ok().and_then(|slot| slot.clone());
-    if let Some(ctx) = ctx {
-        ctx.request_repaint();
+    let queued = if let Ok(mut queue) = PENDING.lock() {
+        if queue.len() < MAX_OPEN_FILES_PER_EVENT {
+            queue.push(path);
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
+    if queued {
+        let ctx = REPAINT_CTX.lock().ok().and_then(|slot| slot.clone());
+        if let Some(ctx) = ctx {
+            ctx.request_repaint();
+        }
     }
 }
 
@@ -230,10 +239,13 @@ extern "C" fn delegate_open_files(
     if !app.is_null() {
         // NSApplicationDelegateReplySuccess = 0, NSApplicationDelegateReplyFailure = 2.
         let reply: usize = if handled { 0 } else { 2 };
-        // SAFETY: `app` is checked non-null and is the NSApplication instance
-        // passed by AppKit to `application:openFiles:`.
+        // SAFETY: `app` is checked non-null and verified with `respondsToSelector:`
+        // before sending `replyToOpenOrPrint:`.
         unsafe {
-            let _: () = msg_send![app, replyToOpenOrPrint: reply];
+            let responds: Bool = msg_send![app, respondsToSelector: sel!(replyToOpenOrPrint:)];
+            if responds.as_bool() {
+                let _: () = msg_send![app, replyToOpenOrPrint: reply];
+            }
         }
     }
 }
@@ -335,6 +347,8 @@ pub fn install() {
 mod tests {
     use super::*;
 
+    static TEST_LOCK: Mutex<()> = Mutex::new(());
+
     #[test]
     fn clamp_ae_item_count_bounds_negative_and_excessive_values() {
         assert_eq!(clamp_ae_item_count(-5), 0);
@@ -348,6 +362,7 @@ mod tests {
 
     #[test]
     fn queue_path_and_take_pending_drain_non_empty_paths() {
+        let _guard = TEST_LOCK.lock().unwrap();
         let _ = take_pending();
         queue_path(PathBuf::from("/tmp/book1.epub"));
         queue_path(PathBuf::from("/tmp/book2.epub"));
@@ -358,6 +373,18 @@ mod tests {
                 PathBuf::from("/tmp/book2.epub")
             ]
         );
+        assert!(take_pending().is_empty());
+    }
+
+    #[test]
+    fn queue_path_enforces_max_open_files_cap() {
+        let _guard = TEST_LOCK.lock().unwrap();
+        let _ = take_pending();
+        for idx in 0..(MAX_OPEN_FILES_PER_EVENT + 25) {
+            queue_path(PathBuf::from(format!("/tmp/book_{idx}.epub")));
+        }
+        let drained = take_pending();
+        assert_eq!(drained.len(), MAX_OPEN_FILES_PER_EVENT);
         assert!(take_pending().is_empty());
     }
 }

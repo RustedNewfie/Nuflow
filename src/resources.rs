@@ -326,8 +326,35 @@ fn find_opf_tag_spans(
     spans
 }
 
+fn find_opf_child_spans(
+    text: &str,
+    comments: &[(usize, usize)],
+    parent_local: &[u8],
+    child_local: &[u8],
+) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    for (p_start, p_end) in find_opf_tag_spans(text, comments, parent_local) {
+        let Some(open_end) = find_xml_tag_end(text, p_start + 1) else {
+            continue;
+        };
+        if open_end >= p_end {
+            continue;
+        }
+        let inner = &text[open_end..p_end];
+        let inner_comments: Vec<(usize, usize)> = comments
+            .iter()
+            .filter(|&&(cs, ce)| ce > open_end && cs < p_end)
+            .map(|&(cs, ce)| (cs.saturating_sub(open_end), ce.min(p_end) - open_end))
+            .collect();
+        for (c_start, c_end) in find_opf_tag_spans(inner, &inner_comments, child_local) {
+            out.push((open_end + c_start, open_end + c_end));
+        }
+    }
+    out
+}
+
 fn find_opf_item_spans(text: &str, comments: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    find_opf_tag_spans(text, comments, b"item")
+    find_opf_child_spans(text, comments, b"manifest", b"item")
 }
 
 fn opf_attr_value(attr: &Attribute<'_>) -> Option<String> {
@@ -361,11 +388,25 @@ fn extract_decoded_attr_from_tag(tag_snippet: &str, attr_local: &[u8]) -> Option
     }
 }
 
-fn find_manifest_close_pos(xml: &str) -> Option<usize> {
+enum ManifestInsertion {
+    BeforeClose(usize),
+    SelfClosing { start: usize, end: usize },
+}
+
+fn find_manifest_insertion(xml: &str) -> Option<ManifestInsertion> {
     let mut reader = Reader::from_str(xml);
     let mut depth = 0usize;
     loop {
+        let before = reader.buffer_position() as usize;
         match reader.read_event().ok()? {
+            Event::Empty(e) if e.local_name().as_ref().as_bytes() == b"manifest" && depth == 0 => {
+                let end_pos = reader.buffer_position() as usize;
+                let open_rel = xml.get(before..end_pos)?.rfind('<')?;
+                return Some(ManifestInsertion::SelfClosing {
+                    start: before + open_rel,
+                    end: end_pos,
+                });
+            }
             Event::Start(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
                 depth += 1;
             }
@@ -373,7 +414,8 @@ fn find_manifest_close_pos(xml: &str) -> Option<usize> {
                 depth = depth.saturating_sub(1);
                 if depth == 0 {
                     let end_pos = reader.buffer_position() as usize;
-                    return xml.get(..end_pos)?.rfind("</");
+                    let close_pos = xml.get(..end_pos)?.rfind("</")?;
+                    return Some(ManifestInsertion::BeforeClose(close_pos));
                 }
             }
             Event::Eof => return None,
@@ -558,65 +600,8 @@ fn rewrite_css_segment(base: &str, seg: &str, map: &HashMap<String, String>) -> 
     out
 }
 
-fn for_each_tag_attr(tag: &str, mut f: impl FnMut(&str, usize, usize)) {
-    let bytes = tag.as_bytes();
-    let len = bytes.len();
-    let mut i = 1usize;
-    while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'>' | b'/') {
-        i += 1;
-    }
-    while i < len {
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len || matches!(bytes[i], b'>' | b'/') {
-            break;
-        }
-        let name_start = i;
-        while i < len && !bytes[i].is_ascii_whitespace() && !matches!(bytes[i], b'=' | b'>' | b'/')
-        {
-            i += 1;
-        }
-        let name_end = i;
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len || bytes[i] != b'=' {
-            continue;
-        }
-        i += 1;
-        while i < len && bytes[i].is_ascii_whitespace() {
-            i += 1;
-        }
-        if i >= len {
-            break;
-        }
-        if bytes[i] == b'"' || bytes[i] == b'\'' {
-            let q = bytes[i];
-            let val_start = i + 1;
-            let mut p = val_start;
-            while p < len && bytes[p] != q {
-                p += 1;
-            }
-            if p >= len {
-                break;
-            }
-            f(&tag[name_start..name_end], val_start, p);
-            i = p + 1;
-        } else {
-            let val_start = i;
-            let mut p = val_start;
-            while p < len
-                && !bytes[p].is_ascii_whitespace()
-                && bytes[p] != b'>'
-                && !(bytes[p] == b'/' && tag[p + 1..].trim_start() == ">")
-            {
-                p += 1;
-            }
-            f(&tag[name_start..name_end], val_start, p);
-            i = p;
-        }
-    }
+fn for_each_tag_attr(tag: &str, f: impl FnMut(&str, usize, usize)) {
+    crate::html_cleanup::for_each_tag_attr_spans(tag, false, f);
 }
 
 fn rewrite_srcset_value(base: &str, value: &str, map: &HashMap<String, String>) -> String {
@@ -843,10 +828,14 @@ fn collect_refs_in_tag(
     });
 }
 
-fn collect_refs(base: &str, text: &str) -> HashSet<String> {
+fn collect_refs(base: &str, text: &str, css_comments_stripped: bool) -> HashSet<String> {
     let mut found = HashSet::new();
     if crate::css_cleanup::is_css_file(base) {
-        let clean = crate::css_cleanup::strip_css_comments(text);
+        let clean = if css_comments_stripped {
+            std::borrow::Cow::Borrowed(text)
+        } else {
+            std::borrow::Cow::Owned(crate::css_cleanup::strip_css_comments(text))
+        };
         crate::pipeline::for_each_css_ref_span(&clean, |start, end| {
             if let Some(path) = resolve(base, &clean[start..end]) {
                 found.insert(path);
@@ -949,9 +938,18 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
     let mut reader = Reader::from_str(text);
     reader.config_mut().check_end_names = false;
     let mut out = Vec::new();
+    let mut manifest_depth = 0usize;
     while let Ok(ev) = reader.read_event() {
         match ev {
-            Event::Start(e) | Event::Empty(e) if e.local_name().as_ref().as_bytes() == b"item" => {
+            Event::Start(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
+                manifest_depth += 1;
+            }
+            Event::End(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
+                manifest_depth = manifest_depth.saturating_sub(1);
+            }
+            Event::Start(e) | Event::Empty(e)
+                if manifest_depth > 0 && e.local_name().as_ref().as_bytes() == b"item" =>
+            {
                 let mut href = None;
                 let mut id = None;
                 let mut properties = String::new();
@@ -985,7 +983,7 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
 fn collect_guide_covers(opf: &str, text: &str) -> HashSet<String> {
     let comments = comment_ranges(text);
     let mut covers = HashSet::new();
-    for (start, end) in find_opf_tag_spans(text, &comments, b"reference") {
+    for (start, end) in find_opf_child_spans(text, &comments, b"guide", b"reference") {
         let tag = &text[start..end];
         let is_cover = extract_decoded_attr_from_tag(tag, b"type")
             .is_some_and(|t| t.eq_ignore_ascii_case("cover"));
@@ -1133,17 +1131,26 @@ pub(crate) fn optimize_spooled(
         // NF2-12: bucket by length first (cheap: RAM len / spool metadata);
         // only length-colliding candidates are hashed. Unique-length images
         // (the common case) skip hashing entirely.
-        let entry_len = |idx: usize| -> u64 {
-            let (name, bytes, _) = &entries[idx];
-            match spool.get(name) {
-                Some(path) => std::fs::metadata(path).map(|m| m.len()).unwrap_or(0),
-                None => bytes.len() as u64,
-            }
-        };
+        let mut entry_lens: HashMap<usize, u64> = HashMap::new();
         let mut length_counts: HashMap<u64, usize> = HashMap::new();
         for path in &image_paths {
             if let Some(&idx) = path_to_idx.get(path.as_str()) {
-                *length_counts.entry(entry_len(idx)).or_insert(0) += 1;
+                let len = {
+                    let (name, bytes, _) = &entries[idx];
+                    match spool.get(name) {
+                        Some(path) => std::fs::metadata(path)
+                            .map_err(|e| {
+                                NuflowError::new(
+                                    ErrorCode::Io,
+                                    format!("Reading spooled image metadata for {name}: {e}"),
+                                )
+                            })?
+                            .len(),
+                        None => bytes.len() as u64,
+                    }
+                };
+                entry_lens.insert(idx, len);
+                *length_counts.entry(len).or_insert(0) += 1;
             }
         }
         let mut buckets: HashMap<(u64, u64), Vec<usize>> = HashMap::new();
@@ -1152,7 +1159,8 @@ pub(crate) fn optimize_spooled(
             let Some(&idx) = path_to_idx.get(path.as_str()) else {
                 continue;
             };
-            if length_counts.get(&entry_len(idx)).copied().unwrap_or(0) < 2 {
+            let len = entry_lens.get(&idx).copied().unwrap_or(0);
+            if length_counts.get(&len).copied().unwrap_or(0) < 2 {
                 continue;
             }
             let key = content_key(entries, spool, idx, cancel)?;
@@ -1210,7 +1218,7 @@ pub(crate) fn optimize_spooled(
         protected.extend(collect_guide_covers(name, xml));
 
         let comments = comment_ranges(xml);
-        for (start, end) in find_opf_tag_spans(xml, &comments, b"meta") {
+        for (start, end) in find_opf_child_spans(xml, &comments, b"metadata", b"meta") {
             let tag = &xml[start..end];
             if !extract_decoded_attr_from_tag(tag, b"name")
                 .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
@@ -1296,21 +1304,33 @@ pub(crate) fn optimize_spooled(
     } else {
         Vec::new()
     };
-    let basename_matcher: Option<(regex::RegexSet, Vec<usize>)> =
+    let basename_matchers: Option<Vec<(regex::RegexSet, Vec<usize>)>> =
         if unused && !candidate_basenames.is_empty() {
-            let mut patterns = Vec::with_capacity(candidate_basenames.len());
-            let mut pat_to_cand = Vec::with_capacity(candidate_basenames.len());
+            const REGEX_SET_BATCH: usize = 256;
+            let mut flat: Vec<(&str, usize)> = Vec::with_capacity(candidate_basenames.len());
             for (idx, (base, encoded)) in candidate_basenames.iter().enumerate() {
-                patterns.push(regex::escape(base));
-                pat_to_cand.push(idx);
+                flat.push((base.as_str(), idx));
                 if encoded != base {
-                    patterns.push(regex::escape(encoded));
-                    pat_to_cand.push(idx);
+                    flat.push((encoded.as_str(), idx));
                 }
             }
-            regex::RegexSet::new(&patterns)
-                .ok()
-                .map(|set| (set, pat_to_cand))
+            let mut batches = Vec::new();
+            for chunk in flat.chunks(REGEX_SET_BATCH) {
+                let patterns: Vec<String> = chunk.iter().map(|(s, _)| regex::escape(s)).collect();
+                let pat_to_cand: Vec<usize> = chunk.iter().map(|(_, idx)| *idx).collect();
+                match regex::RegexSet::new(&patterns) {
+                    Ok(set) => batches.push((set, pat_to_cand)),
+                    Err(_) => {
+                        batches.clear();
+                        break;
+                    }
+                }
+            }
+            if batches.is_empty() {
+                None
+            } else {
+                Some(batches)
+            }
         } else {
             None
         };
@@ -1320,18 +1340,21 @@ pub(crate) fn optimize_spooled(
         }
         cancel.check()?;
         if let Ok(text) = std::str::from_utf8(bytes) {
-            let clean = if crate::css_cleanup::is_css_file(name) {
+            let is_css = crate::css_cleanup::is_css_file(name);
+            let clean = if is_css {
                 crate::css_cleanup::strip_css_comments(text)
             } else {
                 strip_comments(text)
             };
-            referenced.extend(collect_refs(name, &clean));
+            referenced.extend(collect_refs(name, &clean, is_css));
             if unused && mentioned_basenames.len() < candidate_basenames.len() {
-                if let Some((ref set, ref pat_to_cand)) = basename_matcher {
-                    for pat_idx in set.matches(&clean) {
-                        let base = &candidate_basenames[pat_to_cand[pat_idx]].0;
-                        if !mentioned_basenames.contains(base.as_str()) {
-                            mentioned_basenames.insert(base.clone());
+                if let Some(ref batches) = basename_matchers {
+                    for (set, pat_to_cand) in batches {
+                        for pat_idx in set.matches(&clean) {
+                            let base = &candidate_basenames[pat_to_cand[pat_idx]].0;
+                            if !mentioned_basenames.contains(base.as_str()) {
+                                mentioned_basenames.insert(base.clone());
+                            }
                         }
                     }
                 } else {
@@ -1488,12 +1511,19 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
 
     for index in opfs {
         let name = entries[index].0.clone();
-        let xml = std::str::from_utf8(&entries[index].1)?.to_owned();
+        let xml = std::str::from_utf8(&entries[index].1)
+            .map_err(|_| {
+                NuflowError::new(
+                    ErrorCode::UnsupportedEncoding,
+                    format!("Invalid UTF-8 in OPF manifest {name}"),
+                )
+            })?
+            .to_owned();
         let comments = comment_ranges(&xml);
 
         // Collect referenced cover/toc IDs so duplicate href cleanup never discards an active ID.
         let mut preferred_ids = HashSet::new();
-        for (start, end) in find_opf_tag_spans(&xml, &comments, b"meta") {
+        for (start, end) in find_opf_child_spans(&xml, &comments, b"metadata", b"meta") {
             let tag = &xml[start..end];
             if !extract_decoded_attr_from_tag(tag, b"name")
                 .is_some_and(|n| n.eq_ignore_ascii_case("cover"))
@@ -1628,16 +1658,47 @@ pub fn reconcile_manifest(entries: &mut [Entry], format: OutputFormat) -> Result
             }
         }
 
-        let updated = if let Some(pos) = find_manifest_close_pos(&cleaned) {
-            let mut out = cleaned;
-            out.insert_str(pos, &additions);
-            out
-        } else {
-            return Err(NuflowError::new(
-                ErrorCode::ValidationFailed,
-                format!("Missing </manifest> in {name}"),
-            )
-            .into());
+        let updated = match find_manifest_insertion(&cleaned) {
+            Some(ManifestInsertion::BeforeClose(pos)) => {
+                let mut out = cleaned;
+                out.insert_str(pos, &additions);
+                out
+            }
+            Some(ManifestInsertion::SelfClosing { start, end }) => {
+                if additions.is_empty() {
+                    cleaned
+                } else {
+                    let tag = &cleaned[start..end];
+                    let before_slash = tag
+                        .strip_suffix('>')
+                        .and_then(|s| s.trim_end().strip_suffix('/'))
+                        .map(str::trim_end)
+                        .unwrap_or(tag);
+                    let qname_end = tag[1..]
+                        .find(|c: char| c.is_ascii_whitespace() || c == '/' || c == '>')
+                        .map(|rel| 1 + rel)
+                        .unwrap_or(tag.len());
+                    let qname = &tag[1..qname_end];
+                    let mut out =
+                        String::with_capacity(cleaned.len() + additions.len() + qname.len() + 4);
+                    out.push_str(&cleaned[..start]);
+                    out.push_str(before_slash);
+                    out.push('>');
+                    out.push_str(&additions);
+                    out.push_str("</");
+                    out.push_str(qname);
+                    out.push('>');
+                    out.push_str(&cleaned[end..]);
+                    out
+                }
+            }
+            None => {
+                return Err(NuflowError::new(
+                    ErrorCode::ValidationFailed,
+                    format!("Missing </manifest> in {name}"),
+                )
+                .into());
+            }
         };
         entries[index].1 = updated.into_bytes();
     }

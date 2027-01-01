@@ -457,37 +457,78 @@ fn detect_windows_language() -> Option<Language> {
     None
 }
 
-#[cfg(target_os = "macos")]
-fn run_defaults_read(key: &str) -> Option<Vec<u8>> {
+#[cfg(any(target_os = "macos", all(test, unix)))]
+fn run_command_with_timeout(
+    program: &str,
+    args: &[&str],
+    timeout: std::time::Duration,
+) -> Option<Vec<u8>> {
     use std::io::Read;
-    let mut child = std::process::Command::new("/usr/bin/defaults")
-        .args(["read", "-g", key])
+    const MAX_CMD_STDOUT_BYTES: usize = 1024 * 1024;
+    let mut child = std::process::Command::new(program)
+        .args(args)
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
         .spawn()
         .ok()?;
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(2);
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => {
-                if !status.success() {
-                    return None;
+    let mut pipe = child.stdout.take()?;
+    let reader_handle = std::thread::spawn(move || -> std::io::Result<Option<Vec<u8>>> {
+        let mut out = Vec::new();
+        let mut buf = [0u8; 8192];
+        let mut oversized = false;
+        loop {
+            match pipe.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if !oversized {
+                        if out.len().saturating_add(n) > MAX_CMD_STDOUT_BYTES {
+                            oversized = true;
+                        } else {
+                            out.extend_from_slice(&buf[..n]);
+                        }
+                    }
                 }
-                let mut out = Vec::new();
-                child.stdout.take()?.read_to_end(&mut out).ok()?;
-                return Some(out);
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e),
             }
+        }
+        Ok((!oversized).then_some(out))
+    });
+    let deadline = std::time::Instant::now() + timeout;
+    let success = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.success(),
             Ok(None) => {
                 if std::time::Instant::now() >= deadline {
                     let _ = child.kill();
                     let _ = child.wait();
+                    let _ = reader_handle.join();
                     return None;
                 }
                 std::thread::sleep(std::time::Duration::from_millis(10));
             }
-            Err(_) => return None,
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = reader_handle.join();
+                return None;
+            }
         }
+    };
+    let out = reader_handle.join().ok()?.ok()??;
+    if !success {
+        return None;
     }
+    Some(out)
+}
+
+#[cfg(target_os = "macos")]
+fn run_defaults_read(key: &str) -> Option<Vec<u8>> {
+    run_command_with_timeout(
+        "/usr/bin/defaults",
+        &["read", "-g", key],
+        std::time::Duration::from_secs(2),
+    )
 }
 
 #[cfg(target_os = "macos")]
@@ -715,4 +756,30 @@ pub struct Translations {
     pub log_grayscale: &'static str,
     pub log_preview_failed: &'static str,
     pub log_failed: &'static str,
+}
+
+#[cfg(all(test, unix))]
+mod tests {
+    use super::run_command_with_timeout;
+
+    #[test]
+    fn command_timeout_drains_large_stdout_and_reaps_hung_children() {
+        let big = run_command_with_timeout(
+            "/bin/sh",
+            &[
+                "-c",
+                "awk 'BEGIN{for(i=0;i<3000;i++) printf \"123456789012345678901234567890\\n\"}'",
+            ],
+            std::time::Duration::from_secs(5),
+        );
+        let bytes = big.expect("large >64KiB stdout should drain without deadlocking");
+        assert!(bytes.len() > 64 * 1024, "len={}", bytes.len());
+
+        let hung = run_command_with_timeout(
+            "/bin/sh",
+            &["-c", "sleep 10"],
+            std::time::Duration::from_millis(50),
+        );
+        assert!(hung.is_none(), "hung process must time out and be killed");
+    }
 }

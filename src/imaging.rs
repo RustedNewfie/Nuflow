@@ -967,11 +967,21 @@ pub(crate) fn convert_entries_spooled(
             return Ok(None);
         }
         let encoded = encode_image(&img, settings)?;
-        let over_aggregate = ram_output_bytes
-            .fetch_add(encoded.len() as u64, std::sync::atomic::Ordering::Relaxed)
-            > crate::pipeline::AGGREGATE_RAM_BUDGET_BYTES;
+        let encoded_len = encoded.len() as u64;
         let payload = if let Some(dir) = spool_dir {
-            if encoded.len() as u64 > crate::pipeline::SPOOL_THRESHOLD_BYTES || over_aggregate {
+            let should_spool = if encoded_len > crate::pipeline::SPOOL_THRESHOLD_BYTES {
+                true
+            } else {
+                let prev = ram_output_bytes
+                    .fetch_add(encoded_len, std::sync::atomic::Ordering::Relaxed);
+                if prev.saturating_add(encoded_len) > crate::pipeline::AGGREGATE_RAM_BUDGET_BYTES {
+                    ram_output_bytes.fetch_sub(encoded_len, std::sync::atomic::Ordering::Relaxed);
+                    true
+                } else {
+                    false
+                }
+            };
+            if should_spool {
                 let mut tmp = tempfile::Builder::new()
                     .prefix(".nuflow-spool-")
                     .tempfile_in(dir)

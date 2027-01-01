@@ -878,7 +878,10 @@ pub(super) fn eink_checkbox(
         egui::Sense::hover()
     };
     let (rect, mut resp) = ui.allocate_exact_size(egui::vec2(total_w, total_h), sense);
-    if enabled && resp.clicked() {
+    let key_toggled = enabled
+        && resp.has_focus()
+        && ui.input(|i| i.key_pressed(egui::Key::Space) || i.key_pressed(egui::Key::Enter));
+    if enabled && (resp.clicked() || key_toggled) {
         *checked = !*checked;
         resp.mark_changed();
     }

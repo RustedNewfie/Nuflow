@@ -27,11 +27,20 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: Check formatting
+        run: cargo fmt --check
+
       - name: Check all targets
         run: cargo check --locked --all-targets
 
       - name: Run standalone tests
         run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Check headless core + CLI (NF2-01)
+        run: cargo check --locked --no-default-features --lib --bins
 
       - name: Validate packaging scripts and version sync
         run: |
@@ -52,11 +61,20 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
+      - name: Check formatting
+        run: cargo fmt --check
+
       - name: Check all targets
         run: cargo check --locked --all-targets
 
       - name: Run standalone tests
         run: cargo test --locked
+
+      - name: Run Clippy
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Check headless core + CLI (NF2-01)
+        run: cargo check --locked --no-default-features --lib --bins
 
       - name: Validate Windows installer script and assets
         shell: pwsh
@@ -226,7 +244,7 @@ jobs:
         run: cargo check --locked --all-targets
 
       - name: Test headless suites with MSRV toolchain (NF2-10)
-        run: cargo test --locked --no-default-features --test cli_tests --test pipeline_validator_tests
+        run: cargo test --locked --no-default-features --lib --test cli_tests --test corpus_tests --test css_cleanup_tests --test html_cleanup_tests --test i18n_tests --test imaging_tests --test pipeline_process_tests --test pipeline_validator_tests --test property_tests --test resources_tests --test types_tests
 
   epubcheck:
     name: EPUBCheck (corpus sample & outputs)

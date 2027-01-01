@@ -581,12 +581,15 @@ impl App {
         let _ = self.add_with_report(paths);
     }
 
-    /// Queue EPUB paths passed on the command line (Windows "Open With"
-    /// launches `nuflow-epub-optimizer.exe "%1"`). Called once at startup.
-    pub fn queue_argv_files(&mut self) {
-        let paths: Vec<PathBuf> = std::env::args_os()
-            .skip(1)
-            .map(PathBuf::from)
+    /// Filter and enqueue valid `.epub` file paths from CLI arguments (ignoring options).
+    pub fn queue_cli_files<I, S>(&mut self, args: I)
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<PathBuf>,
+    {
+        let paths: Vec<PathBuf> = args
+            .into_iter()
+            .map(Into::into)
             .filter(|path| {
                 !path.to_string_lossy().starts_with('-')
                     && path.is_file()
@@ -600,6 +603,12 @@ impl App {
             let report = self.add_with_report(paths);
             self.log_add_report(report);
         }
+    }
+
+    /// Queue EPUB paths passed on the command line (Windows "Open With"
+    /// launches `nuflow-epub-optimizer.exe "%1"`). Called once at startup.
+    pub fn queue_argv_files(&mut self) {
+        self.queue_cli_files(std::env::args_os().skip(1));
     }
 
     pub fn add_with_report(&mut self, paths: Vec<PathBuf>) -> AddReport {

@@ -765,3 +765,20 @@ fn clean_categories_get_mut_and_validate_dimensions_localized() {
         validate_dimensions_localized("100", "1280", en)
     );
 }
+
+#[test]
+fn aud11_duplicate_unknown_prefs_keep_last_value_on_roundtrip() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = tmp.path().join("settings.cfg");
+    std::fs::write(
+        &cfg,
+        "future_key=first\ndefault_width=1024\nfuture_key=second\ndefault_height=1448\n",
+    )
+    .unwrap();
+    save_prefs_to(&cfg, "1024", "1448", None, None, true, Language::En.tr()).unwrap();
+    let body = std::fs::read_to_string(&cfg).unwrap();
+    assert!(!body.contains("future_key=first"), "{body}");
+    assert!(body.contains("future_key=second"), "{body}");
+    assert_eq!(body.matches("future_key=").count(), 1, "{body}");
+}
+

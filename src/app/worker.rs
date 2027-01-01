@@ -120,15 +120,98 @@ pub fn format_error_localized(err: &anyhow::Error, lang: i18n::Language) -> Stri
 /// NF2-05: preview result cache keyed by (path, length, mtime, settings).
 /// Re-running Preview on an unchanged queue/settings no longer redoes the
 /// full pipeline per book. Convert never reads the cache (it must write).
-type PreviewCache = std::sync::Mutex<
-    std::collections::HashMap<
-        (PathBuf, u64, Option<std::time::SystemTime>, String),
-        (Option<u64>, Stats),
-    >,
->;
+const PREVIEW_CACHE_CAP: usize = 256;
+
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+struct PreviewSettingsKey {
+    format: u8,
+    lossless: bool,
+    quality_bits: u32,
+    limits: Option<(u32, u32)>,
+    remove_fonts: bool,
+    drop_layout: bool,
+    remove_unused_css: bool,
+    repair: bool,
+    clean: bool,
+    categories: [bool; 5],
+    strip_alt: bool,
+    duplicates: bool,
+    unused: bool,
+    grayscale: bool,
+    append_format_suffix: bool,
+}
+
+impl From<Settings> for PreviewSettingsKey {
+    fn from(s: Settings) -> Self {
+        let format = match s.format {
+            crate::types::OutputFormat::Webp => 0,
+            crate::types::OutputFormat::Jpeg => 1,
+            crate::types::OutputFormat::Png => 2,
+        };
+        let quality_bits = if s.quality == 0.0 {
+            0.0f32.to_bits()
+        } else {
+            s.quality.to_bits()
+        };
+        Self {
+            format,
+            lossless: s.lossless,
+            quality_bits,
+            limits: s.limits,
+            remove_fonts: s.remove_fonts,
+            drop_layout: s.drop_layout,
+            remove_unused_css: s.remove_unused_css,
+            repair: s.repair,
+            clean: s.clean,
+            categories: s.categories.as_array(),
+            strip_alt: s.strip_alt,
+            duplicates: s.duplicates,
+            unused: s.unused,
+            grayscale: s.grayscale,
+            append_format_suffix: s.append_format_suffix,
+        }
+    }
+}
+
+type PreviewKey = (
+    PathBuf,
+    u64,
+    Option<std::time::SystemTime>,
+    PreviewSettingsKey,
+);
+
+struct PreviewCacheState {
+    entries: std::collections::HashMap<PreviewKey, (Option<u64>, Stats)>,
+    order: std::collections::VecDeque<PreviewKey>,
+}
+
+impl PreviewCacheState {
+    fn new() -> Self {
+        Self {
+            entries: std::collections::HashMap::new(),
+            order: std::collections::VecDeque::new(),
+        }
+    }
+
+    fn insert(&mut self, key: PreviewKey, value: (Option<u64>, Stats)) {
+        if !self.entries.contains_key(&key) {
+            while self.entries.len() >= PREVIEW_CACHE_CAP {
+                if let Some(oldest) = self.order.pop_front() {
+                    self.entries.remove(&oldest);
+                } else {
+                    break;
+                }
+            }
+            self.order.push_back(key.clone());
+        }
+        self.entries.insert(key, value);
+    }
+}
+
+type PreviewCache = std::sync::Mutex<PreviewCacheState>;
 fn preview_cache() -> &'static PreviewCache {
     static CACHE: std::sync::OnceLock<PreviewCache> = std::sync::OnceLock::new();
-    CACHE.get_or_init(|| std::sync::Mutex::new(std::collections::HashMap::new()))
+    CACHE.get_or_init(|| std::sync::Mutex::new(PreviewCacheState::new()))
 }
 
 fn process_one(
@@ -140,15 +223,16 @@ fn process_one(
 ) -> Result<(PathBuf, Option<u64>, Stats)> {
     match mode {
         BatchMode::Preview => {
+            cancel.check()?;
             let meta = p.metadata().ok();
             let key = (
                 p.to_path_buf(),
                 meta.as_ref().map(|m| m.len()).unwrap_or(0),
                 meta.and_then(|m| m.modified().ok()),
-                format!("{settings:?}"),
+                PreviewSettingsKey::from(settings),
             );
             if let Ok(cache) = preview_cache().lock() {
-                if let Some((new_bytes, stats)) = cache.get(&key) {
+                if let Some((new_bytes, stats)) = cache.entries.get(&key) {
                     return Ok((p.to_path_buf(), *new_bytes, stats.clone()));
                 }
             }
@@ -156,9 +240,6 @@ fn process_one(
             let (out, stats) = pipeline::process_cancellable(p, settings, tmp.path(), cancel)?;
             let new_bytes = out.metadata().ok().map(|m| m.len());
             if let Ok(mut cache) = preview_cache().lock() {
-                if cache.len() >= 256 {
-                    cache.clear();
-                }
                 cache.insert(key, (new_bytes, stats.clone()));
             }
             Ok((p.to_path_buf(), new_bytes, stats))
@@ -313,24 +394,32 @@ pub(super) fn spawn_batch_worker_with_handle(
                 cancel.cancel();
                 break;
             }
+            let orig_sizes: Vec<Option<u64>> = chunk
+                .iter()
+                .map(|p| p.metadata().ok().map(|m| m.len()))
+                .collect();
             // Reserve output keys sequentially (Convert only).
-            let mut reserved: Vec<bool> = Vec::with_capacity(chunk.len());
+            let mut reserved: Vec<(bool, Option<String>)> = Vec::with_capacity(chunk.len());
             for p in chunk {
-                let ok = match (&mode, convert_dir_keys.as_mut()) {
+                let entry = match (&mode, convert_dir_keys.as_mut()) {
                     (BatchMode::Convert(_), Some(keys)) => {
                         let key =
                             crate::types::collision_key(&pipeline::output_filename(p, settings));
-                        keys.insert(key)
+                        if keys.insert(key.clone()) {
+                            (true, Some(key))
+                        } else {
+                            (false, None)
+                        }
                     }
-                    _ => true,
+                    _ => (true, None),
                 };
-                reserved.push(ok);
+                reserved.push(entry);
             }
             let outcomes: Vec<Outcome> = if book_threads <= 1 {
                 chunk
                     .iter()
                     .zip(&reserved)
-                    .map(|(p, &ok)| {
+                    .map(|(p, &(ok, _))| {
                         if !ok {
                             return Outcome::Err(
                                 crate::errors::NuflowError::new(
@@ -354,7 +443,7 @@ pub(super) fn spawn_batch_worker_with_handle(
                     let handles: Vec<_> = chunk
                         .iter()
                         .zip(&reserved)
-                        .map(|(p, &ok)| {
+                        .map(|(p, &(ok, _))| {
                             let mode_ref = &mode;
                             let cancel_ref = &cancel;
                             scope.spawn(move || {
@@ -392,10 +481,26 @@ pub(super) fn spawn_batch_worker_with_handle(
                         .collect()
                 })
             };
-            for (offset, outcome) in outcomes.into_iter().enumerate() {
+            for (offset, (outcome, (_, reserved_key))) in
+                outcomes.into_iter().zip(reserved.into_iter()).enumerate()
+            {
                 let p = &chunk[offset];
                 let current_name = display_file_name(p);
-                let orig_bytes = p.metadata().ok().map(|m| m.len());
+                let orig_bytes = orig_sizes[offset];
+                let should_release_key = match &outcome {
+                    Outcome::Ok(_, _, _) => false,
+                    Outcome::Err(e) => error_code(e) != Some(ErrorCode::OutputExists),
+                    Outcome::Panic(_) => true,
+                };
+                if should_release_key {
+                    if let (BatchMode::Convert(dir), Some(keys), Some(key)) =
+                        (&mode, convert_dir_keys.as_mut(), reserved_key.as_ref())
+                    {
+                        if !dir.join(pipeline::output_filename(p, settings)).exists() {
+                            keys.remove(key);
+                        }
+                    }
+                }
                 match outcome {
                     Outcome::Ok(display_path, new_bytes, stats) => {
                         success_count += 1;
@@ -459,13 +564,19 @@ pub(super) fn spawn_batch_worker_with_handle(
                         }
                     }
                 }
+                let done = index + offset + 1;
+                let progress_file = if done == total {
+                    String::new()
+                } else {
+                    current_name
+                };
                 if disconnected
                     || !notifier.send(
                         &tx,
                         WorkerEvent::Progress {
-                            done: index + offset + 1,
+                            done,
                             total,
-                            file: String::new(),
+                            file: progress_file,
                         },
                     )
                 {
@@ -504,4 +615,45 @@ pub(super) fn spawn_batch_worker_with_handle(
     });
 
     (rx, handle, completed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn preview_cache_evicts_oldest_without_clearing_all_entries() {
+        let mut cache = PreviewCacheState::new();
+        let settings_key = PreviewSettingsKey::from(Settings::default());
+        for i in 0..=PREVIEW_CACHE_CAP {
+            let key = (
+                PathBuf::from(format!("/tmp/book_{i}.epub")),
+                100 + i as u64,
+                None,
+                settings_key,
+            );
+            cache.insert(key, (Some(50), Stats::default()));
+        }
+        assert_eq!(cache.entries.len(), PREVIEW_CACHE_CAP);
+        assert_eq!(cache.order.len(), PREVIEW_CACHE_CAP);
+        let evicted_key = (PathBuf::from("/tmp/book_0.epub"), 100, None, settings_key);
+        let retained_key = (PathBuf::from("/tmp/book_1.epub"), 101, None, settings_key);
+        assert!(!cache.entries.contains_key(&evicted_key));
+        assert!(cache.entries.contains_key(&retained_key));
+    }
+
+    #[test]
+    fn preview_settings_key_distinguishes_all_settings_and_normalizes_zero() {
+        let mut a = Settings {
+            quality: 0.0,
+            ..Default::default()
+        };
+        let b = Settings {
+            quality: -0.0,
+            ..Default::default()
+        };
+        assert_eq!(PreviewSettingsKey::from(a), PreviewSettingsKey::from(b));
+        a.remove_unused_css = true;
+        assert_ne!(PreviewSettingsKey::from(a), PreviewSettingsKey::from(b));
+    }
 }

@@ -373,10 +373,21 @@ fn is_conditional_grouping_at_rule(header: &str) -> bool {
     )
 }
 
+const MAX_CSS_NESTING_DEPTH: usize = 128;
+
 fn prune_unused_css_rules(
     css: &str,
     used_classes: &HashSet<String>,
     used_ids: &HashSet<String>,
+) -> (String, usize) {
+    prune_unused_css_rules_depth(css, used_classes, used_ids, 0)
+}
+
+fn prune_unused_css_rules_depth(
+    css: &str,
+    used_classes: &HashSet<String>,
+    used_ids: &HashSet<String>,
+    depth: usize,
 ) -> (String, usize) {
     let bytes = css.as_bytes();
     let len = bytes.len();
@@ -430,9 +441,15 @@ fn prune_unused_css_rules(
                     let header_trim = clean_header.trim();
 
                     if header_trim.starts_with('@') {
-                        if is_conditional_grouping_at_rule(header_trim) {
-                            let (inner_out, inner_removed) =
-                                prune_unused_css_rules(body, used_classes, used_ids);
+                        if is_conditional_grouping_at_rule(header_trim)
+                            && depth < MAX_CSS_NESTING_DEPTH
+                        {
+                            let (inner_out, inner_removed) = prune_unused_css_rules_depth(
+                                body,
+                                used_classes,
+                                used_ids,
+                                depth + 1,
+                            );
                             rules_removed += inner_removed;
                             if inner_removed > 0 {
                                 if !strip_css_comments(&inner_out).trim().is_empty() {
@@ -563,7 +580,12 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
         let mut queue = Vec::new();
 
         for (name, bytes, dir) in entries.iter() {
-            if *dir || !is_markup_for_css(name) {
+            if *dir {
+                continue;
+            }
+            let is_markup = is_markup_for_css(name);
+            let is_xml = !is_markup && name.to_ascii_lowercase().ends_with(".xml");
+            if !is_markup && !is_xml {
                 continue;
             }
             let Ok(text) = std::str::from_utf8(bytes) else {
@@ -571,6 +593,30 @@ pub fn remove_unused_css(entries: &mut Vec<Entry>) -> Result<UnusedCssStats> {
                 continue;
             };
             let stripped = strip_comments_and_cdata(text);
+
+            if is_xml {
+                for (start, end) in find_xml_stylesheet_pi_spans(&stripped) {
+                    let pi = &stripped[start..end];
+                    let mut href_val = None;
+                    for_each_tag_attr_raw(pi, |attr_name, val| {
+                        if attr_name.eq_ignore_ascii_case("href") && href_val.is_none() {
+                            href_val = Some(val.to_owned());
+                        }
+                    });
+                    if let Some(raw) = href_val {
+                        let decoded = decode_xml_entities_basic(&raw);
+                        record_css_ref(
+                            name,
+                            &decoded,
+                            &all_css,
+                            &mut referenced,
+                            &mut queue,
+                            &mut can_remove_files,
+                        );
+                    }
+                }
+                continue;
+            }
 
             for (start, end) in find_tag_spans_ci(&stripped, "link") {
                 let tag = &stripped[start..end];

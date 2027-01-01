@@ -519,3 +519,27 @@ fn r11_protected_stack_and_pi_skipping() {
     assert!(alt_out.contains(r#"<?pi img alt="keepme"?>"#), "{alt_out}");
     assert!(!alt_out.contains(r#"alt="a.png""#), "{alt_out}");
 }
+
+#[test]
+fn aud19_empty_unquoted_alt_and_entity_identifier_boundaries() {
+    // Malformed empty unquoted `alt=` before another attribute must only drop `alt=`, keeping `src` and `width`.
+    let (stripped, removed) = strip_img_alt(r#"<img alt= src="a.jpg" width="10"/>"#);
+    assert_eq!(removed, 1, "{stripped}");
+    assert_eq!(stripped, r#"<img src="a.jpg" width="10"/>"#);
+
+    let (cleaned, cleaned_count) =
+        clean_img_alt(r#"<img alt= src="a.jpg" class="pic"/>"#, false);
+    assert_eq!(cleaned_count, 1, "{cleaned}");
+    assert_eq!(cleaned, r#"<img src="a.jpg" class="pic"/>"#);
+
+    // Case-insensitive entity repair preserves `&amp_foo` underscore identifiers and skips valid uppercase `&AMP`.
+    let settings = Settings {
+        repair: true,
+        clean: false,
+        ..Default::default()
+    };
+    let (repaired, counts) = transform_html("<p>A &AMP B &amp_foo C</p>", settings);
+    assert_eq!(repaired, "<p>A &amp; B &amp_foo C</p>");
+    assert_eq!(counts.get("HTML: missing entity semicolon"), Some(&1));
+}
+
