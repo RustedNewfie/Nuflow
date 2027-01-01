@@ -342,11 +342,7 @@ pub fn strip_unsupported_layout_css(css: &str, is_inline: bool) -> (String, usiz
     strip_unsupported_layout_css_depth(css, is_inline, 0)
 }
 
-fn strip_unsupported_layout_css_depth(
-    css: &str,
-    is_inline: bool,
-    depth: usize,
-) -> (String, usize) {
+fn strip_unsupported_layout_css_depth(css: &str, is_inline: bool, depth: usize) -> (String, usize) {
     if is_inline {
         return clean_declaration_block(css);
     }
@@ -528,7 +524,8 @@ mod tests {
 
     #[test]
     fn utf8_tag_with_later_colon_does_not_panic_in_rendition_layout() {
-        let opf = r#"<ééé title="a:b"><opf:meta property="rendition:layout">pre-paginated</opf:meta>"#;
+        let opf =
+            r#"<ééé title="a:b"><opf:meta property="rendition:layout">pre-paginated</opf:meta>"#;
         let (out, count) = rewrite_rendition_layout(opf);
         assert_eq!(count, 1);
         assert!(out.contains("reflowable</opf:meta>"), "{out}");

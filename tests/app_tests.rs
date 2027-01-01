@@ -1269,7 +1269,11 @@ fn ci_workflow_has_timeouts_msrv_job_and_pinned_cargo_audit() {
     assert_eq!(release.matches("timeout-minutes:").count(), 6, "{release}");
     assert!(!nightly.contains("toolchain: stable"));
     assert!(!release.contains("toolchain: stable"));
-    assert_eq!(ci.matches("cargo clippy --locked --all-targets -- -D warnings").count(), 3);
+    assert_eq!(
+        ci.matches("cargo clippy --locked --all-targets -- -D warnings")
+            .count(),
+        3
+    );
     assert_eq!(ci.matches("cargo fmt --check").count(), 3);
     assert!(ci.contains("--test resources_tests --test types_tests"));
 }
@@ -1895,7 +1899,12 @@ fn nf2_05_worker_parallel_batch_and_preview_cache() {
     };
     // Preview twice: second run hits the preview cache, same result.
     for _ in 0..2 {
-        let rx = spawn_batch_worker(books.clone(), settings, i18n::Language::En, BatchMode::Preview);
+        let rx = spawn_batch_worker(
+            books.clone(),
+            settings,
+            i18n::Language::En,
+            BatchMode::Preview,
+        );
         let mut logs = 0;
         while let Ok(ev) = rx.recv() {
             match ev {
@@ -2134,4 +2143,3 @@ fn aud03_aud23_batch_worker_releases_failed_key_and_emits_intermediate_filename(
         "expected empty final progress filename on done=2/total=2, got: {progress:?}"
     );
 }
-

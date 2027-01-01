@@ -1240,4 +1240,3 @@ fn aud20_validator_css_image_set_and_bmp_tiff_header_bounds() {
     );
     validate(&tiff_ok, OutputFormat::Png).unwrap();
 }
-

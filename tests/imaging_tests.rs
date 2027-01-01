@@ -986,11 +986,8 @@ fn nf02_animated_webp_and_16bit_png_detected() {
     webp.extend_from_slice(b"ANIM");
     assert!(detect_image_traits("a.webp", &webp).animated);
 
-    let img = DynamicImage::ImageLuma16(image::ImageBuffer::from_pixel(
-        2,
-        2,
-        image::Luma([1000u16]),
-    ));
+    let img =
+        DynamicImage::ImageLuma16(image::ImageBuffer::from_pixel(2, 2, image::Luma([1000u16])));
     let mut png = Vec::new();
     img.write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
         .unwrap();

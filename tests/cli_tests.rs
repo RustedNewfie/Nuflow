@@ -104,7 +104,10 @@ fn cli_wants_cli_aliases_and_exit_codes() {
         "-V",
         "version",
     ] {
-        assert!(cli::wants_cli(&[cmd.into()]), "expected wants_cli for {cmd}");
+        assert!(
+            cli::wants_cli(&[cmd.into()]),
+            "expected wants_cli for {cmd}"
+        );
     }
     assert!(!cli::wants_cli(&["--unknown".into()]));
     assert!(!cli::wants_cli(&["-o".into()]));
@@ -244,12 +247,9 @@ fn aud25_cli_flags_inline_values_and_missing_output_dir() {
     assert!(!opts.settings.append_format_suffix);
 
     for bad_inline in ["--lossless=true", "--grayscale=1", "--repair=yes"] {
-        let err = cli::parse_optimize(&[
-            "--output=out".into(),
-            bad_inline.into(),
-            "book.epub".into(),
-        ])
-        .unwrap_err();
+        let err =
+            cli::parse_optimize(&["--output=out".into(), bad_inline.into(), "book.epub".into()])
+                .unwrap_err();
         assert!(err.contains("does not take a value"), "{bad_inline}: {err}");
     }
 
@@ -273,4 +273,3 @@ fn aud25_cli_flags_inline_values_and_missing_output_dir() {
         1
     );
 }
-

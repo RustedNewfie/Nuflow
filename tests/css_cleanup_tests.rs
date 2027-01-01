@@ -1396,10 +1396,22 @@ fn r20b_encryption_xml_preserves_comment_before_encrypted_data() {
 #[test]
 fn strip_css_comments_handles_strings_escapes_utf8_and_adjacent_tokens() {
     assert_eq!(strip_css_comments("a/*c*/b"), "a b");
-    assert_eq!(strip_css_comments("/*one*//*two*/p{color:red}"), "  p{color:red}");
-    assert_eq!(strip_css_comments("p::before { content: \"/* keep */\"; }"), "p::before { content: \"/* keep */\"; }");
-    assert_eq!(strip_css_comments("p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }"), "p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }");
-    assert_eq!(strip_css_comments("/* ąćęłńóśźż */ .klasa { content: \"łódź /* nie */\"; }"), "  .klasa { content: \"łódź /* nie */\"; }");
+    assert_eq!(
+        strip_css_comments("/*one*//*two*/p{color:red}"),
+        "  p{color:red}"
+    );
+    assert_eq!(
+        strip_css_comments("p::before { content: \"/* keep */\"; }"),
+        "p::before { content: \"/* keep */\"; }"
+    );
+    assert_eq!(
+        strip_css_comments("p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }"),
+        "p::after { content: 'a\\'' + \"\\\"/* keep */\\\"\"; }"
+    );
+    assert_eq!(
+        strip_css_comments("/* ąćęłńóśźż */ .klasa { content: \"łódź /* nie */\"; }"),
+        "  .klasa { content: \"łódź /* nie */\"; }"
+    );
     // Unclosed quote preserves tail without panicking.
     let unclosed_quote = "p { content: \"/* open";
     assert_eq!(strip_css_comments(unclosed_quote), unclosed_quote);
@@ -1457,4 +1469,3 @@ fn aud02_aud20_deep_css_nesting_and_xml_stylesheet_preservation() {
     assert!(xml_entries.iter().any(|e| e.0 == "OEBPS/styles/book.css"));
     assert!(!xml_entries.iter().any(|e| e.0 == "OEBPS/styles/orphan.css"));
 }
-
