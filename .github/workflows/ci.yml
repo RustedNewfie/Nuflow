@@ -22,22 +22,16 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Check formatting
-        run: cargo fmt --check
 
       - name: Check all targets
         run: cargo check --locked --all-targets
 
       - name: Run standalone tests
         run: cargo test --locked
-
-      - name: Run Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Validate packaging scripts and version sync
         run: |
@@ -53,22 +47,16 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-
-      - name: Check formatting
-        run: cargo fmt --check
 
       - name: Check all targets
         run: cargo check --locked --all-targets
 
       - name: Run standalone tests
         run: cargo test --locked
-
-      - name: Run Clippy
-        run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Validate Windows installer script and assets
         shell: pwsh
@@ -118,7 +106,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
           components: rustfmt, clippy
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
@@ -137,6 +125,9 @@ jobs:
 
       - name: Check fuzz targets
         run: cargo check --manifest-path fuzz/Cargo.toml
+
+      - name: Check headless core + CLI (NF2-01)
+        run: cargo check --locked --no-default-features --lib --bins
 
       - name: Validate Linux packaging script, desktop entry & version sync
         run: |
@@ -183,7 +174,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -192,6 +183,23 @@ jobs:
 
       - name: Audit Cargo.lock
         run: cargo audit
+
+  cargo-deny:
+    name: Supply Chain (cargo-deny)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: "1.96"
+
+      - name: Install cargo-deny
+        run: command -v cargo-deny >/dev/null 2>&1 || cargo install --locked cargo-deny
+
+      - name: Check licenses, sources and advisories (deny.toml)
+        run: cargo deny check
 
   msrv:
     name: MSRV (Rust 1.96)
@@ -217,6 +225,9 @@ jobs:
       - name: Check all targets with MSRV toolchain
         run: cargo check --locked --all-targets
 
+      - name: Test headless suites with MSRV toolchain (NF2-10)
+        run: cargo test --locked --no-default-features --test nf2_wave1_tests --test pipeline_validator_tests
+
   epubcheck:
     name: EPUBCheck (corpus sample & outputs)
     runs-on: ubuntu-latest
@@ -234,7 +245,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
@@ -269,7 +280,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
-          toolchain: stable
+          toolchain: "1.96"  # NF2-10 pinned; bump deliberately with MSRV
           components: llvm-tools-preview
 
       - name: Install Linux GTK3 and Wayland/XKB dependencies

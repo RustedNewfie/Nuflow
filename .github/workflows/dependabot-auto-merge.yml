@@ -1,4 +1,9 @@
 name: Dependabot auto-merge
+# NF2-11: patch auto-merge relies on branch protection required checks.
+# Required checks for main must include: Rust & Packaging (Linux x86_64),
+# Rust & Packaging (Windows), Preview App (Web), Security Audit (Cargo),
+# Supply Chain (cargo-deny), MSRV. Verify in Settings -> Branches; without
+# required checks `gh pr merge --auto` merges immediately.
 
 on: pull_request
 
