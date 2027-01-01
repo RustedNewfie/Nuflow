@@ -30,6 +30,7 @@ import pipelineValidatorRsRaw from '../../../src/pipeline/validator.rs?raw';
 import i18nModRsRaw from '../../../src/i18n/mod.rs?raw';
 import i18nExtraRsRaw from '../../../src/i18n/extra.rs?raw';
 import appTestsRsRaw from '../../../tests/app_tests.rs?raw';
+import cliTestsRsRaw from '../../../tests/cli_tests.rs?raw';
 import commonModTestsRsRaw from '../../../tests/common/mod.rs?raw';
 import corpusTestsRsRaw from '../../../tests/corpus_tests.rs?raw';
 import cssCleanupTestsRsRaw from '../../../tests/css_cleanup_tests.rs?raw';
@@ -38,12 +39,9 @@ import i18nTestsRsRaw from '../../../tests/i18n_tests.rs?raw';
 import imagingTestsRsRaw from '../../../tests/imaging_tests.rs?raw';
 import pipelineProcessTestsRsRaw from '../../../tests/pipeline_process_tests.rs?raw';
 import pipelineValidatorTestsRsRaw from '../../../tests/pipeline_validator_tests.rs?raw';
+import propertyTestsRsRaw from '../../../tests/property_tests.rs?raw';
 import resourcesTestsRsRaw from '../../../tests/resources_tests.rs?raw';
 import typesTestsRsRaw from '../../../tests/types_tests.rs?raw';
-import wave2TestsRsRaw from '../../../tests/wave2_tests.rs?raw';
-import wave3TestsRsRaw from '../../../tests/wave3_tests.rs?raw';
-import nf2Wave1TestsRsRaw from '../../../tests/nf2_wave1_tests.rs?raw';
-import nf2Wave2TestsRsRaw from '../../../tests/nf2_wave2_tests.rs?raw';
 import epubcheckExportRsRaw from '../../../examples/epubcheck_export.rs?raw';
 import localesGeneratedRaw from './locales.generated.json?raw';
 import i18nEnRsRaw from '../../../src/i18n/en.rs?raw';
@@ -397,7 +395,13 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/app_tests.rs',
     group: 'Standalone Tests',
     content: appTestsRsRaw,
-    summary: '29 tests: BitterPro-Regular/Bold + DejaVuSans, FONT-LICENSE, 660x440 DMG bg, 13 Lucide icons + ISC license, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync (incl. examples/), Windows & Linux AppImage packaging hygiene, worker disconnect recovery, amber warning tint & progress reset, output collisions, atomic/I/O-failure settings save & batch worker tests.',
+    summary: '52 tests: bundled fonts/licenses/DMG bg, 13 Lucide icons, app icon + multi-res icon.ico, contrast, red heart, compact copyable console, summaries, asset hygiene, strict lockfile & rustArchive sync (incl. examples/), Windows & Linux AppImage packaging hygiene, worker parallelism/preview cache/cancel/disconnect/drop-detach recovery, queue cap, amber warning tint & progress reset, output collisions, atomic/I/O-failure settings save, and accessibility/disabled-zoom guards.',
+  },
+  {
+    path: 'tests/cli_tests.rs',
+    group: 'Standalone Tests',
+    content: cliTestsRsRaw,
+    summary: '2 tests: headless CLI argument parsing/usage and end-to-end optimize command without the GUI feature.',
   },
   {
     path: 'tests/common/mod.rs',
@@ -409,85 +413,67 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'tests/corpus_tests.rs',
     group: 'Standalone Tests',
     content: corpusTestsRsRaw,
-    summary: '5 tests: 132-book 44-language open-source EPUB corpus inventory, OCF/mimetype checks, pipeline conversion, JPEG/PNG & E-Ink grayscale.',
+    summary: '6 tests: 132-book 44-language open-source EPUB corpus inventory, license check, OCF/mimetype checks, pipeline conversion, JPEG/PNG & E-Ink grayscale.',
   },
   {
     path: 'tests/css_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: cssCleanupTestsRsRaw,
-    summary: '18 tests: embedded font removal (incl. trailing comment after !important, external/data-URI preservation, quick-xml encryption.xml), reflow CSS cleanup (incl. OPF comments & CDATA), CRLF handling, comments/escaped quotes, SVG <style>, short <style> blocks, quote-aware <link> with entity-decoded href, empty @supports, @import cycles, commented <style> skipping, and non-UTF-8/script fail-closed guards.',
+    summary: '30 tests: embedded font removal (incl. quoted font-family, parens preservation, trailing comment after !important, external/data-URI preservation, quick-xml encryption.xml with leading comment), reflow CSS cleanup (incl. paren/bracket tracking, SVG styles, OPF comments & CDATA), CRLF handling, comments/escaped quotes, short <style> blocks, quote-aware <link> with entity-decoded href, XML-entity class/id matching, empty @supports, @import cycles, commented <style> skipping, and non-UTF-8/script fail-closed guards.',
   },
   {
     path: 'tests/html_cleanup_tests.rs',
     group: 'Standalone Tests',
     content: htmlCleanupTestsRsRaw,
-    summary: '19 tests: standard <img> alt cleanup, CRLF handling, comment/CDATA/<style>/<script> state-machine protection (incl. backtick fallback), 6-entity repair (incl. URL skipping & consecutive entities), invisible chars/ligatures/tabs/NBSP, and category toggles.',
+    summary: '26 tests: standard <img> alt cleanup (meaningful alt preserved, filename-like alt removed), CRLF handling, comment/CDATA/<style>/<script>/PI/protected-stack state-machine protection (incl. backtick fallback), 6-entity repair (incl. URL skipping & consecutive entities), invisible chars/ligatures/tabs/NBSP, and category toggles.',
   },
   {
     path: 'tests/i18n_tests.rs',
     group: 'Standalone Tests',
     content: i18nTestsRsRaw,
-    summary: '9 tests: 97-field Translations + exhaustive extra.rs helpers/summaries across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
+    summary: '12 tests: 96-field Translations + exhaustive extra.rs helpers/summaries/localized error labels/numeric parity across 44 languages, AppTheme labels, unique codes/hearts, AppleLanguages/POSIX/Windows UTF-16 locale parsing, and priority/fallback.',
   },
   {
     path: 'tests/imaging_tests.rs',
     group: 'Standalone Tests',
     content: imagingTestsRsRaw,
-    summary: '16 tests: bounded decoding, GIF header limits, EXIF orientation, WebP/JPEG/PNG fast-path encoding, NaN WebP quality rejection, 4-level grayscale, TIFF magic/tag-262/cycle & multi-SOF JPEG detection, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
+    summary: '23 tests: bounded decoding, GIF header limits, animated GIF/WebP, multi-page TIFF & 16-bit PNG detection/preservation with warnings, EXIF orientation, WebP/JPEG/PNG fast-path encoding, NaN WebP quality rejection, 4-level grayscale, TIFF magic/tag-262/cycle & multi-SOF JPEG detection, proportional resize, limits=None, case-only rename, corrupt bytes, and APFS target collisions.',
   },
   {
     path: 'tests/pipeline_process_tests.rs',
     group: 'Standalone Tests',
     content: pipelineProcessTestsRsRaw,
-    summary: '19 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, BOM vs XML encoding mismatch, UTF-32 BOM rejection & pre-cancel checks, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
+    summary: '26 tests: end-to-end EPUB optimization, fail-fast/canonical same-path refusal, ZIP bomb ratio limits, large passthrough spooling & archive shape caps, parallel conversion determinism/cancellation, BOM vs XML encoding mismatch, UTF-16 transcoding, UTF-32 BOM rejection, typed error codes & pre-cancel checks, uppercase CONTENT.OPF, auto OS junk scrubbing + opt-in unused CSS cleanup, CRLF handling, and animated GIF preservation.',
   },
   {
     path: 'tests/pipeline_validator_tests.rs',
     group: 'Standalone Tests',
     content: pipelineValidatorTestsRsRaw,
-    summary: '13 tests: Sigil-inspired validator checks across bounded mimetype/dir rejection/entries, UTF-8/XML/XHTML, OPF/nested metadata/spine/toc/cover/guide, quote-aware CSS ref extraction, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
+    summary: '27 tests: Sigil-inspired validator checks across bounded mimetype/dir rejection/entries, CRC-corrupt binary & truncated preserved image rejection, XML nesting depth cap, fuzz seed corpus presence, UTF-8/XML/XHTML (incl. HTML void tags, xml:id, query fragments), OPF/nested metadata/spine/toc/cover/guide, broken fragment & missing metadata rejection, quote-aware CSS ref extraction, SVG/SMIL/script bodies, uppercase CONTENT.OPF, and POSIX/Windows traversal rejections.',
+  },
+  {
+    path: 'tests/property_tests.rs',
+    group: 'Standalone Tests',
+    content: propertyTestsRsRaw,
+    summary: '5 tests (1 proptest! block): property-based checks for href relative/resolve round-trip & root-escape, alt cleanup idempotence, and Unicode NFC/NFD & case-folded collision_key invariants.',
   },
   {
     path: 'tests/resources_tests.rs',
     group: 'Standalone Tests',
     content: resourcesTestsRsRaw,
-    summary: '26 tests: OS junk detection & removal, uppercase OPF, XML entity decoding in refs/covers, CSS quoted-string safety, quoted `>` in OPF items & non-UTF-8 rejection, manifest close tag variants, O(N) dedup, image/non-image ID collision handling, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
+    summary: '37 tests: OS junk detection & removal, uppercase OPF, XML entity decoding in refs/covers, CSS quoted-string safety, quoted `>` in OPF items & non-UTF-8 rejection, manifest close tag variants, O(N) length-bucketed dedup, image/non-image & external-item ID collision handling, inline script protection, multi-script URI resolution, escaping rejections, fail-closed guards, and cover/nav protection.',
   },
   {
     path: 'tests/types_tests.rs',
     group: 'Standalone Tests',
     content: typesTestsRsRaw,
-    summary: '11 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), dimension bounds, E-Ink presets, cross-platform settings path resolution, Greek/Cyrillic collision_key folding, atomic save_prefs_to, 64 KiB prefs read cap, and partial/corrupt prefs persistence.',
-  },
-  {
-    path: 'tests/wave2_tests.rs',
-    group: 'Standalone Tests',
-    content: wave2TestsRsRaw,
-    summary: '10 tests: audit Wave 2 (NF-02/04/05/07/09/10/11/14) & R2-15 helpers.',
-  },
-  {
-    path: 'tests/wave3_tests.rs',
-    group: 'Standalone Tests',
-    content: wave3TestsRsRaw,
-    summary: '8 tests (incl. 1 proptest!): audit Wave 3 (NF-01 spool/caps, NF-06 parallel determinism/cancel, NF-12 proptest properties).',
-  },
-  {
-    path: 'tests/nf2_wave1_tests.rs',
-    group: 'Standalone Tests',
-    content: nf2Wave1TestsRsRaw,
-    summary: 'NF2 wave 1: CLI parsing/end-to-end, CRC/truncated-image validation, XML depth cap, fuzz seeds.',
-  },
-  {
-    path: 'tests/nf2_wave2_tests.rs',
-    group: 'Standalone Tests',
-    content: nf2Wave2TestsRsRaw,
-    summary: 'NF2 waves 2-3: worker parallelism/preview cache, queue cap, error sources, dedup, prefs, i18n parity.',
+    summary: '17 tests: OutputFormat, AppTheme keys & labels, Stats/Settings defaults (incl. CRLF), Settings validation & CleanCategories, checked settings & error source chaining, dimension bounds, E-Ink presets, cross-platform settings path resolution, Greek/Cyrillic collision_key folding, atomic save_prefs_to, unknown-key preservation & duplicate-key warnings, 64 KiB prefs read cap, and partial/corrupt prefs persistence.',
   },
   {
     path: 'README.md',
     group: 'Manifest & Docs',
     content: readmeMdRaw,
-    summary: 'GitHub documentation for Nuflow v0.13.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 236 integration + 4 inline unit = 240 tests, MIT).',
+    summary: 'GitHub documentation for Nuflow v0.13.0 (macOS, Windows 11 & Linux AppImage support, Inno Setup installer, OS junk/unused CSS cleanups, 44-language parity, multi-platform CI & releases, 263 integration + 5 inline unit = 268 tests, +2 macOS-only, MIT).',
   },
   {
     path: 'USER_GUIDE.md',
@@ -511,7 +497,7 @@ export const RUST_FILES: RustFileEntry[] = [
     path: 'SKILL.md',
     group: 'Manifest & Docs',
     content: skillMdRaw,
-    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 236 integration + 4 inline unit = 240 tests.',
+    summary: 'Synchronized maintainer skill documenting macOS, Windows 11 & Linux AppImage support, Inno Setup installer, CI/release workflows, and 263 integration + 5 inline unit = 268 tests (+2 macOS-only).',
   },
   {
     path: 'scripts/build-universal.sh',

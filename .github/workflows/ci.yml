@@ -226,7 +226,7 @@ jobs:
         run: cargo check --locked --all-targets
 
       - name: Test headless suites with MSRV toolchain (NF2-10)
-        run: cargo test --locked --no-default-features --test nf2_wave1_tests --test pipeline_validator_tests
+        run: cargo test --locked --no-default-features --test cli_tests --test pipeline_validator_tests
 
   epubcheck:
     name: EPUBCheck (corpus sample & outputs)

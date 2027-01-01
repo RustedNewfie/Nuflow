@@ -911,3 +911,94 @@ fn decode_image_bounded_applies_png_and_webp_exif_orientation() {
     let w_rgb = decoded_webp.to_rgb8();
     assert!(w_rgb.get_pixel(0, 3)[0] > 180 && w_rgb.get_pixel(0, 3)[2] < 80);
 }
+
+fn animated_gif() -> Vec<u8> {
+    let mut out = Vec::new();
+    {
+        let mut enc = image::codecs::gif::GifEncoder::new(&mut out);
+        for shade in [0u8, 255] {
+            let frame = image::Frame::new(RgbaImage::from_pixel(
+                2,
+                2,
+                Rgba([shade, shade, shade, 255]),
+            ));
+            enc.encode_frame(frame).unwrap();
+        }
+    }
+    out
+}
+
+fn multipage_tiff() -> Vec<u8> {
+    // Little-endian TIFF, two IFDs chained, BitsPerSample=16, CMYK, ICC tag.
+    let mut b = Vec::new();
+    b.extend_from_slice(b"II*\0");
+    b.extend_from_slice(&8u32.to_le_bytes()); // first IFD at 8
+    let ifd = |b: &mut Vec<u8>, next: u32| {
+        b.extend_from_slice(&3u16.to_le_bytes());
+        for (tag, value) in [(258u16, 16u16), (262, 5), (34675, 0)] {
+            b.extend_from_slice(&tag.to_le_bytes());
+            b.extend_from_slice(&3u16.to_le_bytes());
+            b.extend_from_slice(&1u32.to_le_bytes());
+            b.extend_from_slice(&value.to_le_bytes());
+            b.extend_from_slice(&[0, 0]);
+        }
+        b.extend_from_slice(&next.to_le_bytes());
+    };
+    ifd(&mut b, 8 + 2 + 36 + 4);
+    ifd(&mut b, 0);
+    b
+}
+
+#[test]
+fn nf02_animated_gif_and_multipage_tiff_preserved_with_warning() {
+    let gif = animated_gif();
+    assert!(detect_image_traits("a.gif", &gif).animated);
+    let tiff = multipage_tiff();
+    let traits = detect_image_traits("a.tiff", &tiff);
+    assert!(traits.multi_page && traits.cmyk && traits.high_bit_depth && traits.icc_profile);
+
+    let mut entries = vec![
+        ("img/a.gif".to_string(), gif.clone(), false),
+        ("img/b.tiff".to_string(), tiff.clone(), false),
+    ];
+    let mut names: HashSet<String> = entries.iter().map(|e| e.0.clone()).collect();
+    let mut stats = Stats::default();
+    let refs = convert_entries(&mut entries, &mut names, Settings::default(), &mut stats).unwrap();
+    assert!(refs.is_empty());
+    assert_eq!(entries[0].1, gif);
+    assert_eq!(entries[1].1, tiff);
+    assert_eq!(stats.images_preserved, 2);
+    assert_eq!(stats.warnings.len(), 2);
+    assert_eq!(stats.images, 0);
+}
+
+#[test]
+fn nf02_animated_webp_and_16bit_png_detected() {
+    // Minimal RIFF/WEBP with VP8X animation flag + ANIM chunk.
+    let mut webp = Vec::new();
+    webp.extend_from_slice(b"RIFF");
+    webp.extend_from_slice(&30u32.to_le_bytes());
+    webp.extend_from_slice(b"WEBPVP8X");
+    webp.extend_from_slice(&10u32.to_le_bytes());
+    webp.push(0x02); // animation flag
+    webp.extend_from_slice(&[0; 9]);
+    webp.extend_from_slice(b"ANIM");
+    assert!(detect_image_traits("a.webp", &webp).animated);
+
+    let img = DynamicImage::ImageLuma16(image::ImageBuffer::from_pixel(
+        2,
+        2,
+        image::Luma([1000u16]),
+    ));
+    let mut png = Vec::new();
+    img.write_to(&mut std::io::Cursor::new(&mut png), ImageFormat::Png)
+        .unwrap();
+    assert!(detect_image_traits("a.png", &png).high_bit_depth);
+    // 16-bit converts with a warning, not silently.
+    let mut entries = vec![("img/a.png".to_string(), png, false)];
+    let mut names: HashSet<String> = ["img/a.png".to_string()].into();
+    let mut stats = Stats::default();
+    convert_entries(&mut entries, &mut names, Settings::default(), &mut stats).unwrap();
+    assert_eq!(stats.images, 1);
+    assert!(stats.warnings.iter().any(|w| w.contains("16-bit")));
+}

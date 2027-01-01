@@ -2,6 +2,7 @@ mod common;
 
 use common::{tiny_png, write_custom_epub};
 use nuflow_epub_optimizer::{
+    errors::{error_code, ErrorCode},
     pipeline::{process, validate},
     types::{OutputFormat, Settings},
 };
@@ -935,4 +936,173 @@ fn validate_and_process_reject_windows_reserved_and_trailing_dot_zip_paths() {
             "process should reject {bad_path}"
         );
     }
+}
+
+#[test]
+fn nf2_03_validate_rejects_crc_corrupt_binary_entry() {
+    let opf_png: &[u8] = br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#;
+    let ch1: &[u8] =
+        br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#;
+    let tmp = tempfile::tempdir().unwrap();
+    let book = tmp.path().join("crc.epub");
+    // Stored (uncompressed) image entry so a byte flip hits payload, not the
+    // deflate stream: only the CRC-32 check can catch it (NF2-03).
+    let img = tiny_png(9, 9, 9, 255);
+    {
+        let file = File::create(&book).unwrap();
+        let mut zip = ZipWriter::new(file);
+        let stored = SimpleFileOptions::default().compression_method(CompressionMethod::Stored);
+        zip.start_file("mimetype", stored).unwrap();
+        zip.write_all(b"application/epub+zip").unwrap();
+        zip.start_file("META-INF/container.xml", stored).unwrap();
+        zip.write_all(br#"<?xml version="1.0"?><container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container"><rootfiles><rootfile full-path="OEBPS/package.opf" media-type="application/oebps-package+xml"/></rootfiles></container>"#).unwrap();
+        zip.start_file("OEBPS/package.opf", stored).unwrap();
+        zip.write_all(opf_png).unwrap();
+        zip.start_file("OEBPS/ch1.xhtml", stored).unwrap();
+        zip.write_all(ch1).unwrap();
+        zip.start_file("OEBPS/img/a.png", stored).unwrap();
+        zip.write_all(&img).unwrap();
+        zip.finish().unwrap();
+    }
+    assert!(validate(&book, OutputFormat::Png).is_ok());
+    // Flip a byte inside the stored PNG payload (IDAT area, past signature).
+    let mut bytes = std::fs::read(&book).unwrap();
+    let png_sig = [0x89u8, b'P', b'N', b'G'];
+    let pos = bytes
+        .windows(4)
+        .rposition(|w| w == png_sig)
+        .expect("png payload present");
+    bytes[pos + 40] ^= 0xFF;
+    std::fs::write(&book, &bytes).unwrap();
+    let err = validate(&book, OutputFormat::Png).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("CRC-32") || format!("{err:#}").contains("checksum"),
+        "expected CRC failure, got {err:#}"
+    );
+    // NF2-09: typed code at the validate() boundary.
+    assert_eq!(error_code(&err), Some(ErrorCode::ValidationFailed));
+}
+
+#[test]
+fn nf2_03_validate_rejects_truncated_preserved_image() {
+    let opf_png: &[u8] = br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#;
+    let ch1: &[u8] =
+        br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#;
+    let tmp = tempfile::tempdir().unwrap();
+    // PNG signature + IHDR-ish bytes but no IEND: corrupt beyond the header.
+    let mut img = tiny_png(1, 2, 3, 255);
+    img.truncate(img.len() - 12);
+    let book = tmp.path().join("trunc.epub");
+    write_custom_epub(
+        &book,
+        &[
+            ("OEBPS/package.opf", opf_png),
+            ("OEBPS/ch1.xhtml", ch1),
+            ("OEBPS/img/a.png", &img),
+        ],
+    );
+    let err = validate(&book, OutputFormat::Png).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("IEND"),
+        "expected IEND failure, got {err:#}"
+    );
+}
+
+#[test]
+fn nf2_16_validate_rejects_excessive_xml_nesting() {
+    let opf_png: &[u8] = br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#;
+    let tmp = tempfile::tempdir().unwrap();
+    let mut doc = String::from("<html xmlns=\"http://www.w3.org/1999/xhtml\"><body>");
+    for _ in 0..600 {
+        doc.push_str("<div>");
+    }
+    for _ in 0..600 {
+        doc.push_str("</div>");
+    }
+    doc.push_str("</body></html>");
+    let book = tmp.path().join("deep.epub");
+    write_custom_epub(
+        &book,
+        &[
+            ("OEBPS/package.opf", opf_png),
+            ("OEBPS/ch1.xhtml", doc.as_bytes()),
+            ("OEBPS/img/a.png", &tiny_png(1, 1, 1, 255)),
+        ],
+    );
+    let err = validate(&book, OutputFormat::Png).unwrap_err();
+    assert!(
+        format!("{err:#}").contains("nesting"),
+        "expected depth failure, got {err:#}"
+    );
+}
+
+#[test]
+fn nf2_04_fuzz_seed_corpus_checked_in() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fuzz/corpus");
+    for target in [
+        "zip_entries",
+        "opf_validate",
+        "html_cleanup",
+        "css_cleanup",
+        "imaging_detect",
+    ] {
+        let dir = root.join(target);
+        let seeds = std::fs::read_dir(&dir)
+            .unwrap_or_else(|e| panic!("missing seed dir {}: {e}", dir.display()))
+            .count();
+        assert!(seeds >= 1, "no seeds for {target}");
+    }
+}
+
+#[test]
+fn nf09_broken_fragment_and_missing_metadata_rejected() {
+    let opf: &[u8] = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("frag.epub");
+    write_custom_epub(
+        &src,
+        &[
+            ("OEBPS/package.opf", opf),
+            (
+                "OEBPS/ch.xhtml",
+                br##"<html><body><a href="#nowhere">x</a><img src="img/a.png"/></body></html>"##,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(1, 1, 1, 255)),
+        ],
+    );
+    let err = validate(&src, OutputFormat::Png).unwrap_err();
+    assert!(format!("{err:#}").contains("fragment"), "{err:#}");
+
+    let src2 = tmp.path().join("nometa.epub");
+    write_custom_epub(
+        &src2,
+        &[
+            (
+                "OEBPS/package.opf",
+                br#"<package><metadata></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#,
+            ),
+            ("OEBPS/ch.xhtml", br#"<html><body>x</body></html>"#),
+        ],
+    );
+    let err = validate(&src2, OutputFormat::Png).unwrap_err();
+    assert!(format!("{err:#}").contains("dc:title"), "{err:#}");
+}
+
+#[test]
+fn r04_validator_handles_html_void_tags_xml_id_and_query_fragments() {
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("html_ids.epub");
+    let opf = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r04</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.html" media-type="text/html"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    write_custom_epub(
+        &src,
+        &[
+            ("OEBPS/package.opf", opf),
+            (
+                "OEBPS/ch.html",
+                br##"<html><body><div><br><span xml:id="target">ok</span></div><a href="#target?v=1">go</a><img src="img/a.png"></body></html>"##,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(2, 2, 2, 255)),
+        ],
+    );
+    validate(&src, OutputFormat::Png).unwrap();
 }

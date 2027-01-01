@@ -1,3 +1,6 @@
+mod common;
+
+use common::tiny_png;
 use nuflow_epub_optimizer::{
     is_os_artifact, optimize, reconcile_manifest, relative, remove_opf_items, remove_os_artifacts,
     resolve, rewrite, types::OutputFormat,
@@ -1181,4 +1184,76 @@ fn reconcile_manifest_prefers_container_xml_primary_rootfile() {
     let main_opf = String::from_utf8(entries[2].1.clone()).unwrap();
     assert!(!alt_opf.contains("images/extra.webp"), "{alt_opf}");
     assert!(main_opf.contains("images/extra.webp"), "{main_opf}");
+}
+
+#[test]
+fn nf2_12_dedup_length_bucketing_still_finds_duplicates() {
+    // Two identical PNGs (same length -> hashed) + one unique-length image
+    // (skipped by bucketing) + OPF/chapter referencing them.
+    let dup = tiny_png(10, 20, 30, 255);
+    let mut entries: Vec<nuflow_epub_optimizer::types::Entry> = vec![
+        (
+            "OEBPS/package.opf".into(),
+            br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="a" href="img/a.png" media-type="image/png"/><item id="b" href="img/b.png" media-type="image/png"/><item id="c" href="img/c.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch1.xhtml".into(),
+            br#"<html><body><img src="img/a.png"/><img src="img/b.png"/><img src="img/c.png"/></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/a.png".into(), dup.clone(), false),
+        ("OEBPS/img/b.png".into(), dup, false),
+        ("OEBPS/img/c.png".into(), tiny_png(1, 2, 3, 128), false),
+    ];
+    // Make c.png a different length so bucketing skips it.
+    entries[4]
+        .1
+        .extend_from_slice(b"trailing-padding-to-change-length");
+    let (duplicates, _unused) = optimize(&mut entries, OutputFormat::Png, true, false).unwrap();
+    assert_eq!(duplicates, 1);
+    assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/c.png"));
+}
+
+#[test]
+fn r03_inline_script_protects_unreferenced_image() {
+    let opf: &[u8] = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    let mut entries = vec![
+        ("OEBPS/package.opf".to_string(), opf.to_vec(), false),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><script>var p = "img/" + "a.png";</script></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/a.png".to_string(), tiny_png(1, 2, 3, 255), false),
+    ];
+    let (dups, unused) = optimize(&mut entries, OutputFormat::Png, true, true).unwrap();
+    assert_eq!((dups, unused), (0, 0));
+    assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/a.png"));
+}
+
+#[test]
+fn r09_reconcile_manifest_avoids_id_collision_with_external_item() {
+    let opf = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:r09</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="img_added_0" href="https://example.com/remote.png" media-type="image/png"/><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    let mut entries = vec![
+        ("OEBPS/package.opf".to_string(), opf.to_vec(), false),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><img src="img/new.png"/></body></html>"#.to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/img/new.png".to_string(),
+            tiny_png(4, 5, 6, 255),
+            false,
+        ),
+    ];
+    reconcile_manifest(&mut entries, OutputFormat::Png).unwrap();
+    let out_opf = std::str::from_utf8(&entries[0].1).unwrap();
+    assert_eq!(
+        out_opf.matches(r#"id="img_added_0""#).count(),
+        1,
+        "{out_opf}"
+    );
+    assert!(out_opf.contains(r#"href="img/new.png""#), "{out_opf}");
 }

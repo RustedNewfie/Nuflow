@@ -393,3 +393,58 @@ fn macos_bundle_declares_all_localizations() {
         );
     }
 }
+
+#[test]
+fn nf2_13_i18n_number_parity_and_helper_counts() {
+    // Dimension numbers must match English in every language (placeholder
+    // parity for the numeric fields), and count helpers must embed counts.
+    for lang in Language::ALL {
+        let t = lang.tr();
+        for field in [t.dim_range_info, t.err_width_range, t.err_height_range] {
+            assert!(
+                field.contains("240") || field.contains("320"),
+                "{:?} numeric field lost its bounds: {field}",
+                lang.code()
+            );
+        }
+        let warning = lang.format_add_skipped_warning(3, 2);
+        assert!(warning.contains('3') && warning.contains('2'), "{warning}");
+    }
+}
+
+#[test]
+fn nf10_error_labels_localized() {
+    use nuflow_epub_optimizer::errors::ErrorCode;
+
+    #[cfg(feature = "gui")]
+    {
+        use nuflow_epub_optimizer::{app::format_error_localized, errors::NuflowError};
+        let err = anyhow::Error::new(NuflowError::new(
+            ErrorCode::MissingOpf,
+            "Missing rootfile OPF: x.opf",
+        ));
+        let en = format_error_localized(&err, Language::En);
+        let pl = format_error_localized(&err, Language::Pl);
+        assert!(en.starts_with("Missing package file"), "{en}");
+        assert!(pl.starts_with("Brak pliku pakietu"), "{pl}");
+        assert!(pl.contains("Missing rootfile OPF"));
+    }
+
+    for lang in Language::ALL {
+        for code in ErrorCode::ALL {
+            assert!(!lang.error_label(code).is_empty());
+        }
+        assert!(!lang.chk_strip_alt().is_empty());
+        assert!(!lang.btn_cancel().is_empty());
+    }
+}
+
+#[test]
+fn r2_15_extra_localization_helpers_non_empty() {
+    for lang in Language::ALL {
+        assert!(!lang.msg_worker_stopped().is_empty(), "{lang:?}");
+        let warn = lang.format_duplicate_output_warning("book.epub", 2);
+        assert!(warn.contains("book.epub"), "{lang:?}: {warn}");
+        assert!(warn.contains('2'), "{lang:?}: {warn}");
+    }
+}

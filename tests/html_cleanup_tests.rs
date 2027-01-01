@@ -486,3 +486,36 @@ fn html_cleanup_preserves_descriptive_alt_with_extension_and_protects_form_code_
     assert!(out.contains("<xmp>a  \u{00AD}b</xmp>"), "{out}");
     assert!(out.contains("<p>outside text</p>"), "{out}");
 }
+
+#[test]
+fn nf04_meaningful_alt_preserved_filename_alt_removed() {
+    let html = r#"<img src="a.png" alt="A red barn at dusk"/><img src="b.png" alt="b.png"/><img src="c.png" alt=""/><img src="d.png" alt="d"/>"#;
+    let (out, removed) = clean_img_alt(html, false);
+    assert!(out.contains("A red barn at dusk"));
+    assert_eq!(removed, 3);
+    let (out_all, removed_all) = clean_img_alt(html, true);
+    assert!(!out_all.contains("alt="));
+    assert_eq!(removed_all, 4);
+}
+
+#[test]
+fn r11_protected_stack_and_pi_skipping() {
+    let settings = Settings {
+        clean: true,
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
+        ..Default::default()
+    };
+    let html = "<pre>keep</code>\u{200B}inside</pre><p>out\u{200B}side</p>";
+    let (out, _) = transform_html(html, settings);
+    assert!(
+        out.contains("<pre>keep</code>\u{200B}inside</pre>"),
+        "{out}"
+    );
+    assert!(out.contains("<p>outside</p>"), "{out}");
+
+    let with_pi = r#"<?pi img alt="keepme"?><img src="a.png" alt="a.png"/>"#;
+    let (alt_out, removed) = clean_img_alt(with_pi, true);
+    assert_eq!(removed, 1);
+    assert!(alt_out.contains(r#"<?pi img alt="keepme"?>"#), "{alt_out}");
+    assert!(!alt_out.contains(r#"alt="a.png""#), "{alt_out}");
+}

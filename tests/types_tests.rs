@@ -636,3 +636,74 @@ fn invalid_language_explicit_falls_back_to_auto() {
     assert_eq!(prefs.default_width, 1024);
     assert_eq!(prefs.default_height, 1448);
 }
+
+#[test]
+fn nf2_09_error_source_chaining_and_checked_settings() {
+    use nuflow_epub_optimizer::errors::{ErrorCode, NuflowError};
+    use std::error::Error as _;
+
+    let io = std::io::Error::new(std::io::ErrorKind::PermissionDenied, "nope");
+    let err = NuflowError::with_source(ErrorCode::Io, "saving", io);
+    assert_eq!(err.code, ErrorCode::Io);
+    assert!(err.source().is_some());
+    assert!(format!("{}", err.source().unwrap()).contains("nope"));
+
+    assert!(Settings::default().checked().is_ok());
+    let bad = Settings {
+        format: OutputFormat::Jpeg,
+        lossless: true,
+        ..Default::default()
+    };
+    assert!(bad.checked().is_err());
+}
+
+#[test]
+fn nf2_14_prefs_preserve_unknown_keys_and_warn_duplicates() {
+    let tmp = tempfile::tempdir().unwrap();
+    let cfg = tmp.path().join("settings.cfg");
+    std::fs::write(
+        &cfg,
+        "default_width=1024\ndefault_width=1152\ndefault_height=1448\nfuture_key=hello\n",
+    )
+    .unwrap();
+    let prefs = load_saved_prefs_from(&cfg);
+    assert_eq!(prefs.default_width, 1152, "duplicate: last wins");
+
+    save_prefs_to(&cfg, "1024", "1448", None, None, true, Language::En.tr()).unwrap();
+    let body = std::fs::read_to_string(&cfg).unwrap();
+    assert!(body.contains("version=1"), "version key written: {body}");
+    assert!(
+        body.contains("future_key=hello"),
+        "unknown key preserved across save: {body}"
+    );
+    // Round-trip again: still preserved, no duplication.
+    save_prefs_to(&cfg, "1024", "1448", None, None, true, Language::En.tr()).unwrap();
+    let body = std::fs::read_to_string(&cfg).unwrap();
+    assert_eq!(body.matches("future_key").count(), 1);
+}
+
+#[test]
+fn nf14_settings_validation_and_categories() {
+    use nuflow_epub_optimizer::{
+        errors::{error_code, ErrorCode},
+        types::CleanCategories,
+    };
+
+    assert!(Settings::default().validate().is_ok());
+    let bad = Settings {
+        quality: f32::NAN,
+        ..Default::default()
+    };
+    assert_eq!(
+        error_code(&bad.validate().unwrap_err()),
+        Some(ErrorCode::InvalidSettings)
+    );
+    let bad_limits = Settings {
+        limits: Some((0, 0)),
+        ..Default::default()
+    };
+    assert!(bad_limits.validate().is_err());
+    let cats = CleanCategories::from_array([true, false, true, false, true]);
+    assert!(cats.invisible && !cats.soft_hyphen && cats.ligatures);
+    assert_eq!(cats.as_array(), [true, false, true, false, true]);
+}

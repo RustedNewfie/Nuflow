@@ -1,3 +1,6 @@
+mod common;
+
+use common::{tiny_png, write_custom_epub};
 use eframe::egui::{Color32, FontFamily, FontId};
 use nuflow_epub_optimizer::{
     app::{
@@ -1857,4 +1860,181 @@ fn add_with_report_skips_missing_and_unreadable_paths_cleanly() {
             }
         }
     }
+}
+
+#[test]
+fn nf2_05_worker_parallel_batch_and_preview_cache() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut books = Vec::new();
+    for i in 0..4 {
+        let book = tmp.path().join(format!("book{i}.epub"));
+        write_custom_epub(
+            &book,
+            &[
+                (
+                    "OEBPS/package.opf",
+                    br#"<package><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="c1" href="ch1.xhtml" media-type="application/xhtml+xml"/><item id="p1" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="c1"/></spine></package>"#,
+                ),
+                (
+                    "OEBPS/ch1.xhtml",
+                    br#"<html xmlns="http://www.w3.org/1999/xhtml"><body><img src="img/a.png"/></body></html>"#,
+                ),
+                ("OEBPS/img/a.png", &tiny_png(i as u8 * 40, 10, 10, 255)),
+            ],
+        );
+        books.push(book);
+    }
+    let settings = types::Settings {
+        format: types::OutputFormat::Png,
+        ..Default::default()
+    };
+    // Preview twice: second run hits the preview cache, same result.
+    for _ in 0..2 {
+        let rx = spawn_batch_worker(books.clone(), settings, i18n::Language::En, BatchMode::Preview);
+        let mut logs = 0;
+        while let Ok(ev) = rx.recv() {
+            match ev {
+                WorkerEvent::Log(_) => logs += 1,
+                WorkerEvent::Done => break,
+                WorkerEvent::Progress { .. } => {}
+            }
+        }
+        assert!(logs >= 4, "expected per-book logs, got {logs}");
+    }
+    // Convert in parallel: all four outputs exist.
+    let out = tmp.path().join("out");
+    std::fs::create_dir(&out).unwrap();
+    let rx = spawn_batch_worker(
+        books,
+        settings,
+        i18n::Language::En,
+        BatchMode::Convert(out.clone()),
+    );
+    while let Ok(ev) = rx.recv() {
+        if matches!(ev, WorkerEvent::Done) {
+            break;
+        }
+    }
+    for i in 0..4 {
+        assert!(out.join(format!("book{i}_png.epub")).is_file(), "book{i}");
+    }
+}
+
+#[test]
+fn nf2_06_07_drop_detaches_and_queue_cap() {
+    use nuflow_epub_optimizer::app::MAX_QUEUE_FILES;
+    // Drop with an attached (never-finishing) worker channel returns fast.
+    let (tx, rx) = std::sync::mpsc::sync_channel(1);
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    app.attach_worker(rx);
+    let start = std::time::Instant::now();
+    drop(app);
+    assert!(start.elapsed() < std::time::Duration::from_secs(2));
+    drop(tx);
+
+    // Queue cap: excess files counted as skipped_over_cap.
+    let tmp = tempfile::tempdir().unwrap();
+    let mut app = App::with_prefs(types::AppPrefs::default(), i18n::Language::En);
+    // Prefill to the cap directly (creating 10k files would be slow/flaky).
+    for i in 0..MAX_QUEUE_FILES {
+        app.files.push(tmp.path().join(format!("prefill{i}.epub")));
+    }
+    let paths: Vec<_> = (0..5)
+        .map(|i| {
+            let p = tmp.path().join(format!("b{i}.epub"));
+            std::fs::write(&p, b"x").unwrap();
+            p
+        })
+        .collect();
+    let report = app.add_with_report(paths);
+    assert_eq!(report.added, 0);
+    assert_eq!(report.skipped_over_cap, 5);
+}
+
+#[test]
+fn nf05_cancelled_worker_stops_and_progress_reported() {
+    use nuflow_epub_optimizer::app::spawn_batch_worker_cancellable;
+    let opf: &[u8] = br#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0"><metadata><dc:title>T</dc:title><dc:identifier>urn:t:1</dc:identifier><dc:language>en</dc:language></metadata><manifest><item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/><item id="im" href="img/a.png" media-type="image/png"/></manifest><spine><itemref idref="ch"/></spine></package>"#;
+    let tmp = tempfile::tempdir().unwrap();
+    let src = tmp.path().join("book.epub");
+    write_custom_epub(
+        &src,
+        &[
+            ("OEBPS/package.opf", opf),
+            (
+                "OEBPS/ch.xhtml",
+                br#"<html><body><img src="img/a.png"/></body></html>"#,
+            ),
+            ("OEBPS/img/a.png", &tiny_png(1, 2, 3, 255)),
+        ],
+    );
+    // Pre-cancelled: no success, cancelled log, Done.
+    let cancel = types::CancelToken::new();
+    cancel.cancel();
+    let rx = spawn_batch_worker_cancellable(
+        vec![src.clone()],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+        cancel,
+    );
+    let mut logs = Vec::new();
+    for event in rx {
+        match event {
+            WorkerEvent::Log(line) => logs.push(line.text),
+            WorkerEvent::Done => break,
+            WorkerEvent::Progress { .. } => {}
+        }
+    }
+    assert!(logs.iter().any(|l| l.contains("Cancelled")), "{logs:?}");
+
+    // Normal run reports progress 0/1 before the file, then 1/1 after it.
+    let rx = spawn_batch_worker_cancellable(
+        vec![src],
+        types::Settings::default(),
+        i18n::Language::En,
+        BatchMode::Preview,
+        types::CancelToken::new(),
+    );
+    let mut progress = Vec::new();
+    for event in rx {
+        match event {
+            WorkerEvent::Progress { done, total, .. } => progress.push((done, total)),
+            WorkerEvent::Done => break,
+            WorkerEvent::Log(_) => {}
+        }
+    }
+    assert_eq!(progress, vec![(0, 1), (1, 1)]);
+}
+
+#[test]
+fn nf11_accessibility_guards_in_source() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    // Windows checkouts may use CRLF; normalize before literal matching.
+    let queue = std::fs::read_to_string(root.join("src/app/queue.rs"))
+        .unwrap()
+        .replace("\r\n", "\n");
+    assert!(queue.contains("vec2(24.0, 24.0)"));
+    assert!(queue.contains("widget_info"));
+    assert!(queue.contains("!self.busy,"));
+    assert!(queue.contains("tr.tooltip_remove_queue, name"));
+    let app = std::fs::read_to_string(root.join("src/app/mod.rs")).unwrap();
+    assert!(app.contains("with_min_inner_size"));
+    assert!(app.contains("zoom_with_keyboard = false"));
+    assert!(app.contains("interact_size.y"));
+    assert!(app.contains("min_size(egui::vec2(72.0, 24.0))"));
+    assert!(!app.contains("ctx.zoom_factor()"));
+    assert!(!app.contains("set_zoom_factor"));
+    let options = std::fs::read_to_string(root.join("src/app/options.rs")).unwrap();
+    // Dimension inputs expose distinct width/height names via widget_info
+    // (WidgetInfo::labeled); preset combo and quality slider accessibility
+    // live in theme.rs.
+    assert!(options.matches("WidgetInfo::labeled(").count() >= 2);
+    assert!(options.contains("label_max_width()"));
+    assert!(options.contains("label_max_height()"));
+    let theme = std::fs::read_to_string(root.join("src/app/theme.rs")).unwrap();
+    assert!(theme.matches(".labelled_by(").count() >= 1);
+    assert!(theme.contains("egui::Role::Slider"));
+    let dialogs = std::fs::read_to_string(root.join("src/app/dialogs.rs")).unwrap();
+    assert!(dialogs.matches(".labelled_by(").count() >= 2);
 }
