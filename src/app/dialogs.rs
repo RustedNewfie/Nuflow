@@ -523,7 +523,7 @@ impl App {
             self.refresh_native_menu(ctx);
         }
 
-        if !(open && !close_clicked) {
+        if !open || close_clicked {
             self.confirm_reset_defaults = false;
             if self.settings_theme != self.theme {
                 ctx.set_visuals(eink_visuals(self.theme));
