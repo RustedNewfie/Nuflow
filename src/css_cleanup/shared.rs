@@ -223,11 +223,14 @@ pub(super) fn for_each_tag_attr_raw(tag: &str, mut f: impl FnMut(&str, &str)) {
         } else {
             let val_start = i;
             let mut p = val_start;
-            while p < len
-                && !bytes[p].is_ascii_whitespace()
-                && !matches!(bytes[p], b'>' | b'?')
-                && !(bytes[p] == b'/' && tag[p + 1..].trim_start() == ">")
-            {
+            while p < len {
+                let b = bytes[p];
+                if b.is_ascii_whitespace()
+                    || matches!(b, b'>' | b'?')
+                    || (b == b'/' && tag[p + 1..].trim_start() == ">")
+                {
+                    break;
+                }
                 p += 1;
             }
             if name_end > name_start {
