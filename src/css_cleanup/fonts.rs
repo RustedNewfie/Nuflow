@@ -87,6 +87,31 @@ fn cipher_reference_matches_removed(
     false
 }
 
+fn skip_doctype_decl(xml: &str, i: usize) -> Option<usize> {
+    let rest = xml.get(i..)?;
+    if rest.len() < 9 || !rest.as_bytes()[..9].eq_ignore_ascii_case(b"<!DOCTYPE") {
+        return None;
+    }
+    let bytes = xml.as_bytes();
+    let mut p = i + 9;
+    let mut quote: Option<u8> = None;
+    let mut bracket_depth = 0usize;
+    while p < bytes.len() {
+        let b = bytes[p];
+        match quote {
+            Some(q) if b == q => quote = None,
+            Some(_) => {}
+            None if b == b'"' || b == b'\'' => quote = Some(b),
+            None if b == b'[' => bracket_depth += 1,
+            None if b == b']' => bracket_depth = bracket_depth.saturating_sub(1),
+            None if b == b'>' && bracket_depth == 0 => return Some(p + 1),
+            None => {}
+        }
+        p += 1;
+    }
+    Some(xml.len())
+}
+
 fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Option<String>> {
     let mut reader = Reader::from_str(xml);
     reader.config_mut().check_end_names = true;
@@ -111,8 +136,10 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         while p < xml.len() {
                             if let Some(rel) = xml[p..].find('<') {
                                 let lt = p + rel;
-                                if let Some(next) =
-                                    super::shared::skip_markup_ignored_or_pi(xml, lt)
+                                if let Some(next) = super::shared::skip_markup_ignored_or_pi(
+                                    xml, lt,
+                                )
+                                .or_else(|| skip_doctype_decl(xml, lt))
                                 {
                                     p = next;
                                     continue;

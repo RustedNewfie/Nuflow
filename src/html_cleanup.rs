@@ -790,32 +790,20 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
             continue;
         }
 
-        // <script> and <style> blocks verbatim (including raw JS/CSS containing `<`, `>`, etc.)
-        if starts_with_tag_ci(rest, "script") {
-            if let Some(tag_end) = find_tag_end(source, i + 7) {
-                flush_text(
-                    i,
-                    &mut text_start,
-                    !protected_stack.is_empty(),
-                    &mut result,
-                    &mut counts,
-                );
-                let open_tag = &source[i..=tag_end];
-                if open_tag.trim_end().ends_with("/>") {
-                    result.push_str(open_tag);
-                    i = tag_end + 1;
-                } else {
-                    let end = find_closing_tag_ci(rest, "script")
-                        .map(|rel| i + rel)
-                        .unwrap_or(len);
-                    result.push_str(&source[i..end]);
-                    i = end;
-                }
-                text_start = i;
-                continue;
-            }
+        // Raw-text elements verbatim (including literal `<`, `>`, and tag-like content)
+        let raw_text_tag = if starts_with_tag_ci(rest, "script") {
+            Some("script")
         } else if starts_with_tag_ci(rest, "style") {
-            if let Some(tag_end) = find_tag_end(source, i + 6) {
+            Some("style")
+        } else if starts_with_tag_ci(rest, "textarea") {
+            Some("textarea")
+        } else if starts_with_tag_ci(rest, "xmp") {
+            Some("xmp")
+        } else {
+            None
+        };
+        if let Some(raw_tag) = raw_text_tag {
+            if let Some(tag_end) = find_tag_end(source, i + 1 + raw_tag.len()) {
                 flush_text(
                     i,
                     &mut text_start,
@@ -828,7 +816,7 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                     result.push_str(open_tag);
                     i = tag_end + 1;
                 } else {
-                    let end = find_closing_tag_ci(rest, "style")
+                    let end = find_closing_tag_ci(rest, raw_tag)
                         .map(|rel| i + rel)
                         .unwrap_or(len);
                     result.push_str(&source[i..end]);
@@ -857,16 +845,12 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                     Some(b'p')
                 } else if starts_with_closing_tag_ci(tag, "code") {
                     Some(b'c')
-                } else if starts_with_closing_tag_ci(tag, "textarea") {
-                    Some(b't')
                 } else if starts_with_closing_tag_ci(tag, "kbd") {
                     Some(b'k')
                 } else if starts_with_closing_tag_ci(tag, "samp") {
                     Some(b's')
                 } else if starts_with_closing_tag_ci(tag, "var") {
                     Some(b'v')
-                } else if starts_with_closing_tag_ci(tag, "xmp") {
-                    Some(b'x')
                 } else {
                     None
                 };
@@ -881,16 +865,12 @@ pub fn transform_html(source: &str, settings: Settings) -> (String, BTreeMap<Str
                         protected_stack.push(b'p');
                     } else if starts_with_tag_ci(tag, "code") {
                         protected_stack.push(b'c');
-                    } else if starts_with_tag_ci(tag, "textarea") {
-                        protected_stack.push(b't');
                     } else if starts_with_tag_ci(tag, "kbd") {
                         protected_stack.push(b'k');
                     } else if starts_with_tag_ci(tag, "samp") {
                         protected_stack.push(b's');
                     } else if starts_with_tag_ci(tag, "var") {
                         protected_stack.push(b'v');
-                    } else if starts_with_tag_ci(tag, "xmp") {
-                        protected_stack.push(b'x');
                     }
                 }
                 if starts_with_tag_ci(tag, "section")

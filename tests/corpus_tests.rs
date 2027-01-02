@@ -257,5 +257,18 @@ fn test_corpus_remove_unused_css_sample() {
         });
         validate(&dst_book, OutputFormat::Png)
             .unwrap_or_else(|e| panic!("Validation failed on {:?}: {e:#}", dst_book));
+
+        let mut zip = zip::ZipArchive::new(fs::File::open(&dst_book).unwrap()).unwrap();
+        for idx in 0..zip.len() {
+            let mut entry = zip.by_index(idx).unwrap();
+            let name = entry.name().unwrap().to_string();
+            if name.to_ascii_lowercase().ends_with(".css") {
+                let mut css = String::new();
+                entry.read_to_string(&mut css).unwrap();
+                let opens = css.bytes().filter(|&b| b == b'{').count();
+                let closes = css.bytes().filter(|&b| b == b'}').count();
+                assert_eq!(opens, closes, "Unbalanced braces in {name} of {:?}", dst_book);
+            }
+        }
     }
 }

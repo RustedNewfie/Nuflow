@@ -502,7 +502,7 @@ pub fn encode_image(img: &DynamicImage, settings: Settings) -> Result<Vec<u8>> {
     };
     match settings.format {
         OutputFormat::Webp => {
-            if !settings.quality.is_finite() {
+            if !settings.lossless && !settings.quality.is_finite() {
                 return Err(NuflowError::new(
                     ErrorCode::InvalidSettings,
                     format!("Invalid WebP quality value: {}", settings.quality),

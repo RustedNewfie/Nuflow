@@ -214,6 +214,19 @@ fn preview_cache() -> &'static PreviewCache {
     CACHE.get_or_init(|| std::sync::Mutex::new(PreviewCacheState::new()))
 }
 
+const SMALL_BOOK_LIMIT_BYTES: u64 = 32 * 1024 * 1024;
+
+fn compute_book_threads(file_sizes: &[Option<u64>], available_parallelism: usize) -> usize {
+    let all_small = file_sizes
+        .iter()
+        .all(|size| size.is_some_and(|len| len <= SMALL_BOOK_LIMIT_BYTES));
+    if file_sizes.len() < 2 || !all_small {
+        1
+    } else {
+        available_parallelism.clamp(1, 4)
+    }
+}
+
 fn process_one(
     p: &Path,
     settings: Settings,
@@ -224,23 +237,29 @@ fn process_one(
     match mode {
         BatchMode::Preview => {
             cancel.check()?;
-            let meta = p.metadata().ok();
-            let key = (
-                p.to_path_buf(),
-                meta.as_ref().map(|m| m.len()).unwrap_or(0),
-                meta.and_then(|m| m.modified().ok()),
-                PreviewSettingsKey::from(settings),
-            );
-            if let Ok(cache) = preview_cache().lock() {
-                if let Some((new_bytes, stats)) = cache.entries.get(&key) {
-                    return Ok((p.to_path_buf(), *new_bytes, stats.clone()));
+            let cache_key = p.metadata().ok().and_then(|meta| {
+                let mtime = meta.modified().ok()?;
+                Some((
+                    p.to_path_buf(),
+                    meta.len(),
+                    Some(mtime),
+                    PreviewSettingsKey::from(settings),
+                ))
+            });
+            if let Some(ref key) = cache_key {
+                if let Ok(cache) = preview_cache().lock() {
+                    if let Some((new_bytes, stats)) = cache.entries.get(key) {
+                        return Ok((p.to_path_buf(), *new_bytes, stats.clone()));
+                    }
                 }
             }
             let tmp = tempfile::tempdir()?;
             let (out, stats) = pipeline::process_cancellable(p, settings, tmp.path(), cancel)?;
             let new_bytes = out.metadata().ok().map(|m| m.len());
-            if let Ok(mut cache) = preview_cache().lock() {
-                cache.insert(key, (new_bytes, stats.clone()));
+            if let Some(key) = cache_key {
+                if let Ok(mut cache) = preview_cache().lock() {
+                    cache.insert(key, (new_bytes, stats.clone()));
+                }
             }
             Ok((p.to_path_buf(), new_bytes, stats))
         }
@@ -319,56 +338,58 @@ pub(super) fn spawn_batch_worker_with_handle(
         let mut cancelled = false;
         let mut disconnected = false;
         let mut convert_dir_keys: Option<HashSet<String>> = match &mode {
-            BatchMode::Convert(dir) => match std::fs::read_dir(dir) {
-                Ok(entries) => Some(
-                    entries
-                        .flatten()
-                        .map(|e| crate::types::collision_key(&e.file_name().to_string_lossy()))
-                        .collect(),
-                ),
-                Err(err) => {
-                    if !notifier.send(
-                        &tx,
-                        WorkerEvent::Log(LogLine {
-                            kind: LogKind::Warning,
-                            text: format!(
-                                "⚠ {}",
-                                lang.msg_output_scan_failed(
-                                    &dir.display().to_string(),
-                                    &err.to_string(),
-                                )
-                            ),
-                            bold_range: None,
-                        }),
-                    ) {
-                        disconnected = true;
+            BatchMode::Convert(dir) => {
+                let scan = std::fs::read_dir(dir).and_then(|entries| {
+                    let mut keys = HashSet::new();
+                    for entry in entries {
+                        let e = entry?;
+                        keys.insert(crate::types::collision_key(
+                            &e.file_name().to_string_lossy(),
+                        ));
                     }
-                    None
+                    Ok(keys)
+                });
+                match scan {
+                    Ok(keys) => Some(keys),
+                    Err(err) => {
+                        if !notifier.send(
+                            &tx,
+                            WorkerEvent::Log(LogLine {
+                                kind: LogKind::Warning,
+                                text: format!(
+                                    "⚠ {}",
+                                    lang.msg_output_scan_failed(
+                                        &dir.display().to_string(),
+                                        &err.to_string(),
+                                    )
+                                ),
+                                bold_range: None,
+                            }),
+                        ) {
+                            disconnected = true;
+                        }
+                        None
+                    }
                 }
-            },
+            }
             BatchMode::Preview => None,
         };
 
         // NF2-05: bounded book-level parallelism for batches of small books
         // (image parallelism inside one book cannot help many-small-books).
-        // Large books stay sequential so per-book memory budgets are not
-        // multiplied. Logs/progress are emitted in queue order after each
+        // Large or un-stat-able books stay sequential so per-book memory budgets
+        // are not multiplied. Logs/progress are emitted in queue order after each
         // chunk, so output order stays deterministic; output-name keys are
         // reserved sequentially before a chunk runs, preserving collision
         // semantics.
-        let book_threads = {
-            let small = files
-                .iter()
-                .all(|p| p.metadata().map(|m| m.len()).unwrap_or(0) <= 32 * 1024 * 1024);
-            if files.len() < 2 || !small {
-                1
-            } else {
-                std::thread::available_parallelism()
-                    .map(|n| n.get())
-                    .unwrap_or(1)
-                    .clamp(1, 4)
-            }
-        };
+        let file_sizes: Vec<Option<u64>> = files
+            .iter()
+            .map(|p| p.metadata().ok().map(|m| m.len()))
+            .collect();
+        let available = std::thread::available_parallelism()
+            .map(|n| n.get())
+            .unwrap_or(1);
+        let book_threads = compute_book_threads(&file_sizes, available);
         enum Outcome {
             Ok(PathBuf, Option<u64>, Stats),
             Err(anyhow::Error),
@@ -496,7 +517,8 @@ pub(super) fn spawn_batch_worker_with_handle(
                     if let (BatchMode::Convert(dir), Some(keys), Some(key)) =
                         (&mode, convert_dir_keys.as_mut(), reserved_key.as_ref())
                     {
-                        if !dir.join(pipeline::output_filename(p, settings)).exists() {
+                        let target = dir.join(pipeline::output_filename(p, settings));
+                        if std::fs::symlink_metadata(&target).is_err() {
                             keys.remove(key);
                         }
                     }
@@ -655,5 +677,21 @@ mod tests {
         assert_eq!(PreviewSettingsKey::from(a), PreviewSettingsKey::from(b));
         a.remove_unused_css = true;
         assert_ne!(PreviewSettingsKey::from(a), PreviewSettingsKey::from(b));
+    }
+
+    #[test]
+    fn compute_book_threads_stays_sequential_for_unknown_or_large_sizes() {
+        assert_eq!(compute_book_threads(&[Some(1024)], 8), 1);
+        assert_eq!(compute_book_threads(&[Some(1024), Some(2048)], 8), 4);
+        assert_eq!(compute_book_threads(&[Some(1024), Some(2048)], 2), 2);
+        assert_eq!(compute_book_threads(&[Some(1024), None], 8), 1);
+        assert_eq!(
+            compute_book_threads(&[Some(1024), Some(32 * 1024 * 1024 + 1)], 8),
+            1
+        );
+        assert_eq!(
+            compute_book_threads(&[Some(32 * 1024 * 1024), Some(32 * 1024 * 1024)], 8),
+            4
+        );
     }
 }

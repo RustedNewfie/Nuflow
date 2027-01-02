@@ -10,12 +10,13 @@
 //! (same pipeline guarantees as the GUI).
 
 use crate::{
+    errors::{error_code, ErrorCode},
     pipeline,
-    types::{OutputFormat, Settings, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH},
+    types::{collision_key, CancelToken, OutputFormat, Settings, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH},
 };
-use std::path::PathBuf;
+use std::{collections::HashSet, path::PathBuf};
 
-pub const USAGE: &str = "Nuflow - EPUB Optimizer\n\nUSAGE:\n    nuflow-epub-optimizer optimize --output <dir> [OPTIONS] <book.epub>...\n    nuflow-epub-optimizer --help\n    nuflow-epub-optimizer --version\n\nOPTIONS:\n    --output <dir>       Output directory (required, must exist)\n    --format <fmt>       jpeg (default), webp or png\n    --quality <1-100>    Lossy quality (default 80)\n    --lossless           Lossless WebP/PNG encoding\n    --max-width <px>     Maximum image width (default 1200)\n    --max-height <px>    Maximum image height (default 1800)\n    --grayscale          Convert images to 4-level E-Ink grayscale\n    --duplicates         Remove duplicate images\n    --unused             Remove unreferenced images\n    --keep-fonts         Keep embedded font files\n    --drop-layout        Drop fixed/flex/grid layout CSS\n    --remove-unused-css  Remove unused CSS rules & stylesheets\n    --repair             Repair broken HTML entities\n    --clean              Clean invisible characters, soft hyphens, ligatures & spaces\n    --strip-alt          Strip all image alt attributes\n    --no-suffix          Do not append _jpeg/_webp/_png to output names\n\nWith no arguments the GUI starts (gui feature). EPUB paths as plain\narguments also start the GUI with those books queued (Open With).";
+pub const USAGE: &str = "Nuflow - EPUB Optimizer\n\nUSAGE:\n    nuflow-epub-optimizer optimize --output <dir> [OPTIONS] <book.epub>...\n    nuflow-epub-optimizer --help\n    nuflow-epub-optimizer --version\n\nOPTIONS:\n    --output <dir>       Output directory (required, must exist)\n    --format <fmt>       jpeg (default), webp or png\n    --quality <1-100>    Lossy quality (default 80)\n    --lossless           Lossless WebP/PNG encoding\n    --max-width <px>     Maximum image width (default 800)\n    --max-height <px>    Maximum image height (default 1280)\n    --grayscale          Convert images to 4-level E-Ink grayscale\n    --duplicates         Remove duplicate images\n    --unused             Remove unreferenced images\n    --keep-fonts         Keep embedded font files\n    --drop-layout        Drop fixed/flex/grid layout CSS\n    --remove-unused-css  Remove unused CSS rules & stylesheets\n    --repair             Repair broken HTML entities\n    --clean              Clean invisible characters, soft hyphens, ligatures & spaces\n    --strip-alt          Strip all image alt attributes\n    --no-suffix          Do not append _jpeg/_webp/_png to output names\n\nWith no arguments the GUI starts (gui feature). EPUB paths as plain\narguments also start the GUI with those books queued (Open With).";
 
 /// True when argv asks for the CLI instead of the GUI.
 pub fn wants_cli(args: &[String]) -> bool {
@@ -60,7 +61,16 @@ pub fn parse_optimize(args: &[String]) -> Result<CliOptions, String> {
             }
         };
         match opt_name {
-            "--output" | "-o" => output_dir = Some(PathBuf::from(value("--output")?)),
+            "--output" | "-o" => {
+                let raw = value("--output")?;
+                if raw.is_empty() {
+                    return Err("--output requires a non-empty directory path".into());
+                }
+                if inline_val.is_none() && raw.starts_with("--") {
+                    return Err(format!("--output requires a directory path, got flag '{raw}'"));
+                }
+                output_dir = Some(PathBuf::from(raw));
+            }
             "--format" => {
                 settings.format = match value("--format")?.to_ascii_lowercase().as_str() {
                     "jpeg" | "jpg" => OutputFormat::Jpeg,
@@ -179,9 +189,46 @@ pub fn run(args: &[String]) -> i32 {
                     );
                     return 1;
                 }
+                let mut dir_keys: Option<HashSet<String>> = match std::fs::read_dir(&opts.output_dir) {
+                    Ok(entries) => {
+                        let mut keys = HashSet::new();
+                        let mut ok = true;
+                        for entry in entries {
+                            match entry {
+                                Ok(e) => {
+                                    keys.insert(collision_key(&e.file_name().to_string_lossy()));
+                                }
+                                Err(err) => {
+                                    eprintln!(
+                                        "WARNING: could not scan output directory {}: {err}",
+                                        opts.output_dir.display()
+                                    );
+                                    ok = false;
+                                    break;
+                                }
+                            }
+                        }
+                        ok.then_some(keys)
+                    }
+                    Err(err) => {
+                        eprintln!(
+                            "WARNING: could not scan output directory {}: {err}",
+                            opts.output_dir.display()
+                        );
+                        None
+                    }
+                };
+                let cancel = CancelToken::new();
                 let mut failed = 0usize;
                 for file in &opts.files {
-                    match pipeline::process(file, opts.settings, &opts.output_dir) {
+                    let out_key = collision_key(&pipeline::output_filename(file, opts.settings));
+                    match pipeline::process_cancellable_with_dir_keys(
+                        file,
+                        opts.settings,
+                        &opts.output_dir,
+                        &cancel,
+                        dir_keys.as_mut(),
+                    ) {
                         Ok((out, stats)) => {
                             println!(
                                 "OK {} -> {} ({} images)",
@@ -189,8 +236,16 @@ pub fn run(args: &[String]) -> i32 {
                                 out.display(),
                                 stats.images
                             );
+                            for warning in &stats.warnings {
+                                eprintln!("WARNING {}: {warning}", file.display());
+                            }
                         }
                         Err(e) => {
+                            if error_code(&e) == Some(ErrorCode::OutputExists) {
+                                if let Some(keys) = dir_keys.as_mut() {
+                                    keys.insert(out_key);
+                                }
+                            }
                             failed += 1;
                             eprintln!("FAILED {}: {e:#}", file.display());
                         }

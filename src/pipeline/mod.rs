@@ -414,7 +414,7 @@ fn write_output_epub(
         .prefix(".nuflow-epub-optimizer-")
         .tempfile_in(output_dir)?;
     {
-        let mut writer = ZipWriter::new(tmp.reopen()?);
+        let mut writer = ZipWriter::new(tmp.as_file_mut());
         // Normalized entry timestamps (ZIP epoch) make outputs reproducible:
         // identical input and settings produce byte-identical EPUBs.
         writer.start_file(
@@ -517,14 +517,32 @@ pub(crate) fn process_cancellable_with_dir_keys(
     let case_variant_exists = match dir_keys.as_deref() {
         Some(keys) => keys.contains(&output_key),
         None => match std::fs::read_dir(output_dir) {
-            Ok(entries) => entries
-                .flatten()
-                .any(|entry| collision_key(&entry.file_name().to_string_lossy()) == output_key),
+            Ok(entries) => {
+                let mut found = false;
+                for entry in entries {
+                    let entry = entry.map_err(|err| {
+                        NuflowError::with_source(
+                            ErrorCode::Io,
+                            format!(
+                                "Reading output directory entry in {}: {err}",
+                                output_dir.display()
+                            ),
+                            err,
+                        )
+                    })?;
+                    if collision_key(&entry.file_name().to_string_lossy()) == output_key {
+                        found = true;
+                        break;
+                    }
+                }
+                found
+            }
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => false,
             Err(err) => {
-                return Err(NuflowError::new(
+                return Err(NuflowError::with_source(
                     ErrorCode::Io,
                     format!("Reading output directory {}: {err}", output_dir.display()),
+                    err,
                 )
                 .into());
             }

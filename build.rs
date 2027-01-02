@@ -7,6 +7,11 @@ use std::{
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=assets/icon.ico");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION_MAJOR");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION_MINOR");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION_PATCH");
+    println!("cargo:rerun-if-env-changed=CARGO_PKG_VERSION_PRE");
 
     if env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

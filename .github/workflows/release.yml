@@ -101,6 +101,7 @@ jobs:
           cargo check --locked --all-targets
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+          cargo check --locked --no-default-features --lib --bins
 
       - name: Build ad-hoc signed macOS DMGs (universal, apple-silicon, intel)
         env:
@@ -149,6 +150,7 @@ jobs:
           cargo check --locked --all-targets
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+          cargo check --locked --no-default-features --lib --bins
 
       - name: Ensure Inno Setup 6 is installed
         shell: pwsh
@@ -213,6 +215,7 @@ jobs:
           cargo check --locked --all-targets
           cargo test --locked
           cargo clippy --locked --all-targets -- -D warnings
+          cargo check --locked --no-default-features --lib --bins
 
       - name: Build Linux AppImage (${{ matrix.arch }})
         env:

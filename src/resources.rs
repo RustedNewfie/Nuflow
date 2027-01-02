@@ -934,20 +934,21 @@ struct ManifestEntry {
     properties: String,
 }
 
-fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
+fn manifest_items(opf: &str, text: &str) -> (Vec<ManifestEntry>, bool) {
     let mut reader = Reader::from_str(text);
     reader.config_mut().check_end_names = false;
     let mut out = Vec::new();
     let mut manifest_depth = 0usize;
-    while let Ok(ev) = reader.read_event() {
-        match ev {
-            Event::Start(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
+    let mut parse_err = false;
+    loop {
+        match reader.read_event() {
+            Ok(Event::Start(e)) if e.local_name().as_ref().as_bytes() == b"manifest" => {
                 manifest_depth += 1;
             }
-            Event::End(e) if e.local_name().as_ref().as_bytes() == b"manifest" => {
+            Ok(Event::End(e)) if e.local_name().as_ref().as_bytes() == b"manifest" => {
                 manifest_depth = manifest_depth.saturating_sub(1);
             }
-            Event::Start(e) | Event::Empty(e)
+            Ok(Event::Start(e) | Event::Empty(e))
                 if manifest_depth > 0 && e.local_name().as_ref().as_bytes() == b"item" =>
             {
                 let mut href = None;
@@ -973,11 +974,15 @@ fn manifest_items(opf: &str, text: &str) -> Vec<ManifestEntry> {
                     }
                 }
             }
-            Event::Eof => break,
-            _ => {}
+            Ok(Event::Eof) => break,
+            Ok(_) => {}
+            Err(_) => {
+                parse_err = true;
+                break;
+            }
         }
     }
-    out
+    (out, parse_err)
 }
 
 fn collect_guide_covers(opf: &str, text: &str) -> HashSet<String> {
@@ -1200,7 +1205,10 @@ pub(crate) fn optimize_spooled(
     let mut protected = HashSet::new();
 
     for (name, xml) in &opfs {
-        let items = manifest_items(name, xml);
+        let (items, manifest_err) = manifest_items(name, xml);
+        if manifest_err {
+            uncertain = true;
+        }
         let mut id_to_path = HashMap::new();
         for item in &items {
             if let Some(ref item_id) = item.id {

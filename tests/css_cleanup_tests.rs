@@ -1469,3 +1469,54 @@ fn aud02_aud20_deep_css_nesting_and_xml_stylesheet_preservation() {
     assert!(xml_entries.iter().any(|e| e.0 == "OEBPS/styles/book.css"));
     assert!(!xml_entries.iter().any(|e| e.0 == "OEBPS/styles/orphan.css"));
 }
+
+#[test]
+fn rev05_unbalanced_brace_fails_closed_and_comment_only_media_dropped() {
+    let unbalanced = ".ok { display: flex; } @media screen { .broken { display: flex; color: red;";
+    let (out, removed) = strip_unsupported_layout_css(unbalanced, false);
+    assert_eq!(removed, 1);
+    assert!(out.contains(".broken { display: flex; color: red;"), "{out}");
+
+    let comment_only_media = "@media screen { /* keep-comment */ .flex { display: flex; } }";
+    let (media_out, media_removed) = strip_unsupported_layout_css(comment_only_media, false);
+    assert_eq!(media_removed, 1);
+    assert!(!media_out.contains("@media"), "{media_out}");
+}
+
+#[test]
+fn rev06_encryption_xml_preserves_doctype_before_encrypted_data() {
+    let enc_xml = concat!(
+        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
+        r#"<!DOCTYPE encryption [<!ELEMENT encryption ANY>]>"#,
+        r#"<encryption xmlns="urn:oasis:names:tc:opendocument:xmlns:container">"#,
+        r#"<EncryptedData><CipherData><CipherReference URI="OEBPS/fonts/a.woff2"/></CipherData></EncryptedData>"#,
+        r#"<EncryptedData><CipherData><CipherReference URI="OEBPS/secret.bin"/></CipherData></EncryptedData>"#,
+        r#"</encryption>"#,
+    );
+    let mut entries = vec![
+        (
+            "META-INF/encryption.xml".to_string(),
+            enc_xml.as_bytes().to_vec(),
+            false,
+        ),
+        ("OEBPS/fonts/a.woff2".to_string(), b"wOF2".to_vec(), false),
+        ("OEBPS/secret.bin".to_string(), b"sec".to_vec(), false),
+    ];
+    let removed = remove_embedded_fonts(&mut entries).unwrap();
+    assert_eq!(removed, 1);
+    let cleaned = std::str::from_utf8(
+        &entries
+            .iter()
+            .find(|(n, _, _)| n == "META-INF/encryption.xml")
+            .unwrap()
+            .1,
+    )
+    .unwrap();
+    assert!(
+        cleaned.contains("<!DOCTYPE encryption [<!ELEMENT encryption ANY>]>"),
+        "{cleaned}"
+    );
+    assert!(!cleaned.contains("OEBPS/fonts/a.woff2"), "{cleaned}");
+    assert!(cleaned.contains("OEBPS/secret.bin"), "{cleaned}");
+}
+

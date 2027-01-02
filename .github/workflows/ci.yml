@@ -214,7 +214,7 @@ jobs:
           toolchain: "1.96"
 
       - name: Install cargo-deny
-        run: command -v cargo-deny >/dev/null 2>&1 || cargo install --locked cargo-deny
+        run: command -v cargo-deny >/dev/null 2>&1 || cargo install --locked --version 0.22.3 cargo-deny
 
       - name: Check licenses, sources and advisories (deny.toml)
         run: cargo deny check

@@ -541,3 +541,28 @@ fn aud19_empty_unquoted_alt_and_entity_identifier_boundaries() {
     assert_eq!(repaired, "<p>A &amp; B &amp_foo C</p>");
     assert_eq!(counts.get("HTML: missing entity semicolon"), Some(&1));
 }
+
+#[test]
+fn rev04_textarea_and_xmp_skip_raw_text_with_tags_and_bare_lt() {
+    let settings = Settings {
+        clean: true,
+        categories: nuflow_epub_optimizer::types::CleanCategories::ALL,
+        ..Default::default()
+    };
+    let html = concat!(
+        "<pre><textarea><section>a  \u{00AD}b</section></textarea>still  \u{200B}protected</pre>",
+        "<xmp><section>c  d</section> 1 < 2</xmp>",
+        "<p>after\u{200B}  text</p>",
+    );
+    let (out, _) = transform_html(html, settings);
+    assert!(
+        out.contains("<textarea><section>a  \u{00AD}b</section></textarea>still  \u{200B}protected"),
+        "{out}"
+    );
+    assert!(
+        out.contains("<xmp><section>c  d</section> 1 < 2</xmp>"),
+        "{out}"
+    );
+    assert!(out.contains("<p>after text</p>"), "{out}");
+}
+

@@ -1130,3 +1130,30 @@ fn convert_entries_cancellable_and_target_exists_error_code() {
     .unwrap_err();
     assert_eq!(error_code(&col_err), Some(ErrorCode::TargetExists));
 }
+
+#[test]
+fn rev18_lossless_webp_ignores_non_finite_quality() {
+    let rgba = sample_rgba(12, 34, 56, 255);
+    let encoded = encode_image(
+        &rgba,
+        Settings {
+            format: OutputFormat::Webp,
+            lossless: true,
+            quality: f32::NAN,
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert!(encoded.starts_with(b"RIFF"));
+    assert!(encode_image(
+        &rgba,
+        Settings {
+            format: OutputFormat::Webp,
+            lossless: false,
+            quality: f32::NAN,
+            ..Default::default()
+        },
+    )
+    .is_err());
+}
+

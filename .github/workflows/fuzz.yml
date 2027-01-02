@@ -45,7 +45,7 @@ jobs:
           workspaces: fuzz
 
       - name: Install cargo-fuzz
-        run: command -v cargo-fuzz >/dev/null 2>&1 || cargo install --locked cargo-fuzz
+        run: command -v cargo-fuzz >/dev/null 2>&1 || cargo install --locked --version 0.13.2 cargo-fuzz
 
       - name: Run ${{ matrix.target }} (time-boxed, seeded)
         env:

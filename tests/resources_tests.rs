@@ -1349,3 +1349,35 @@ fn aud12_aud15_aud16_scoped_opf_sections_self_closing_manifest_and_utf8_error() 
     let err = reconcile_manifest(&mut bad_utf8_opf, OutputFormat::Png).unwrap_err();
     assert_eq!(error_code(&err), Some(ErrorCode::UnsupportedEncoding));
 }
+
+#[test]
+fn rev03_malformed_opf_manifest_fails_closed_retaining_unused_assets() {
+    let malformed_opf = concat!(
+        r#"<package xmlns="http://www.idpf.org/2007/opf" version="3.0">"#,
+        r#"<metadata><dc:title>T</dc:title><dc:identifier>id</dc:identifier><dc:language>en</dc:language></metadata>"#,
+        r#"<manifest>"#,
+        r#"<item id="ch" href="ch.xhtml" media-type="application/xhtml+xml"/>"#,
+        r#"<![INVALID[bad]]>"#,
+        r#"<item id="late" href="img/late.png" media-type="image/png"/>"#,
+        r#"</manifest><spine><itemref idref="ch"/></spine></package>"#,
+    );
+    let mut entries = vec![
+        (
+            "OEBPS/package.opf".to_string(),
+            malformed_opf.as_bytes().to_vec(),
+            false,
+        ),
+        (
+            "OEBPS/ch.xhtml".to_string(),
+            br#"<html><body><p>no img tag</p></body></html>"#.to_vec(),
+            false,
+        ),
+        ("OEBPS/img/keep.png".to_string(), tiny_png(1, 2, 3, 255), false),
+        ("OEBPS/img/late.png".to_string(), tiny_png(4, 5, 6, 255), false),
+    ];
+    let (dups, unused) = optimize(&mut entries, OutputFormat::Png, true, true).unwrap();
+    assert_eq!((dups, unused), (0, 0));
+    assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/keep.png"));
+    assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/late.png"));
+}
+

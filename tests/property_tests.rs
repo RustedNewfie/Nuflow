@@ -1,7 +1,9 @@
 //! Property-based tests (`proptest!`) for href resolution, Unicode collision
 //! keys, and idempotent image alt cleanup (NF-12, R2-20).
 use nuflow_epub_optimizer::{
-    clean_img_alt, relative, resolve, strip_css_comments, types::collision_key,
+    clean_img_alt, relative, resolve, strip_css_comments, strip_unsupported_layout_css,
+    transform_html,
+    types::{collision_key, CleanCategories, Settings},
 };
 use proptest::prelude::*;
 
@@ -88,6 +90,33 @@ proptest! {
     ) {
         let once = strip_css_comments(&css);
         let twice = strip_css_comments(&once);
+        prop_assert_eq!(once, twice);
+    }
+
+    /// strip_unsupported_layout_css never panics and is idempotent across arbitrary CSS input.
+    #[test]
+    fn strip_unsupported_layout_css_idempotent(
+        css in r#"[a-zA-Z0-9.:;{}/*"' \n-]{0,80}"#,
+    ) {
+        let (once, _) = strip_unsupported_layout_css(&css, false);
+        let (twice, removed_again) = strip_unsupported_layout_css(&once, false);
+        prop_assert_eq!(once, twice);
+        prop_assert_eq!(removed_again, 0);
+    }
+
+    /// transform_html with text cleanup enabled is idempotent on simple XHTML/raw-text fragments.
+    #[test]
+    fn transform_html_clean_idempotent(
+        body in r#"[a-zA-Z0-9 <>/="':;.-]{0,60}"#,
+    ) {
+        let settings = Settings {
+            clean: true,
+            categories: CleanCategories::ALL,
+            ..Default::default()
+        };
+        let html = format!("<p>{body}</p><textarea>{body}</textarea><xmp>{body}</xmp>");
+        let (once, _) = transform_html(&html, settings);
+        let (twice, _) = transform_html(&once, settings);
         prop_assert_eq!(once, twice);
     }
 }

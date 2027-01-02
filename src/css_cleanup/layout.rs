@@ -400,7 +400,7 @@ fn strip_unsupported_layout_css_depth(css: &str, is_inline: bool, depth: usize) 
                             let (inner_cleaned, inner_removed) =
                                 strip_unsupported_layout_css_depth(body, false, depth + 1);
                             total_removed += inner_removed;
-                            if !inner_cleaned.trim().is_empty() {
+                            if !strip_css_comments(&inner_cleaned).trim().is_empty() {
                                 out.push_str(selector);
                                 out.push('{');
                                 out.push_str(&inner_cleaned);
@@ -427,6 +427,10 @@ fn strip_unsupported_layout_css_depth(css: &str, is_inline: bool, depth: usize) 
                     seg_start = i;
                     continue;
                 }
+                // Unbalanced brace: fail closed and preserve the remainder verbatim.
+                out.push_str(&css[seg_start..]);
+                seg_start = len;
+                break;
             }
             _ => {}
         }

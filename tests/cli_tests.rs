@@ -273,3 +273,32 @@ fn aud25_cli_flags_inline_values_and_missing_output_dir() {
         1
     );
 }
+
+#[test]
+fn rev07_rev12_usage_defaults_empty_and_flag_output_rejected() {
+    use nuflow_epub_optimizer::types::{DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH};
+
+    assert!(
+        cli::USAGE.contains(&format!("default {DEFAULT_MAX_WIDTH}")),
+        "{}",
+        cli::USAGE
+    );
+    assert!(
+        cli::USAGE.contains(&format!("default {DEFAULT_MAX_HEIGHT}")),
+        "{}",
+        cli::USAGE
+    );
+
+    assert_eq!(
+        cli::run(&["optimize".into(), "--output=".into(), "book.epub".into()]),
+        2
+    );
+    assert!(cli::parse_optimize(&[
+        "--output".into(),
+        "--lossless".into(),
+        "book.epub".into()
+    ])
+    .is_err());
+    assert!(cli::parse_optimize(&["-o".into(), "".into(), "book.epub".into()]).is_err());
+}
+
