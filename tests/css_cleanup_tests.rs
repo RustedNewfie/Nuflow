@@ -1475,7 +1475,10 @@ fn rev05_unbalanced_brace_fails_closed_and_comment_only_media_dropped() {
     let unbalanced = ".ok { display: flex; } @media screen { .broken { display: flex; color: red;";
     let (out, removed) = strip_unsupported_layout_css(unbalanced, false);
     assert_eq!(removed, 1);
-    assert!(out.contains(".broken { display: flex; color: red;"), "{out}");
+    assert!(
+        out.contains(".broken { display: flex; color: red;"),
+        "{out}"
+    );
 
     let comment_only_media = "@media screen { /* keep-comment */ .flex { display: flex; } }";
     let (media_out, media_removed) = strip_unsupported_layout_css(comment_only_media, false);
@@ -1519,4 +1522,3 @@ fn rev06_encryption_xml_preserves_doctype_before_encrypted_data() {
     assert!(!cleaned.contains("OEBPS/fonts/a.woff2"), "{cleaned}");
     assert!(cleaned.contains("OEBPS/secret.bin"), "{cleaned}");
 }
-

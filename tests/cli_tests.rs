@@ -293,12 +293,8 @@ fn rev07_rev12_usage_defaults_empty_and_flag_output_rejected() {
         cli::run(&["optimize".into(), "--output=".into(), "book.epub".into()]),
         2
     );
-    assert!(cli::parse_optimize(&[
-        "--output".into(),
-        "--lossless".into(),
-        "book.epub".into()
-    ])
-    .is_err());
+    assert!(
+        cli::parse_optimize(&["--output".into(), "--lossless".into(), "book.epub".into()]).is_err()
+    );
     assert!(cli::parse_optimize(&["-o".into(), "".into(), "book.epub".into()]).is_err());
 }
-
