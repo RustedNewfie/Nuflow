@@ -1,6 +1,6 @@
 # Nuflow - EPUB Optimizer — User Guide
 
-Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11/10 & Linux** desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
+Welcome to **Nuflow - EPUB Optimizer** (`v0.14.0` in development; latest published download is `v0.13.0`), a native **macOS, Windows 11/10 & Linux** desktop application featuring high-contrast E-Ink slab-serif typography (`Bitter Pro` bold headings and regular body text) and crisp monochrome **Lucide** E-Ink icons for shrinking, cleaning, and preparing EPUB e-books for modern and classic e-readers without ever altering your original files. Every control, option, button, and setting in the interface also includes a localized hover tooltip explaining its exact behavior in all 44 languages.
 
 ---
 
@@ -32,7 +32,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
 
 ## 2. Installation & Launching (macOS, Windows & Linux)
 
-> **Note:** v0.13.0 is not released yet — the latest published release is **v0.12.0**, so downloaded asset filenames currently carry `0.12.0` instead of the `0.13.0` names shown below.
+> **Note:** v0.14.0 is not released yet — the latest published release is **v0.13.0** (2027-01-02), so downloaded asset filenames carry `0.13.0` as shown in the pre-built download options below; building from source produces `0.14.0` artifact names.
 
 ### macOS — Option A: Homebrew (Recommended)
 1. Install the latest published release from the author's Homebrew tap:
@@ -53,7 +53,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
 
 ### macOS — Option C: Building from Source
 1. Install **Xcode Command Line Tools** (`xcode-select --install`) and **Rust 1.96+** ([https://rustup.rs](https://rustup.rs); `rust-version` in `Cargo.toml`). Dependencies are pinned in the committed `Cargo.lock`, so builds are reproducible.
-2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.13.0-universal.dmg`, `Nuflow-0.13.0-apple-silicon.dmg`, `Nuflow-0.13.0-intel.dmg`):
+2. Clone the repository and run directly or build all three `.dmg` installers in `dist/` (`Nuflow-0.14.0-universal.dmg`, `Nuflow-0.14.0-apple-silicon.dmg`, `Nuflow-0.14.0-intel.dmg`):
    ```sh
    git clone https://github.com/RustedNewfie/Nuflow.git
    cd Nuflow
@@ -85,7 +85,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
    ```powershell
    pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
    ```
-   This outputs `dist\Nuflow-0.13.0-windows-x64-setup.exe`, `dist\Nuflow-0.13.0-windows-x64-portable.zip`, `.sha256` files, and `SHA256SUMS-windows.txt`.
+   This outputs `dist\Nuflow-0.14.0-windows-x64-setup.exe`, `dist\Nuflow-0.14.0-windows-x64-portable.zip`, `.sha256` files, and `SHA256SUMS-windows.txt`.
 
 ### Linux (`x86_64` & `aarch64`) — Option A: Pre-Built `.AppImage`
 1. Download `Nuflow-0.13.0-linux-x86_64.AppImage` (Intel/AMD) or `Nuflow-0.13.0-linux-aarch64.AppImage` (ARM64) from GitHub Releases (along with its matching `.sha256` file or `SHA256SUMS.txt`).
@@ -109,7 +109,7 @@ Welcome to **Nuflow - EPUB Optimizer** (`v0.13.0`), a native **macOS, Windows 11
    ```sh
    bash scripts/build-linux.sh
    ```
-   This outputs `dist/Nuflow-0.13.0-linux-<arch>.AppImage` and `dist/Nuflow-0.13.0-linux-<arch>.AppImage.sha256`.
+   This outputs `dist/Nuflow-0.14.0-linux-<arch>.AppImage` and `dist/Nuflow-0.14.0-linux-<arch>.AppImage.sha256`.
 
 ---
 

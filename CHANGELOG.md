@@ -3,7 +3,12 @@
 All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 
 
-## [0.13.0] - Unreleased
+## [0.14.0] - Unreleased
+
+### Changed
+- Bumped development version from `0.13.0` to `0.14.0` (`CFBundleVersion` `40`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview after the v0.13.0 release. Latest published release is v0.13.0 (2027-01-02); download artifact names in `USER_GUIDE.md` still carry `0.13.0`. `assets/dmg_background.png` still carries the v0.13.0 banner pending regeneration for v0.14.0.
+
+## [0.13.0] - 2027-01-02
 
 ### Added
 - **Headless CLI + `gui` feature (NF2-01, 2026-12-31 audit):** `nuflow-epub-optimizer optimize --output <dir> [--format jpeg|webp|png] [--quality N] [--lossless] [--no-suffix] <book.epub>...` plus `--help`/`--version` (exit 0/1/2) in every build; the egui GUI (`app`/`menu`/`macos_open`, eframe/rfd/muda/objc2) is behind the default `gui` Cargo feature, so `cargo build --no-default-features` builds the core + CLI with no GUI stack. Fuzz crate also builds headless. Full crate split (`nuflow-core`) intentionally not done — the feature gate gives the compile/audit benefit without API churn.

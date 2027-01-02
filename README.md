@@ -14,7 +14,7 @@
 
 A native **macOS, Windows 11/10 & Linux** desktop GUI written in Rust (`eframe`/`egui`). Batch-convert EPUB images to **WebP**, **JPEG**, or **PNG**, resize oversized illustrations, preserve meaningful `alt` text (removing only empty/filename-like alt, with an opt-in strip-all setting), remove bloated embedded fonts, clean reflow-breaking CSS layouts, reconcile OPF manifests, preview resulting sizes, and save optimized copies without modifying originals. Nuflow has a companion app, [Nufolio](https://github.com/RustedNewfie/Nufolio), a Sigil-compatible EPUB metadata & cover editor sharing the same E-Ink design system, and [Nuframe](https://github.com/RustedNewfie/Nuframe), a comic optimizer (CBZ/CBR/CB7/CBT) in the same family.
 
-> **v0.13.0 in development (latest published release: v0.12.0, 2026-12-30):** Native **macOS**, **Windows 11/10 x64**, and **Linux `x86_64` & `aarch64` `.AppImage`**, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI with `cargo-audit`, EPUBCheck 5.4.0 output checks via `examples/epubcheck_export.rs` incl. `full_opts`, 5 `cargo-fuzz` targets, timeout-bounded release/nightly workflows, pinned `appimagetool` `1.9.1` SHA-256 and SHA-pinned Actions, Round 2 (`R2-01`–`R2-22`), Round 3 (`R3-01`–`R3-25`), Round 5 (`R5-01`–`R5-22`), Round 6 (`R6-01`–`R6-20`), and v0.13.0 (`REV-01`–`REV-24`, `AUD-01`–`AUD-25`) audit hardening, **282 standalone integration tests + 9 cross-platform / 10 Linux / 13 macOS inline unit tests (292 total on Linux, 291 on Windows, 295 on macOS)**. Synchronizes version `0.13.0` (`CFBundleVersion` `39`) across manifests, lockfiles, `installer/windows/nuflow.iss`, `assets/dmg_background.png`, docs, and `.preview/`. See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
+> **v0.14.0 in development (latest published release: v0.13.0, 2027-01-02):** Native **macOS**, **Windows 11/10 x64**, and **Linux `x86_64` & `aarch64` `.AppImage`**, **Inno Setup 6 `.exe` installer** + portable `.zip`, multi-platform CI with `cargo-audit`, EPUBCheck 5.4.0 output checks via `examples/epubcheck_export.rs` incl. `full_opts`, 5 `cargo-fuzz` targets, timeout-bounded release/nightly workflows, pinned `appimagetool` `1.9.1` SHA-256 and SHA-pinned Actions, Round 2 (`R2-01`–`R2-22`), Round 3 (`R3-01`–`R3-25`), Round 5 (`R5-01`–`R5-22`), Round 6 (`R6-01`–`R6-20`), and v0.13.0 (`REV-01`–`REV-24`, `AUD-01`–`AUD-25`) audit hardening, **282 standalone integration tests + 9 cross-platform / 10 Linux / 13 macOS inline unit tests (292 total on Linux, 291 on Windows, 295 on macOS)**. Synchronizes version `0.14.0` (`CFBundleVersion` `40`) across manifests, lockfiles, `installer/windows/nuflow.iss`, docs, and `.preview/` (`assets/dmg_background.png` still carries the v0.13.0 banner pending regeneration). See [USER_GUIDE.md](USER_GUIDE.md) for usage instructions and [CHANGELOG.md](CHANGELOG.md) for release notes.
 
 ## Features
 
@@ -88,16 +88,16 @@ cargo run --release
 ```
 
 To build three compressed E-Ink-themed macOS `.dmg` disk images (styled with `assets/dmg_background.png`, native `.icns` app/volume icons, and framed `Nuflow.app` → `Applications` drag-and-drop placement) in `dist/`:
-- `dist/Nuflow-0.13.0-universal.dmg` (`arm64` + `x86_64`)
-- `dist/Nuflow-0.13.0-apple-silicon.dmg` (`arm64`)
-- `dist/Nuflow-0.13.0-intel.dmg` (`x86_64`)
+- `dist/Nuflow-0.14.0-universal.dmg` (`arm64` + `x86_64`)
+- `dist/Nuflow-0.14.0-apple-silicon.dmg` (`arm64`)
+- `dist/Nuflow-0.14.0-intel.dmg` (`x86_64`)
 
 ```sh
 chmod +x scripts/build-universal.sh
 ./scripts/build-universal.sh
 ```
 
-The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.13.0`). Build logging is concise by default (architectures, signing, output paths, sizes and SHA-256 per DMG, plus cargo's per-crate `Compiling` lines for each architecture; hdiutil deprecation warnings and other tool chatter suppressed) — run `VERBOSE=1 ./scripts/build-universal.sh` for the full output of every tool exactly as emitted.
+The script reads the version dynamically from `Cargo.toml` and packages native Universal, Apple Silicon, and Intel `.dmg` installers using clean HFS+ staging with warning-free execution and modern `diskutil eject` volume unmounting, matching `Cargo.toml` (`[[bin]] name = "nuflow-epub-optimizer"`, `[package.metadata.bundle] name = "Nuflow"`, identifier `io.github.rustednewfie.nuflow-epub-optimizer`, version `0.14.0`). Build logging is concise by default (architectures, signing, output paths, sizes and SHA-256 per DMG, plus cargo's per-crate `Compiling` lines for each architecture; hdiutil deprecation warnings and other tool chatter suppressed) — run `VERBOSE=1 ./scripts/build-universal.sh` for the full output of every tool exactly as emitted.
 
 ### Windows 11 / 10 (x64)
 - **Windows 11 or 10 (x64)** with **Visual Studio Build Tools** ("Desktop development with C++", provides `rc.exe` for `build.rs`)
@@ -108,7 +108,7 @@ The script reads the version dynamically from `Cargo.toml` and packages native U
 pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/build-windows.ps1
 ```
 
-This builds `nuflow-epub-optimizer.exe` (`--release --locked`, GUI subsystem, embedded `assets/icon.ico` + `VERSIONINFO`), creates `dist\Nuflow-0.13.0-windows-x64-portable.zip`, runs `ISCC.exe` against `installer/windows/nuflow.iss` to produce `dist\Nuflow-0.13.0-windows-x64-setup.exe`, and writes lowercase `.sha256` files plus `SHA256SUMS-windows.txt`.
+This builds `nuflow-epub-optimizer.exe` (`--release --locked`, GUI subsystem, embedded `assets/icon.ico` + `VERSIONINFO`), creates `dist\Nuflow-0.14.0-windows-x64-portable.zip`, runs `ISCC.exe` against `installer/windows/nuflow.iss` to produce `dist\Nuflow-0.14.0-windows-x64-setup.exe`, and writes lowercase `.sha256` files plus `SHA256SUMS-windows.txt`.
 
 ### Linux (`x86_64` & `aarch64` AppImage)
 - **Ubuntu 22.04+ / Debian 12+ / Fedora / Arch / Raspberry Pi OS (64-bit)** with X11 or Wayland + OpenGL/EGL
@@ -120,7 +120,7 @@ sudo apt-get update && sudo apt-get install -y libgtk-3-dev libxkbcommon-dev pkg
 bash scripts/build-linux.sh
 ```
 
-This builds `target/release/nuflow-epub-optimizer` (`--release --locked`), stages `AppRun`, `installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop`, and `assets/icon.png` into an `AppDir`, packages `dist/Nuflow-0.13.0-linux-x86_64.AppImage` or `dist/Nuflow-0.13.0-linux-aarch64.AppImage` using pinned `AppImage/appimagetool` (`APPIMAGETOOL_VERSION=1.9.1`, with `APPIMAGE_EXTRACT_AND_RUN=1 --no-appstream` and default-pinned `1.9.1` SHA-256 verification for `x86_64` and `aarch64`, overridable via `APPIMAGETOOL_SHA256` / enforced with `APPIMAGETOOL_REQUIRE_SHA256=1` in release CI), and writes a matching `.sha256` checksum. At runtime the AppImage uses the host system's GTK3 (`libgtk-3-0`) and OpenGL/EGL; on Ubuntu 22.04+/24.04 without FUSE2 (`libfuse2`/`libfuse2t64`), run with `--appimage-extract-and-run`.
+This builds `target/release/nuflow-epub-optimizer` (`--release --locked`), stages `AppRun`, `installer/linux/io.github.rustednewfie.nuflow-epub-optimizer.desktop`, and `assets/icon.png` into an `AppDir`, packages `dist/Nuflow-0.14.0-linux-x86_64.AppImage` or `dist/Nuflow-0.14.0-linux-aarch64.AppImage` using pinned `AppImage/appimagetool` (`APPIMAGETOOL_VERSION=1.9.1`, with `APPIMAGE_EXTRACT_AND_RUN=1 --no-appstream` and default-pinned `1.9.1` SHA-256 verification for `x86_64` and `aarch64`, overridable via `APPIMAGETOOL_SHA256` / enforced with `APPIMAGETOOL_REQUIRE_SHA256=1` in release CI), and writes a matching `.sha256` checksum. At runtime the AppImage uses the host system's GTK3 (`libgtk-3-0`) and OpenGL/EGL; on Ubuntu 22.04+/24.04 without FUSE2 (`libfuse2`/`libfuse2t64`), run with `--appimage-extract-and-run`.
 
 ## Command line (headless)
 
@@ -162,7 +162,7 @@ GitHub Actions (`.github/workflows/ci.yml`) runs these checks automatically on `
 
 For on-demand GitHub Releases, `.github/workflows/release.yml` (**Actions → Release (macOS, Windows & Linux) → Run workflow**, with optional `draft` / `prerelease` flags, or pushing a matching `v<version>` tag) runs a multi-platform pipeline (`validate` → parallel `build-macos` + `build-windows` + `build-linux` [`x86_64` + `aarch64`] → `publish-release`), packaging all three **ad-hoc signed** macOS installers (`Nuflow-<version>-universal.dmg`, `Nuflow-<version>-apple-silicon.dmg`, `Nuflow-<version>-intel.dmg`), the **Windows x64 Inno Setup installer** (`Nuflow-<version>-windows-x64-setup.exe`), the **Windows x64 portable archive** (`Nuflow-<version>-windows-x64-portable.zip`), and both **Linux AppImages** (`Nuflow-<version>-linux-x86_64.AppImage`, `Nuflow-<version>-linux-aarch64.AppImage`), generating unified `SHA256SUMS.txt` and per-file `*.sha256` checksums, and attaching all assets to the GitHub Release alongside extracted `CHANGELOG.md` notes plus macOS Gatekeeper, Windows SmartScreen, and Linux AppImage notes.
 
-Run checks locally before creating release `v0.13.0`:
+Run checks locally before creating release `v0.14.0`:
 
 ```sh
 cargo fmt --check
