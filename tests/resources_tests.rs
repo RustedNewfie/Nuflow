@@ -1372,12 +1372,19 @@ fn rev03_malformed_opf_manifest_fails_closed_retaining_unused_assets() {
             br#"<html><body><p>no img tag</p></body></html>"#.to_vec(),
             false,
         ),
-        ("OEBPS/img/keep.png".to_string(), tiny_png(1, 2, 3, 255), false),
-        ("OEBPS/img/late.png".to_string(), tiny_png(4, 5, 6, 255), false),
+        (
+            "OEBPS/img/keep.png".to_string(),
+            tiny_png(1, 2, 3, 255),
+            false,
+        ),
+        (
+            "OEBPS/img/late.png".to_string(),
+            tiny_png(4, 5, 6, 255),
+            false,
+        ),
     ];
     let (dups, unused) = optimize(&mut entries, OutputFormat::Png, true, true).unwrap();
     assert_eq!((dups, unused), (0, 0));
     assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/keep.png"));
     assert!(entries.iter().any(|(n, _, _)| n == "OEBPS/img/late.png"));
 }
-

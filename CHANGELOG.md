@@ -6,6 +6,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
 ## [0.14.0] - Unreleased
 
 ### Fixed
+- **CI repair after `462ee66` (2027-01-02):** restored both lockfiles regressed against unchanged manifests (`Cargo.lock` 565→502 packages, `zbus` 5.19.0→5.19.3; `package-lock.json` back in sync with `package.json`), applied `cargo fmt`, and fixed hidden compile error `tmp.as_file_mut()` needing `let mut tmp` in `pipeline::write_output_epub`.
 - **Rust codebase audit hardening (`REV-01`, `REV-03`–`REV-18`, `REV-20`, 2027-01-02):**
   - **Version/lockfile sync (`REV-01`):** aligned root package version from `0.13.0` to `0.14.0` in `Cargo.lock` and `package-lock.json` (`""`), restoring `scripts/check-version-sync.sh`.
   - **OPF, HTML, CSS & XML correctness (`REV-03`–`REV-06`):** `resources::manifest_items` now reports XML parse errors so callers set `uncertain = true` and fail closed instead of pruning assets on truncated manifests; `html_cleanup::transform_html` skips `<textarea>` and `<xmp>` verbatim as raw-text elements alongside `<script>`/`<style>` (preventing premature `protected_stack.clear()` or `find_tag_end` aborts); `css_cleanup::strip_unsupported_layout_css_depth` fails closed on unbalanced `{` and checks comment-stripped emptiness before emitting wrapper at-rules; `css_cleanup::clean_encryption_xml` skips `<!DOCTYPE ...>` declarations (quote- and internal-subset-aware) when computing `block_start`.
@@ -15,7 +16,7 @@ All notable changes to **Nuflow - EPUB Optimizer** are documented in this file.
   - **Deferred / stopped pending toolchain or approval:** `REV-02` (`zip` `default-features = false` in `Cargo.toml`/`deny.toml` requires `cargo` to update `Cargo.lock` without breaking `--locked` CI), `REV-19` (`muda 0.22` `set_event_handler` return type cannot be verified without macOS/`rustc`), and `REV-21` (large module splits deferred to avoid high-risk refactoring without a local Rust compiler).
 
 ### Changed
-- Bumped development version from `0.13.0` to `0.14.0` (`CFBundleVersion` `40`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview after the v0.13.0 release. Latest published release is v0.13.0 (2027-01-02); download artifact names in `USER_GUIDE.md` still carry `0.13.0`. `assets/dmg_background.png` still carries the v0.13.0 banner pending regeneration for v0.14.0.
+- Bumped development version from `0.13.0` to `0.14.0` (`CFBundleVersion` `40`) across Cargo/package manifests, lockfiles, installer metadata, documentation, and web preview after the v0.13.0 release. Latest published release is v0.13.0 (2027-01-02); download artifact names in `USER_GUIDE.md` still carry `0.13.0`.
 - **Audit regression & property tests (`REV-03`–`REV-08`, `REV-12`, `REV-14`, `REV-18`, 2027-01-02):** added 6 integration tests (`resources_tests.rs`, `html_cleanup_tests.rs`, `css_cleanup_tests.rs` +2, `cli_tests.rs`, `imaging_tests.rs`), 1 inline unit test (`src/app/worker.rs`), 2 property tests (`tests/property_tests.rs`: CSS layout and HTML cleanup idempotency), and CSS brace-balance verification in `tests/corpus_tests.rs`.
 
 ## [0.13.0] - 2027-01-02

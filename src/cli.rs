@@ -12,7 +12,9 @@
 use crate::{
     errors::{error_code, ErrorCode},
     pipeline,
-    types::{collision_key, CancelToken, OutputFormat, Settings, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH},
+    types::{
+        collision_key, CancelToken, OutputFormat, Settings, DEFAULT_MAX_HEIGHT, DEFAULT_MAX_WIDTH,
+    },
 };
 use std::{collections::HashSet, path::PathBuf};
 
@@ -67,7 +69,9 @@ pub fn parse_optimize(args: &[String]) -> Result<CliOptions, String> {
                     return Err("--output requires a non-empty directory path".into());
                 }
                 if inline_val.is_none() && raw.starts_with("--") {
-                    return Err(format!("--output requires a directory path, got flag '{raw}'"));
+                    return Err(format!(
+                        "--output requires a directory path, got flag '{raw}'"
+                    ));
                 }
                 output_dir = Some(PathBuf::from(raw));
             }
@@ -189,35 +193,38 @@ pub fn run(args: &[String]) -> i32 {
                     );
                     return 1;
                 }
-                let mut dir_keys: Option<HashSet<String>> = match std::fs::read_dir(&opts.output_dir) {
-                    Ok(entries) => {
-                        let mut keys = HashSet::new();
-                        let mut ok = true;
-                        for entry in entries {
-                            match entry {
-                                Ok(e) => {
-                                    keys.insert(collision_key(&e.file_name().to_string_lossy()));
-                                }
-                                Err(err) => {
-                                    eprintln!(
-                                        "WARNING: could not scan output directory {}: {err}",
-                                        opts.output_dir.display()
-                                    );
-                                    ok = false;
-                                    break;
+                let mut dir_keys: Option<HashSet<String>> =
+                    match std::fs::read_dir(&opts.output_dir) {
+                        Ok(entries) => {
+                            let mut keys = HashSet::new();
+                            let mut ok = true;
+                            for entry in entries {
+                                match entry {
+                                    Ok(e) => {
+                                        keys.insert(collision_key(
+                                            &e.file_name().to_string_lossy(),
+                                        ));
+                                    }
+                                    Err(err) => {
+                                        eprintln!(
+                                            "WARNING: could not scan output directory {}: {err}",
+                                            opts.output_dir.display()
+                                        );
+                                        ok = false;
+                                        break;
+                                    }
                                 }
                             }
+                            ok.then_some(keys)
                         }
-                        ok.then_some(keys)
-                    }
-                    Err(err) => {
-                        eprintln!(
-                            "WARNING: could not scan output directory {}: {err}",
-                            opts.output_dir.display()
-                        );
-                        None
-                    }
-                };
+                        Err(err) => {
+                            eprintln!(
+                                "WARNING: could not scan output directory {}: {err}",
+                                opts.output_dir.display()
+                            );
+                            None
+                        }
+                    };
                 let cancel = CancelToken::new();
                 let mut failed = 0usize;
                 for file in &opts.files {

@@ -410,7 +410,7 @@ fn write_output_epub(
     output_dir: &Path,
     cancel: &CancelToken,
 ) -> Result<tempfile::NamedTempFile> {
-    let tmp = tempfile::Builder::new()
+    let mut tmp = tempfile::Builder::new()
         .prefix(".nuflow-epub-optimizer-")
         .tempfile_in(output_dir)?;
     {

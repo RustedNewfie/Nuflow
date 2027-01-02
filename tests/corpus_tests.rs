@@ -267,7 +267,11 @@ fn test_corpus_remove_unused_css_sample() {
                 entry.read_to_string(&mut css).unwrap();
                 let opens = css.bytes().filter(|&b| b == b'{').count();
                 let closes = css.bytes().filter(|&b| b == b'}').count();
-                assert_eq!(opens, closes, "Unbalanced braces in {name} of {:?}", dst_book);
+                assert_eq!(
+                    opens, closes,
+                    "Unbalanced braces in {name} of {:?}",
+                    dst_book
+                );
             }
         }
     }

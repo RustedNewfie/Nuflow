@@ -136,10 +136,9 @@ fn clean_encryption_xml(xml: &str, removed_fonts: &HashSet<String>) -> Result<Op
                         while p < xml.len() {
                             if let Some(rel) = xml[p..].find('<') {
                                 let lt = p + rel;
-                                if let Some(next) = super::shared::skip_markup_ignored_or_pi(
-                                    xml, lt,
-                                )
-                                .or_else(|| skip_doctype_decl(xml, lt))
+                                if let Some(next) =
+                                    super::shared::skip_markup_ignored_or_pi(xml, lt)
+                                        .or_else(|| skip_doctype_decl(xml, lt))
                                 {
                                     p = next;
                                     continue;

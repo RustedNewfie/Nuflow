@@ -1156,4 +1156,3 @@ fn rev18_lossless_webp_ignores_non_finite_quality() {
     )
     .is_err());
 }
-

@@ -556,7 +556,9 @@ fn rev04_textarea_and_xmp_skip_raw_text_with_tags_and_bare_lt() {
     );
     let (out, _) = transform_html(html, settings);
     assert!(
-        out.contains("<textarea><section>a  \u{00AD}b</section></textarea>still  \u{200B}protected"),
+        out.contains(
+            "<textarea><section>a  \u{00AD}b</section></textarea>still  \u{200B}protected"
+        ),
         "{out}"
     );
     assert!(
@@ -565,4 +567,3 @@ fn rev04_textarea_and_xmp_skip_raw_text_with_tags_and_bare_lt() {
     );
     assert!(out.contains("<p>after text</p>"), "{out}");
 }
-
